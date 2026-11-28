@@ -18,11 +18,12 @@ export type Permission =
   | "manage_invoices" // invoices + payments
   | "manage_business" // business settings, add/archive businesses
   | "manage_team" // users + access
-  | "manage_staff"; // crew directory (contact details, calendar links)
+  | "manage_staff" // crew directory (contact details, calendar links)
+  | "manage_social"; // social media posts: draft, approve, publish
 
 const ROLE_PERMS: Record<Role, Permission[]> = {
-  owner: ["view_financials", "manage_invoices", "manage_business", "manage_team", "manage_staff"],
-  manager: ["view_financials", "manage_invoices", "manage_staff"],
+  owner: ["view_financials", "manage_invoices", "manage_business", "manage_team", "manage_staff", "manage_social"],
+  manager: ["view_financials", "manage_invoices", "manage_staff", "manage_social"],
   staff: [],
 };
 

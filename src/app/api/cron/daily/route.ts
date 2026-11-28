@@ -5,6 +5,8 @@ import { sendReviewReminders } from "@/lib/reviews";
 import { syncBusinessSocial } from "@/lib/social-sync";
 import { sendReminders } from "@/lib/workflow";
 import { advanceStartedJobs } from "@/lib/jobs";
+import { publishDuePosts } from "@/lib/social-posts";
+import { appBase } from "@/lib/twilio";
 
 /* Daily jobs (Vercel Cron, see vercel.json): social stats sync, review reminders and customer "see you tomorrow" reminders. */
 export const maxDuration = 300;
@@ -20,5 +22,6 @@ export async function GET(req: Request) {
   const reviews = await sendReviewReminders();
   const customerReminders = await sendReminders();
   const jobsStarted = await advanceStartedJobs();
-  return Response.json({ ok: true, social, reviews, customerReminders, jobsStarted });
+  const socialPosts = await publishDuePosts(appBase(req.headers));
+  return Response.json({ ok: true, social, reviews, customerReminders, jobsStarted, socialPosts });
 }

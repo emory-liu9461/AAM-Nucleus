@@ -15,7 +15,11 @@ import { transcript } from "./assistant";
 
 const { chatConversations, inboxMessages, contacts, leads, calls, messageReads, messageHandled } = schema;
 
-export type MessageKind = "sms" | "whatsapp" | "email" | "chat" | "form" | "call";
+/** How each conversation channel is named in the app. */
+export const CHANNEL_LABEL: Record<string, string> = { sms: "Text", whatsapp: "WhatsApp", email: "Email", messenger: "Facebook Messenger", instagram: "Instagram", web: "Chatbot" };
+export const channelLabel = (ch: string) => CHANNEL_LABEL[ch] ?? ch;
+
+export type MessageKind = "sms" | "whatsapp" | "email" | "messenger" | "instagram" | "chat" | "form" | "call";
 export type MessageItem = {
   kind: MessageKind;
   id: string;
@@ -162,8 +166,8 @@ export async function messageFeed(userId: string, list: Business[]): Promise<Mes
       kind: c.channel === "web" ? "chat" : c.channel,
       id: c.id,
       business: b,
-      name: person || (c.channel === "sms" || c.channel === "whatsapp" ? prettyPhone(c.address) : c.channel === "email" ? c.address ?? "" : "Website visitor"),
-      sub: c.channel === "sms" || c.channel === "whatsapp" ? prettyPhone(c.address) : c.channel === "email" ? c.address ?? "" : phone ? prettyPhone(phone) : "Website chat",
+      name: person || (c.channel === "sms" || c.channel === "whatsapp" ? prettyPhone(c.address) : c.channel === "email" ? c.address ?? "" : c.channel === "messenger" ? "Facebook user" : c.channel === "instagram" ? "Instagram user" : "Website visitor"),
+      sub: c.channel === "sms" || c.channel === "whatsapp" ? prettyPhone(c.address) : c.channel === "email" ? c.address ?? "" : c.channel === "messenger" || c.channel === "instagram" ? `${channelLabel(c.channel)}${phone ? ` · ${prettyPhone(phone)}` : ""}` : phone ? prettyPhone(phone) : "Website chat",
       snippet: snippet.replace(/\s+/g, " ").slice(0, 180),
       from,
       at,

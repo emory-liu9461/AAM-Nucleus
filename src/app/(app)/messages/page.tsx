@@ -17,7 +17,7 @@ import { transcript } from "@/lib/assistant";
 
 export const dynamic = "force-dynamic";
 
-const KIND: Record<string, string> = { sms: "Text", whatsapp: "WhatsApp", email: "Email", chat: "Chatbot", form: "Website form", call: "Call" };
+const KIND: Record<string, string> = { sms: "Text", whatsapp: "WhatsApp", email: "Email", messenger: "Facebook", instagram: "Instagram", chat: "Chatbot", form: "Website form", call: "Call" };
 const FROM: Record<string, string> = { team: "You: ", ai: "AI: ", auto: "Automatic: ", customer: "" };
 
 type Q = { view?: string; who?: string; via?: string; b?: string; sort?: string; open?: string };
@@ -66,7 +66,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       <div className="card flex flex-wrap items-center gap-x-5 gap-y-2 p-2 text-sm">
         <div className="flex flex-wrap gap-1"><Pill k="view" v="" text="All" count={all.length} /><Pill k="view" v="waiting" text="Not replied" count={totalUnread} /><Pill k="view" v="replied" text="Replied" /></div>
         <div className="flex flex-wrap gap-1"><Pill k="who" v="" text="Everyone" /><Pill k="who" v="lead" text="Leads" /><Pill k="who" v="customer" text="Customers" /></div>
-        <div className="flex flex-wrap gap-1"><Pill k="via" v="" text="All methods" /><Pill k="via" v="sms" text="Text" /><Pill k="via" v="whatsapp" text="WhatsApp" /><Pill k="via" v="email" text="Email" /><Pill k="via" v="chat" text="Chatbot" /><Pill k="via" v="form" text="Website form" /><Pill k="via" v="call" text="Calls" /></div>
+        <div className="flex flex-wrap gap-1"><Pill k="via" v="" text="All methods" /><Pill k="via" v="sms" text="Text" /><Pill k="via" v="whatsapp" text="WhatsApp" /><Pill k="via" v="messenger" text="Facebook" /><Pill k="via" v="instagram" text="Instagram" /><Pill k="via" v="email" text="Email" /><Pill k="via" v="chat" text="Chatbot" /><Pill k="via" v="form" text="Website form" /><Pill k="via" v="call" text="Calls" /></div>
         <div className="flex flex-wrap gap-1"><Pill k="sort" v="" text="Newest first" /><Pill k="sort" v="old" text="Oldest first" /></div>
         {businesses.length > 1 && (
           <div className="flex flex-wrap gap-1">
@@ -219,7 +219,7 @@ async function Detail({ i }: { i: MessageItem }) {
           </div>
         ))}
       </div>
-      <ActionForm action={sendInboxReply.bind(null, b.slug, i.id)} submit={i.kind === "sms" ? "Send text" : i.kind === "whatsapp" ? "Send WhatsApp" : "Send email"} pendingText="Sending…" className="space-y-2 border-t border-line p-3" resetOnSuccess>
+      <ActionForm action={sendInboxReply.bind(null, b.slug, i.id)} submit={i.kind === "sms" ? "Send text" : i.kind === "whatsapp" ? "Send WhatsApp" : i.kind === "messenger" || i.kind === "instagram" ? "Send message" : "Send email"} pendingText="Sending…" className="space-y-2 border-t border-line p-3" resetOnSuccess>
         <textarea name="body" required rows={i.kind === "email" ? 5 : 2} className="input" placeholder={i.kind === "email" ? "Write your reply… (your signature is added automatically)" : "Type a message…"} />
         <p className="text-xs text-muted">Sent from {b.name}. Replying yourself pauses the AI for this conversation.</p>
       </ActionForm>

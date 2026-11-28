@@ -67,7 +67,7 @@ export async function contactForPhone(b: Business, phone: string): Promise<Conta
 }
 
 /** An open lead for this contact from the last 60 days, or a new one ("Text message" / "Missed call"). */
-export async function leadForContact(b: Business, contact: Contact, title: "Text message" | "Missed call" | "WhatsApp message") {
+export async function leadForContact(b: Business, contact: Contact, title: "Text message" | "Missed call" | "WhatsApp message" | "Facebook message" | "Instagram message") {
   const since = new Date(Date.now() - 60 * 864e5);
   const [open] = await db
     .select({ id: leads.id })
@@ -78,13 +78,13 @@ export async function leadForContact(b: Business, contact: Contact, title: "Text
   if (open) return { id: open.id, created: false };
   const [l] = await db
     .insert(leads)
-    .values({ businessId: b.id, contactId: contact.id, title, source: contact.source === "phone" ? "phone" : contact.source, attribution: { channel: "chat", formName: title === "Missed call" ? "phone-call" : title === "WhatsApp message" ? "whatsapp" : "sms" } })
+    .values({ businessId: b.id, contactId: contact.id, title, source: contact.source === "phone" ? "phone" : contact.source, attribution: { channel: "chat", formName: title === "Missed call" ? "phone-call" : title === "WhatsApp message" ? "whatsapp" : title === "Facebook message" ? "messenger" : title === "Instagram message" ? "instagram" : "sms" } })
     .returning({ id: leads.id });
   return { id: l.id, created: true };
 }
 
 /** The ongoing text conversation with this number, or a new one. */
-export async function smsConversation(b: Business, phone: string, contact: Contact, leadId: string | null, channel: TextChannel = "sms"): Promise<ChatConversation> {
+export async function smsConversation(b: Business, phone: string, contact: Contact, leadId: string | null, channel: TextChannel | "messenger" | "instagram" = "sms"): Promise<ChatConversation> {
   const since = new Date(Date.now() - 30 * 864e5);
   const [existing] = await db
     .select()
@@ -244,7 +244,7 @@ export async function smsThreads(businessId: string, limit = 50) {
     .select({ conv: chatConversations, contact: contacts })
     .from(chatConversations)
     .leftJoin(contacts, eq(contacts.id, chatConversations.contactId))
-    .where(and(eq(chatConversations.businessId, businessId), inArray(chatConversations.channel, ["sms", "email", "whatsapp"])))
+    .where(and(eq(chatConversations.businessId, businessId), inArray(chatConversations.channel, ["sms", "email", "whatsapp", "messenger", "instagram"])))
     .orderBy(desc(chatConversations.updatedAt))
     .limit(limit);
   if (!convs.length) return [];

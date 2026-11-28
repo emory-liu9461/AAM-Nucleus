@@ -11,6 +11,8 @@ import { CopyField } from "@/components/CopyField";
 import { stripeKey, stripeWebhookSecret } from "@/lib/stripe";
 import { saveQuoteSettings } from "@/app/quote-actions";
 import { quoteSettings } from "@/lib/quotes";
+import { connectMetaPage, disconnectMeta, forgetMetaToken, saveMetaToken } from "@/app/meta-actions";
+import { listPages, metaSettings, metaUserToken, type PageOption } from "@/lib/meta";
 
 // Common sales tax on contractor services by province (combined rate). Confirm with your accountant.
 const TAX_PRESETS: [string, string][] = [
@@ -36,6 +38,18 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
   const key = stripeKey(b);
   const hookUrl = `${appBase(await headers())}/api/stripe/webhook/${b.id}`;
   const qs = quoteSettings(b);
+  const ms = metaSettings(b);
+  const metaToken = await metaUserToken();
+  let pages: PageOption[] = [];
+  let pagesError = "";
+  if (metaToken) {
+    try {
+      pages = await listPages(metaToken);
+    } catch (e) {
+      pagesError = e instanceof Error ? e.message : "Couldn't reach Facebook.";
+    }
+  }
+  const metaHook = `${appBase(await headers())}/api/meta/webhook`;
 
   return (
     <div className="max-w-2xl space-y-6">
@@ -107,6 +121,58 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
           </label>
           <label className="field sm:col-span-3">Terms (shown at the bottom of every quote)<textarea className="input font-normal" name="terms" rows={3} defaultValue={qs.terms} /></label>
         </ActionForm>
+      </section>
+
+      <section className="card space-y-3" id="meta">
+        <div>
+          <div className="card-title mb-1">Facebook &amp; Instagram</div>
+          <p className="text-sm text-muted">Publish from Social posts straight to this business&apos;s Facebook Page and Instagram, and get their Messenger and Instagram messages in Messages.</p>
+        </div>
+        {ms.pageId ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-good/10 p-3 text-sm">
+            <span>✓ Connected to <strong>{ms.pageName}</strong>{ms.igUsername ? <> and Instagram <strong>@{ms.igUsername}</strong></> : " (no Instagram account linked to this Page)"}{ms.messages ? " · messages on" : ""}{ms.aiReplies ? " · AI replies" : ""}</span>
+            <form action={disconnectMeta.bind(null, b.slug)}><button className="text-xs text-muted hover:text-bad">Disconnect</button></form>
+          </div>
+        ) : null}
+        {!metaToken ? (
+          <ActionForm action={saveMetaToken.bind(null, b.slug)} submit="Save token" className="space-y-3">
+            <ol className="list-decimal space-y-1 pl-5 text-sm text-muted">
+              <li>In <a className="text-accent hover:underline" href="https://business.facebook.com/settings" target="_blank" rel="noreferrer">Meta Business settings</a>, make sure your Pages (and their Instagram accounts) are in your business portfolio.</li>
+              <li>Create an app at <a className="text-accent hover:underline" href="https://developers.facebook.com/apps" target="_blank" rel="noreferrer">developers.facebook.com</a> (type: Business) and add it to the portfolio.</li>
+              <li>Business settings → Users → <strong>System users</strong> → Add (Admin) → Assign assets: your Pages (full control) → <strong>Generate token</strong> for your app with: pages_show_list, pages_manage_posts, pages_read_engagement, pages_manage_metadata, pages_messaging, instagram_basic, instagram_content_publish, instagram_manage_messages. Choose &quot;Never&quot; for expiry.</li>
+              <li>Paste the token here. It&apos;s stored encrypted and shared by all your businesses.</li>
+            </ol>
+            <label className="field">Access token<input className="input font-mono" name="token" type="password" autoComplete="off" placeholder="EAAG…" /></label>
+          </ActionForm>
+        ) : (
+          <>
+            {pagesError && <p className="rounded-lg bg-bad/10 p-3 text-sm">{pagesError}</p>}
+            {pages.length > 0 && (
+              <ActionForm action={connectMetaPage.bind(null, b.slug)} submit={ms.pageId ? "Update" : "Connect"} className="space-y-3">
+                <fieldset className="space-y-1.5 text-sm">
+                  <legend className="mb-1 font-medium">Which Page is {b.name}?</legend>
+                  {pages.map((p) => (
+                    <label key={p.id} className="flex items-center gap-2">
+                      <input type="radio" name="pageId" value={p.id} defaultChecked={p.id === ms.pageId} required />
+                      <span>{p.name}{p.igUsername ? <span className="text-muted"> · Instagram @{p.igUsername}</span> : <span className="text-muted"> · no Instagram linked</span>}</span>
+                    </label>
+                  ))}
+                </fieldset>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="messages" defaultChecked={ms.pageId ? Boolean(ms.messages) : true} /> Show Facebook and Instagram messages in Messages</label>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="aiReplies" defaultChecked={Boolean(ms.aiReplies)} /> Let the AI assistant answer them (like texts; replying yourself pauses it)</label>
+              </ActionForm>
+            )}
+            <details className="text-sm">
+              <summary className="cursor-pointer text-muted">Messages setup (once, in your Meta app) and token</summary>
+              <div className="mt-2 space-y-2 text-muted">
+                <p>In your app → Webhooks: subscribe the <strong>Page</strong> object (field: messages) and the <strong>Instagram</strong> object (field: messages) with this callback URL, and the verify token you set as <code>META_VERIFY_TOKEN</code> in Vercel. Also set <code>META_APP_SECRET</code> (App settings → Basic → App secret).</p>
+                <CopyField value={metaHook} />
+                <p>{process.env.META_APP_SECRET ? "✓ META_APP_SECRET is set." : "✗ META_APP_SECRET isn't set yet."} {process.env.META_VERIFY_TOKEN ? "✓ META_VERIFY_TOKEN is set." : "✗ META_VERIFY_TOKEN isn't set yet."}</p>
+                <form action={forgetMetaToken.bind(null, b.slug)}><button className="text-xs hover:text-bad">Remove the saved token (to paste a new one)</button></form>
+              </div>
+            </details>
+          </>
+        )}
       </section>
 
       <section className="card space-y-3" id="payments">

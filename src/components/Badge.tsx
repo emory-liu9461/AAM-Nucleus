@@ -23,6 +23,9 @@ const TONES: Record<string, string> = {
   approved: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300",
   accepted: "bg-green-500/15 text-green-700 dark:text-green-300",
   declined: "bg-red-500/15 text-red-700 dark:text-red-300",
+  published: "bg-green-500/15 text-green-700 dark:text-green-300",
+  publishing: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+  failed: "bg-red-500/15 text-red-700 dark:text-red-300",
 };
 
 export function Badge({ value }: { value: string }) {

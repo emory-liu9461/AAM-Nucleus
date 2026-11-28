@@ -25,6 +25,7 @@ import { cancelCrewInvites } from "@/lib/staff";
 import { syncJobDates } from "@/lib/jobs";
 import { sendCompleted, sendVisitCancelled, workflowSettings } from "@/lib/workflow";
 import { winLead } from "@/lib/quotes";
+import { sendMetaReply } from "@/lib/meta-inbox";
 
 // Every action checks the signed-in user's access first. requireBusiness() 404s
 // if the user isn't assigned to that business; the optional permission argument
@@ -492,7 +493,9 @@ export async function sendInboxReply(slug: string, conversationId: string, _: { 
   const body = (str(form, "body") ?? "").slice(0, conv.channel === "email" ? 20000 : 1500);
   if (!body) return { error: "Type a message first" };
   let result;
-  if (conv.channel === "sms" || conv.channel === "whatsapp") {
+  if (conv.channel === "messenger" || conv.channel === "instagram") {
+    result = await sendMetaReply(b, conv, body, { author: "staff", sentById: user.id });
+  } else if (conv.channel === "sms" || conv.channel === "whatsapp") {
     result = await sendBusinessSms(b, conv.address!, body, { conversationId: conv.id, contactId: conv.contactId, author: "staff", sentById: user.id, channel: conv.channel });
   } else {
     const [lastIn] = await db

@@ -42,6 +42,7 @@ export const leadSource = pgEnum("lead_source", [
   "walk_in",
   "other",
   "phone",
+  "instagram",
 ]);
 
 export const jobStatus = pgEnum("job_status", [
@@ -78,8 +79,9 @@ export const eventType = pgEnum("event_type", [
 ]);
 
 export const chatStatus = pgEnum("chat_status", ["open", "booked", "handoff", "closed"]);
-export const chatChannel = pgEnum("chat_channel", ["web", "sms", "email", "whatsapp"]);
-export const inboxChannel = pgEnum("inbox_channel", ["sms", "email", "whatsapp"]);
+export const chatChannel = pgEnum("chat_channel", ["web", "sms", "email", "whatsapp", "messenger", "instagram"]);
+export const inboxChannel = pgEnum("inbox_channel", ["sms", "email", "whatsapp", "messenger", "instagram"]);
+export const socialPostStatus = pgEnum("social_post_status", ["draft", "approved", "scheduled", "publishing", "published", "failed"]);
 export const messageAuthor = pgEnum("message_author", ["customer", "assistant", "staff", "system"]);
 export const callStatus = pgEnum("call_status", ["ringing", "answered", "missed", "voicemail"]);
 
@@ -147,6 +149,8 @@ export const businesses = pgTable("businesses", {
   workflowSettings: jsonb("workflow_settings").$type<WorkflowSettings>(),
   // Quote defaults: worker cost per hour, profit margin, materials price list, terms.
   quoteSettings: jsonb("quote_settings").$type<QuoteSettings>(),
+  // Facebook Page + Instagram account this business posts to and gets messages from (token encrypted).
+  metaSettings: jsonb("meta_settings").$type<MetaSettings>(),
   // Online payments: Stripe keys (encrypted) and e-Transfer instructions.
   paymentSettings: jsonb("payment_settings").$type<PaymentSettings>(),
   // Sales tax added to invoices (e.g. "HST", "13").
@@ -859,6 +863,48 @@ export type AssistantSettings = {
   offerCalls?: boolean;
   instructions?: string; // facts and rules from the owner
 };
+
+export type MetaSettings = {
+  pageId?: string;
+  pageName?: string;
+  pageToken?: string; // sealed (src/lib/secret-box.ts)
+  igUserId?: string; // Instagram professional account linked to the Page
+  igUsername?: string;
+  messages?: boolean; // show Facebook/Instagram messages in Messages
+  aiReplies?: boolean; // the AI assistant answers them (like texts)
+  connectedAt?: string;
+};
+
+export type SocialNetwork = "facebook" | "instagram" | "google";
+export type SocialPhoto = { source: "job" | "site"; id: string };
+export type SocialResult = { id?: string; url?: string; error?: string; at?: string; scheduled?: boolean };
+
+/** A social media post: drafted in Nucleus, approved, then published to Facebook/Instagram or copied to Google. */
+export const socialPosts = pgTable(
+  "social_posts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    businessId: uuid("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    jobId: uuid("job_id").references(() => jobs.id, { onDelete: "set null" }),
+    caption: text("caption").notNull().default(""),
+    photos: jsonb("photos").$type<SocialPhoto[]>().notNull().default([]),
+    networks: jsonb("networks").$type<SocialNetwork[]>().notNull().default([]),
+    status: socialPostStatus("status").notNull().default("draft"),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }), // when to publish (null = when someone presses Publish)
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    results: jsonb("results").$type<Partial<Record<SocialNetwork, SocialResult>>>().notNull().default({}),
+    token: text("token").notNull(), // secret in the public photo links Facebook/Instagram download from
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    approvedById: uuid("approved_by_id").references(() => users.id, { onDelete: "set null" }),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("social_posts_business_idx").on(t.businessId, t.createdAt), uniqueIndex("social_posts_token_idx").on(t.token)],
+);
+export type SocialPost = typeof socialPosts.$inferSelect;
 
 export type Business = typeof businesses.$inferSelect;
 export type Contact = typeof contacts.$inferSelect;

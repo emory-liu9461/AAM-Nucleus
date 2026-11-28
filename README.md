@@ -134,6 +134,29 @@ Every invoice has a private payment page (`/pay/<token>`): the invoice with tax,
 - Stripe webhook: `/api/stripe/webhook/<business id>` (shown in Settings) for `checkout.session.completed` and `checkout.session.async_payment_succeeded`. Payments are recorded when the customer comes back from Stripe and by the webhook, once each (`payments.reference = stripe:<session>`), and the invoice becomes Paid or Partial. An alert (Settings → Alerts, "Invoice paid online") goes to the team.
 - Charged in `CURRENCY` (CAD by default). For local testing, `STRIPE_API_BASE` points at a stand-in.
 
+## Social posts (Facebook, Instagram, Google Business)
+
+**Social posts** tab (owners and managers):
+
+- **Ideas:** finished jobs with photos from the last 90 days that haven't been posted. **Create post** picks the before/after shots (first, last and two in between) and writes a caption with AI (Claude; a template if `ANTHROPIC_API_KEY` isn't set). Captions never name the customer or invent prices.
+- **Editor:** tick up to 10 photos (job photos or website gallery; the first is the cover), edit the caption (or **Rewrite caption** with an instruction like "shorter"), choose Facebook, Instagram and/or Google Business Profile, and optionally a time. Preview included.
+- **Approval:** a post must be **Approved** before it can go out; editing an approved post sends it back to draft. **Publish now** asks for confirmation.
+- **Publishing:** Facebook gets one post with all photos (or schedules it itself at the exact time); Instagram gets a single photo or a carousel. Instagram can't be scheduled through its API, so scheduled Instagram posts go out on the next `/api/cron/social` run (daily with the Vercel cron; for exact times call it every 5–15 minutes from a free scheduler such as cron-job.org with `Authorization: Bearer <CRON_SECRET>`). Results link to the live posts; failures show the reason and **Try again** retries only what didn't go out.
+- **Google Business Profile** (and anywhere else): **Copy caption**, download each photo, post at business.google.com, then **Mark as posted**. (Google's posting API needs separate approval from Google.)
+- Calendar: Needs approval → Approved → Scheduled → Posted.
+
+**Connect Facebook & Instagram** (Settings → Facebook & Instagram, owner, once):
+1. Your Pages (with their Instagram professional accounts linked) in one Meta business portfolio.
+2. A Meta app (type Business) at developers.facebook.com, added to the portfolio.
+3. Business settings → System users → add an Admin system user, assign the Pages, **Generate token** (never expires) with `pages_show_list, pages_manage_posts, pages_read_engagement, pages_manage_metadata, pages_messaging, instagram_basic, instagram_content_publish, instagram_manage_messages`.
+4. Paste the token (stored encrypted, shared by all businesses), then pick each business's Page.
+
+Because you own the app, the Pages and the token, Meta's app review isn't normally needed for your own Pages; Meta may still ask for business verification.
+
+**Facebook & Instagram messages in Messages:** in the Meta app → Webhooks, subscribe **Page → messages** and **Instagram → messages** to `https://<nucleus>/api/meta/webhook` with your `META_VERIFY_TOKEN`; set `META_APP_SECRET` (App settings → Basic) so Nucleus can check each delivery's signature. Messages create a contact (named from Facebook) and a lead, show in Messages and the Inbox (filters Facebook / Instagram), count toward replied/unreplied, and replies go back through Messenger/Instagram (Meta allows replies within 24 hours of the customer's last message). Optional: let the AI assistant answer them.
+
+Env: `META_APP_SECRET`, `META_VERIFY_TOKEN`, optional `META_GRAPH_VERSION` (default v24.0).
+
 ## Website themes
 
 Social → Edit website content → **Theme**. Each theme has its own header, homepage layout, inner-page banner and footer, not just fonts and colours:

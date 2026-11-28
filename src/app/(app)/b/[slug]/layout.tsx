@@ -14,6 +14,7 @@ const TABS: [string, string, Permission | null][] = [
   ["/schedule", "Schedule", null],
   ["/staff", "Staff", null],
   ["/workflow", "Customer workflow", null],
+  ["/posts", "Social posts", "manage_social"],
   ["/social", "Social", "manage_business"],
   ["/settings", "Settings", "manage_business"],
 ];
