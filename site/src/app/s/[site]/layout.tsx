@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import { Analytics, TrackAttribution, TrackVisit } from "@/components/Tracking";
+import { TrackAttribution, TrackVisit } from "@/components/Tracking";
+import { CookieConsent } from "@/components/CookieConsent";
 import { Footer, MobileBar } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { ChatWidget } from "@/components/ChatWidget";
-import { getSite, logoSrc, nucleusUrl, schemaType, siteUrl } from "@/lib/site";
+import { getSite, logoSrc, nucleusUrl, schemaType, siteUrl, trackers } from "@/lib/site";
 
 type Props = { params: Promise<{ site: string }> };
 
@@ -40,8 +41,9 @@ export default async function SiteLayout({ children, params }: Props & { childre
   return (
     <div style={{ ["--brand" as string]: s.business.color }} className={`site-theme theme-${s.content.theme ?? "classic"} flex min-h-screen flex-col`}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />
+      <a href="#main" className="sr-only z-[60] rounded-lg bg-white px-4 py-2 font-semibold text-ink shadow-lg focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to content</a>
       <Header site={s} />
-      <main className="flex-1">{children}</main>
+      <main id="main" tabIndex={-1} className="flex-1 outline-none">{children}</main>
       <Footer site={s} />
       <MobileBar site={s} />
       {s.business.assistant && s.business.formKey && (
@@ -49,7 +51,7 @@ export default async function SiteLayout({ children, params }: Props & { childre
       )}
       <TrackAttribution />
       {s.business.formKey && <TrackVisit endpoint={`${nucleusUrl()}/api/public/track/${s.business.formKey}`} />}
-      <Analytics {...s.content.analytics} />
+      <CookieConsent {...trackers(s)} ids={s.content.analytics ?? {}} businessName={s.business.name} />
     </div>
   );
 }

@@ -21,7 +21,7 @@ export function TrackAttribution() {
   return null;
 }
 
-/** Google Analytics / Google Ads / Meta Pixel, only when their IDs are set in Nucleus. */
+/** Google Analytics / Google Ads / Meta Pixel: only the ones set in Nucleus AND allowed by the visitor (see CookieConsent). */
 export function Analytics({ ga4, googleAds, metaPixel }: { ga4?: string; googleAds?: string; metaPixel?: string }) {
   const gid = ga4 || googleAds;
   const safe = (v?: string) => (v && /^[A-Za-z0-9-]+$/.test(v) ? v : undefined);
@@ -31,7 +31,7 @@ export function Analytics({ ga4, googleAds, metaPixel }: { ga4?: string; googleA
       {gid && safe(gid) && (
         <>
           <Script src={`https://www.googletagmanager.com/gtag/js?id=${safe(gid)}`} strategy="afterInteractive" />
-          <Script id="gtag" strategy="afterInteractive">{`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());${g4 ? `gtag('config','${g4}');` : ""}${ads ? `gtag('config','${ads}');` : ""}`}</Script>
+          <Script id="gtag" strategy="afterInteractive">{`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('consent','default',{analytics_storage:'${g4 ? "granted" : "denied"}',ad_storage:'${ads ? "granted" : "denied"}',ad_user_data:'${ads ? "granted" : "denied"}',ad_personalization:'${ads ? "granted" : "denied"}'});gtag('js',new Date());${g4 ? `gtag('config','${g4}');` : ""}${ads ? `gtag('config','${ads}');` : ""}`}</Script>
         </>
       )}
       {px && (

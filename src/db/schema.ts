@@ -400,6 +400,8 @@ export type SiteContent = {
   sections?: Partial<Record<SiteSectionKey, SiteSectionText>>;
   social?: Record<string, string>; // channel key (google, facebook, instagram, tiktok…) -> profile URL
   analytics?: { ga4?: string; googleAds?: string; metaPixel?: string };
+  // Shown in the privacy policy, terms and footer.
+  legal?: { legalName?: string; address?: string; privacyOfficer?: string; privacyEmail?: string; taxNumber?: string };
 };
 
 export type SiteTheme = "classic" | "bold" | "fresh" | "elegant" | "modern";

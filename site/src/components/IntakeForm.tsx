@@ -1,5 +1,6 @@
 "use client";
 
+import { ConsentNote, MarketingCheckbox } from "./FormConsent";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "./Icon";
@@ -129,10 +130,7 @@ export function IntakeForm({ endpoint, services, defaultService, businessName = 
             {HEARD.map((h) => <option key={h}>{h}</option>)}
           </select>
         </label>
-        <label className="flex items-start gap-2 text-sm font-normal text-muted sm:col-span-2">
-          <input type="checkbox" name="marketing_consent" value="yes" className="mt-1" />
-          <span>Also send me occasional offers and tips from {businessName.replace(/\.+$/, "")}. Unsubscribe anytime.</span>
-        </label>
+        <MarketingCheckbox businessName={businessName} />
         <div aria-hidden="true" style={{ position: "absolute", left: "-10000px", width: 1, height: 1, overflow: "hidden" }}>
           <label>Company website<input name="company_website" tabIndex={-1} autoComplete="off" /></label>
         </div>
@@ -145,7 +143,7 @@ export function IntakeForm({ endpoint, services, defaultService, businessName = 
           {step < STEPS.length - 1 ? <>Continue <Icon name="arrow" className="h-4 w-4" /></> : state.pending ? "Sending…" : "Send my request"}
         </button>
       </div>
-      <p className="mt-3 text-center text-xs text-muted">Step {step + 1} of {STEPS.length} · Free, no obligation.{step === STEPS.length - 1 ? " By sending this, you agree we can contact you about your request by phone, text or email." : ""}</p>
+      <p className="mt-3 text-center text-xs text-muted">Step {step + 1} of {STEPS.length} · Free, no obligation.{step === STEPS.length - 1 ? <> <ConsentNote businessName={businessName} /></> : ""}</p>
     </form>
   );
 }

@@ -20,6 +20,7 @@ export default async function ReviewsPage({ params }: Props) {
       <Section title={`${s.content.reviews.length} customer review${s.content.reviews.length === 1 ? "" : "s"}`}
         action={s.content.social.google ? <a href={s.content.social.google} target="_blank" rel="noopener" className="btn-outline text-sm">Leave us a Google review</a> : undefined}>
         <Reviews site={s} />
+        <p className="mt-6 text-xs text-muted">Reviews are from real customers, shared with their permission and edited only for length. We don&apos;t pay for reviews. Individual results vary.</p>
       </Section>
       <CtaBand site={s} />
     </>

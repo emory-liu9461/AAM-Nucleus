@@ -57,7 +57,11 @@ export type Site = {
     sections?: Partial<Record<SectionKey, SectionText>>;
     social: Record<string, string>; // channel key -> profile URL (google, facebook, instagram, tiktok, …)
     analytics: { ga4?: string; googleAds?: string; metaPixel?: string };
+    legal?: { legalName?: string; address?: string; privacyOfficer?: string; privacyEmail?: string; taxNumber?: string };
+    guaranteeDays?: number;
   };
+  // What the business uses (older Nucleus versions leave this out).
+  features?: { texting?: boolean; calls?: boolean; email?: boolean; chat?: boolean; cardPayments?: boolean; social?: boolean };
   photos?: Photo[];
 };
 
@@ -98,4 +102,22 @@ export function logoSrc(b: Pick<Site["business"], "logo" | "logoVersion">, varia
   if (!b.logo) return "";
   if (b.logo === "auto") return `/logo/${variant ? variant.slice(1) : "horizontal"}?v=${b.logoVersion ?? ""}`;
   return `/brand/arcus/${b.logo.replace(/^(credence|astra|archen)/, "arcus")}${variant}.svg`;
+}
+
+/** The legal name, privacy contact and address used in the policies and footer, with sensible fallbacks. */
+export function legalInfo(s: Site) {
+  const l = s.content.legal ?? {};
+  return {
+    name: l.legalName || s.business.name,
+    address: l.address || "",
+    officer: l.privacyOfficer || "the owner",
+    email: l.privacyEmail || s.business.email || "",
+    taxNumber: l.taxNumber || "",
+  };
+}
+
+/** Which optional trackers are set up (they only load after the visitor accepts cookies). */
+export function trackers(s: Site) {
+  const a = s.content.analytics ?? {};
+  return { analytics: Boolean(a.ga4), ads: Boolean(a.googleAds || a.metaPixel) };
 }

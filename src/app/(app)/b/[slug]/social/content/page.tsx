@@ -153,7 +153,17 @@ export default async function SiteContentPage({ params }: { params: Promise<{ sl
           <p className="text-xs text-muted sm:col-span-2">Only use real reviews from real customers, with their permission.</p>
         </Card>
 
+        <Card title="Legal and privacy">
+          <p className="text-sm text-muted sm:col-span-2">Shown in the website&apos;s privacy policy, terms and footer. Canadian privacy law (PIPEDA, and Quebec&apos;s Law 25) asks for a named person responsible for privacy and a way to reach them.</p>
+          <Field name="legalName" label="Legal business name" value={c.legal?.legalName} placeholder={`${b.name} Inc.`} />
+          <Field name="legalAddress" label="Business mailing address" value={c.legal?.address} placeholder="123 King St W, Oshawa ON L1H 1A1" />
+          <Field name="privacyOfficer" label="Privacy officer (name or title)" value={c.legal?.privacyOfficer} placeholder="Owner" />
+          <Field name="privacyEmail" label="Privacy contact email" value={c.legal?.privacyEmail} placeholder={b.email ?? "privacy@yourcompany.ca"} />
+          <Field name="taxNumber" label="GST/HST number (optional)" value={c.legal?.taxNumber} placeholder="123456789 RT0001" />
+        </Card>
+
         <Card title="Tracking (optional)">
+          <p className="text-sm text-muted sm:col-span-2">Analytics and ad tracking only load after a visitor accepts cookies in the website&apos;s cookie banner.</p>
           <p className="text-sm text-muted sm:col-span-2">
             Social media profile links are set on the <Link className="text-accent hover:underline" href={`/b/${b.slug}/social`}>Social</Link> tab.
           </p>

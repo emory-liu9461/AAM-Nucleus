@@ -280,6 +280,17 @@ export function publicSite(b: Business) {
       ...pageSections(b, c, c.warranty || p.warranty),
       social: c.social ?? {},
       analytics: c.analytics ?? {},
+      legal: c.legal ?? {},
+      guaranteeDays: guaranteeDays(b),
+    },
+    // What the business uses, so the privacy policy names the right service providers.
+    features: {
+      texting: Boolean(b.phoneSettings?.number),
+      calls: Boolean(b.phoneSettings?.number),
+      email: Boolean(b.emailSettings?.fromAddress),
+      chat: Boolean(b.assistant?.enabled && b.formEnabled && process.env.ANTHROPIC_API_KEY),
+      cardPayments: Boolean(b.paymentSettings?.stripeKey),
+      social: Boolean(b.metaSettings?.pageId),
     },
   };
 }

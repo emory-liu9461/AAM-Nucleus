@@ -134,6 +134,21 @@ Every invoice has a private payment page (`/pay/<token>`): the invoice with tax,
 - Stripe webhook: `/api/stripe/webhook/<business id>` (shown in Settings) for `checkout.session.completed` and `checkout.session.async_payment_succeeded`. Payments are recorded when the customer comes back from Stripe and by the webhook, once each (`payments.reference = stripe:<session>`), and the invoice becomes Paid or Partial. An alert (Settings → Alerts, "Invoice paid online") goes to the team.
 - Charged in `CURRENCY` (CAD by default). For local testing, `STRIPE_API_BASE` points at a stand-in.
 
+## Website legal pages, cookies and disclosures
+
+Every business website includes, filled in from Nucleus (Social → Edit website content → **Legal and privacy**: legal name, mailing address, privacy officer, privacy email, GST/HST number):
+
+- **Cookie banner (opt-in):** Google Analytics, Google Ads and the Meta Pixel load only after the visitor accepts (Accept all / Reject non-essential / Choose by category), with Google Consent Mode set to match. A Global Privacy Control signal turns advertising off. "Cookie settings" and "Your privacy choices" in the footer reopen it; withdrawing consent reloads the page so tags are gone. No banner when no tracking IDs are set (the site's own visit counter uses no cookies).
+- **Privacy policy** (`/privacy`): Canada (PIPEDA, Quebec Law 25, CASL) and US state privacy laws: privacy officer and contact, what's collected and why, consent and withdrawal, text-message terms, service providers (only the ones the business uses: Twilio, Postmark, Anthropic, Stripe, Meta, Google), cross-border storage, retention, security and breach notice, access/correction/deletion/portability/opt-out rights with response times and appeals, regulators, children, no sale of data.
+- **Cookie policy** (`/cookies`): a table of every cookie and browser storage item by category, purpose and lifetime.
+- **Terms of use** (`/terms`): estimates aren't binding until a written agreement; guarantee and warranty terms and how to claim; licensing and insurance; financing (third-party, on approved credit); SMS terms (STOP/HELP, rates, not a condition of purchase); AI chat disclosure; real-reviews policy; acceptable use; copyright; links; liability; governing law.
+- **Accessibility statement** (`/accessibility`): WCAG 2.1 AA (AODA / ADA), with a skip link, visible focus, reduced-motion support and a contact for other formats.
+- **Forms:** consent to be contacted by phone/text/email with "Message and data rates may apply; reply STOP" and links to Privacy and Terms; marketing consent is a separate, unticked, optional box (CASL/TCPA).
+- **Chat:** says it's an AI, that chats are saved and shared with the team, and links to the privacy policy.
+- **Footer:** legal name, address, GST/HST number, license, © notice and all legal links. Reviews page notes reviews are real and unpaid.
+
+These are plain-language starting points. Have a lawyer review them for your business.
+
 ## Social posts (Facebook, Instagram, Google Business)
 
 **Social posts** tab (owners and managers):

@@ -378,6 +378,13 @@ export async function updateSiteContent(slug: string, _: { error?: string; ok?: 
     ...editableSections(b, form),
     social: b.site?.social ?? {}, // edited on the Social tab
     analytics: { ga4: str(form, "ga4") ?? undefined, googleAds: str(form, "googleAds") ?? undefined, metaPixel: str(form, "metaPixel") ?? undefined },
+    legal: {
+      legalName: str(form, "legalName")?.slice(0, 200) ?? undefined,
+      address: str(form, "legalAddress")?.slice(0, 300) ?? undefined,
+      privacyOfficer: str(form, "privacyOfficer")?.slice(0, 120) ?? undefined,
+      privacyEmail: str(form, "privacyEmail")?.toLowerCase().slice(0, 200) ?? undefined,
+      taxNumber: str(form, "taxNumber")?.slice(0, 40) ?? undefined,
+    },
   };
   // A newly chosen trade logo brings its brand color with it.
   const picked = logo && logo !== b.site?.logo ? BRAND_LOGOS.find((l) => l.key === logo && l.key !== "arcus") : undefined;

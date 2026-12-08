@@ -16,7 +16,7 @@ export function ChatWidget({ endpoint, businessName, phone, logo }: { endpoint: 
   const storageKey = `nucleus_chat:${endpoint}`;
   const greeting: Line = {
     role: "assistant",
-    text: `Hi! I'm the ${businessName} assistant. Ask me anything about our services, or I can book a free site visit for you.`,
+    text: `Hi! I'm the ${businessName} AI assistant. Ask me anything about our services, or I can book a free site visit for you.`,
   };
   const [open, setOpen] = useState(false);
   const [teaser, setTeaser] = useState(false);
@@ -182,7 +182,7 @@ export function ChatWidget({ endpoint, businessName, phone, logo }: { endpoint: 
               </button>
             </div>
             <p className="mt-2 text-center text-[11px] text-muted">
-              AI assistant, so it can make mistakes.{phone ? <> Prefer a person? Call <a className="font-semibold text-brand" href={`tel:${phone.replace(/[^\d+]/g, "")}`}>{phone}</a>.</> : null}
+              You&apos;re chatting with an AI, not a person; it can make mistakes. Chats are saved and shared with our team (<a className="underline" href="/privacy">privacy</a>).{phone ? <> Prefer a person? Call <a className="font-semibold text-brand" href={`tel:${phone.replace(/[^\d+]/g, "")}`}>{phone}</a>.</> : null}
             </p>
           </form>
         </section>
