@@ -1,5 +1,6 @@
 import { db, schema } from "@/db";
-import { businessByFormKey } from "@/lib/intake";
+import { businessByFormKey, clientIp } from "@/lib/intake";
+import { allow } from "@/lib/rate-limit";
 
 /*
  * Website visit counter: POST /api/public/track/{formKey}
@@ -20,9 +21,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ key: st
   const { key } = await params;
   const b = await businessByFormKey(key);
   if (!b) return done;
+  // At most 300 page views an hour from one address (stops someone flooding the stats).
+  if (!(await allow(`track:${clientIp(req.headers)}`, 300, 60))) return done;
   let body: Record<string, unknown> = {};
   try {
-    body = JSON.parse(await req.text());
+    const text = await req.text();
+    if (text.length > 2000) return done;
+    body = JSON.parse(text);
   } catch {
     return done;
   }

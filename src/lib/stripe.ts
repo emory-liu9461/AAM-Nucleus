@@ -1,3 +1,4 @@
+import { apiBase } from "@/lib/test-hooks";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -14,7 +15,7 @@ import { moneyExact } from "./format";
  */
 
 const { invoices, payments } = schema;
-const api = () => (process.env.STRIPE_API_BASE ?? "https://api.stripe.com").replace(/\/$/, "");
+const api = () => apiBase("STRIPE_API_BASE", "https://api.stripe.com");
 export const currency = () => (process.env.CURRENCY ?? "CAD").toLowerCase();
 
 export const stripeKey = (b: Pick<Business, "paymentSettings">) => open(b.paymentSettings?.stripeKey);

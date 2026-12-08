@@ -92,6 +92,19 @@ export function sourceFrom(a: Attribution): Source {
   return "website";
 }
 
+/** Where an HTML form may send people back to: only the business's own domain or its allowed domains (no open redirects). */
+export function redirectAllowed(business: Business, url: string) {
+  const list = [business.domain, ...(business.allowedDomains ?? "").split(/[\s,]+/)]
+    .map((d) => (d ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, ""))
+    .filter(Boolean);
+  try {
+    const host = new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+    return list.some((d) => host === d || host.endsWith("." + d));
+  } catch {
+    return false;
+  }
+}
+
 export function hostAllowed(business: Business, origin: string | null) {
   const list = (business.allowedDomains ?? "")
     .split(/[\s,]+/)
@@ -228,5 +241,6 @@ function stripEmpty<T extends object>(o: T): T {
 
 /** First IP in x-forwarded-for (set by Vercel), falling back to x-real-ip. */
 export function clientIp(h: Headers) {
-  return (h.get("x-forwarded-for")?.split(",")[0] ?? h.get("x-real-ip") ?? "unknown").trim();
+  // Vercel sets x-real-ip / x-forwarded-for itself (a visitor can't spoof them there).
+  return (h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0] ?? "unknown").trim();
 }

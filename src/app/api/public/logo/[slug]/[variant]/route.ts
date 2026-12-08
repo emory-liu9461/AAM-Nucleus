@@ -11,6 +11,6 @@ export async function GET(_: Request, { params }: { params: Promise<{ slug: stri
   const [b] = await db.select().from(schema.businesses).where(eq(schema.businesses.slug, slug));
   if (!b) return new Response("Not found", { status: 404 });
   return new Response(arcusLogo(b.name, logoAccent(b), v), {
-    headers: { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "public, max-age=300, s-maxage=3600" },
+    headers: { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "public, max-age=300, s-maxage=3600", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'", "X-Content-Type-Options": "nosniff" },
   });
 }

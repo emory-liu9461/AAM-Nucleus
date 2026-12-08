@@ -1,3 +1,4 @@
+import { apiBase } from "@/lib/test-hooks";
 import { getJson, num, sum, type Item, type StatValues } from "./store";
 
 /*
@@ -8,7 +9,7 @@ import { getJson, num, sum, type Item, type StatValues } from "./store";
  */
 export const metaConfigured = () => Boolean(process.env.META_APP_ID && process.env.META_APP_SECRET);
 const V = () => process.env.META_GRAPH_VERSION ?? "v23.0";
-const graph = () => `${(process.env.META_API_BASE ?? "https://graph.facebook.com").replace(/\/$/, "")}/${V()}`;
+const graph = () => `${apiBase("META_API_BASE", "https://graph.facebook.com")}/${V()}`;
 export const META_SCOPES = ["pages_show_list", "pages_read_engagement", "pages_read_user_content", "read_insights", "instagram_basic", "instagram_manage_insights", "instagram_manage_comments", "business_management"];
 
 export function metaAuthUrl(redirectUri: string, state: string) {

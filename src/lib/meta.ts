@@ -1,3 +1,4 @@
+import { apiBase } from "@/lib/test-hooks";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -18,7 +19,7 @@ import { open, seal } from "@/lib/secret-box";
  */
 
 const VERSION = () => process.env.META_GRAPH_VERSION || "v24.0";
-const BASE = () => (process.env.META_API_BASE || "https://graph.facebook.com").replace(/\/$/, "");
+const BASE = () => apiBase("META_API_BASE", "https://graph.facebook.com");
 
 export class MetaError extends Error {
   constructor(message: string, readonly code?: number, readonly subcode?: number) {

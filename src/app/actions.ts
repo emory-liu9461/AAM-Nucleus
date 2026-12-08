@@ -33,9 +33,10 @@ import { sendMetaReply } from "@/lib/meta-inbox";
 
 const { businesses, contacts, leads, jobs, invoices, payments, scheduleEvents, chatConversations, inboxMessages, appSettings, socialAccounts } = schema;
 
+// Form text, trimmed and capped (nothing in Nucleus needs more than 20,000 characters in one field).
 const str = (f: FormData, k: string) => {
   const v = f.get(k);
-  return typeof v === "string" && v.trim() ? v.trim() : null;
+  return typeof v === "string" && v.trim() ? v.trim().slice(0, 20000) : null;
 };
 const req = (f: FormData, k: string) => {
   const v = str(f, k);

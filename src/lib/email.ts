@@ -1,3 +1,4 @@
+import { apiBase } from "@/lib/test-hooks";
 import { randomBytes } from "node:crypto";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -107,7 +108,7 @@ export async function postmarkSend(m: {
   headers?: { Name: string; Value: string }[];
   attachments?: { Name: string; Content: string; ContentType: string }[]; // Content is base64
 }) {
-  const api = (process.env.POSTMARK_API_BASE ?? "https://api.postmarkapp.com").replace(/\/$/, "");
+  const api = apiBase("POSTMARK_API_BASE", "https://api.postmarkapp.com");
   const res = await fetch(`${api}/email`, {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json", "X-Postmark-Server-Token": process.env.POSTMARK_SERVER_TOKEN ?? "" },

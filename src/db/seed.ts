@@ -48,6 +48,12 @@ const BUSINESSES = [
 
 async function main() {
   const reset = process.argv.includes("--reset");
+  // Demo data (with demo logins) is for local testing only: never seed a live database by accident.
+  const local = /@(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\//.test(process.env.DATABASE_URL ?? "");
+  if (!local && !process.argv.includes("--allow-remote")) {
+    console.error("Refusing to seed a database that isn't on this computer (it creates demo logins). Add --allow-remote if you really mean it.");
+    process.exit(1);
+  }
   const existing = await db.select().from(schema.businesses);
   if (existing.length && !reset) {
     console.log(`Skipping seed: ${existing.length} business(es) already exist. Use --reset to wipe.`);

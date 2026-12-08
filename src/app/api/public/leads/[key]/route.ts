@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { businessByFormKey, clientIp, createWebsiteLead, hostAllowed, normalize } from "@/lib/intake";
+import { businessByFormKey, clientIp, createWebsiteLead, hostAllowed, redirectAllowed, normalize } from "@/lib/intake";
 
 /*
  * Public lead intake endpoint: POST /api/public/leads/{formKey}
@@ -54,7 +54,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ key
   const result = await createWebsiteLead(business, normalize(raw), { ip: clientIp(req.headers), channel });
 
   const redirectTo = typeof raw._redirect === "string" ? raw._redirect : null;
-  if (isHtmlForm && redirectTo && /^https?:\/\//.test(redirectTo) && hostAllowed(business, redirectTo)) {
+  if (isHtmlForm && redirectTo && /^https?:\/\//.test(redirectTo) && redirectAllowed(business, redirectTo)) {
     const url = new URL(redirectTo);
     if (!result.ok) url.searchParams.set("error", result.error);
     return NextResponse.redirect(url, 303);

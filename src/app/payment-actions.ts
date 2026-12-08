@@ -8,6 +8,7 @@ import { db, schema } from "@/db";
 import type { FormState } from "@/app/auth-actions";
 import type { PaymentSettings } from "@/db/schema";
 import { requireBusiness } from "@/lib/session";
+import { allow } from "@/lib/rate-limit";
 import { seal } from "@/lib/secret-box";
 import { cardPaymentsOn, createCheckout, stripeAccountName } from "@/lib/stripe";
 import { appBase, toE164, twilioConfigured } from "@/lib/twilio";
@@ -102,6 +103,8 @@ export async function sendInvoiceLink(slug: string, invoiceId: string, _: FormSt
 
 export async function startCardPayment(token: string) {
   if (!/^[a-f0-9]{32}$/.test(token)) redirect("/");
+  // Each press creates a Stripe checkout: cap it so a page can't be used to spam Stripe.
+  if (!(await allow(`pay:${token}`, 20, 60))) redirect(`/pay/${token}?error=1`);
   const [row] = await db
     .select({ inv: invoices, b: businesses, email: contacts.email, paid: sql<number>`(select coalesce(sum(p.amount),0) from payments p where p.invoice_id = "invoices"."id")` })
     .from(invoices)

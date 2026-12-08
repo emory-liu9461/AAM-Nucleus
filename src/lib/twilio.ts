@@ -1,3 +1,4 @@
+import { apiBase } from "@/lib/test-hooks";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 /*
@@ -53,7 +54,7 @@ export async function sendTwilioSms(from: string, to: string, body: string, stat
   const sid = process.env.TWILIO_ACCOUNT_SID;
   const token = process.env.TWILIO_AUTH_TOKEN;
   if (!sid || !token) throw new Error("Twilio isn't configured (TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN)");
-  const api = (process.env.TWILIO_API_BASE ?? "https://api.twilio.com").replace(/\/$/, "");
+  const api = apiBase("TWILIO_API_BASE", "https://api.twilio.com");
   const form = new URLSearchParams({ From: from, To: to, Body: body });
   if (statusCallback) form.set("StatusCallback", statusCallback);
   const res = await fetch(`${api}/2010-04-01/Accounts/${sid}/Messages.json`, {
@@ -71,7 +72,7 @@ export async function startTwilioCall(from: string, to: string, url: string, sta
   const sid = process.env.TWILIO_ACCOUNT_SID;
   const token = process.env.TWILIO_AUTH_TOKEN;
   if (!sid || !token) throw new Error("Twilio isn't configured (TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN)");
-  const api = (process.env.TWILIO_API_BASE ?? "https://api.twilio.com").replace(/\/$/, "");
+  const api = apiBase("TWILIO_API_BASE", "https://api.twilio.com");
   const form = new URLSearchParams({ From: from, To: to, Url: url, StatusCallback: statusCallback, Timeout: "25" });
   const res = await fetch(`${api}/2010-04-01/Accounts/${sid}/Calls.json`, {
     method: "POST",
@@ -87,7 +88,7 @@ export async function startTwilioCall(from: string, to: string, url: string, sta
 export function isTwilioMediaUrl(url: string) {
   try {
     const u = new URL(url);
-    const testBase = process.env.TWILIO_API_BASE ? new URL(process.env.TWILIO_API_BASE).host : null;
+    const testBase = process.env.NUCLEUS_TEST_APIS === "1" && process.env.TWILIO_API_BASE ? new URL(process.env.TWILIO_API_BASE).host : null;
     return (u.protocol === "https:" && (u.hostname === "api.twilio.com" || u.hostname.endsWith(".twilio.com"))) || (testBase !== null && u.host === testBase);
   } catch {
     return false;

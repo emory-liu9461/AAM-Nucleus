@@ -134,6 +134,10 @@ Every invoice has a private payment page (`/pay/<token>`): the invoice with tax,
 - Stripe webhook: `/api/stripe/webhook/<business id>` (shown in Settings) for `checkout.session.completed` and `checkout.session.async_payment_succeeded`. Payments are recorded when the customer comes back from Stripe and by the webhook, once each (`payments.reference = stripe:<session>`), and the invoice becomes Paid or Partial. An alert (Settings → Alerts, "Invoice paid online") goes to the team.
 - Charged in `CURRENCY` (CAD by default). For local testing, `STRIPE_API_BASE` points at a stand-in.
 
+## Security
+
+See [SECURITY.md](SECURITY.md) for the audit (headers, rate limits, access checks, secrets) and the owner checklist. Tests that use local stand-ins for Twilio/Postmark/Stripe/Meta need `NUCLEUS_TEST_APIS=1`; never set it on the live site.
+
 ## Website legal pages, cookies and disclosures
 
 Every business website includes, filled in from Nucleus (Social → Edit website content → **Legal and privacy**: legal name, mailing address, privacy officer, privacy email, GST/HST number):

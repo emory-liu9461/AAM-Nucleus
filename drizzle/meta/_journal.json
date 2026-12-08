@@ -162,6 +162,13 @@
       "when": 1795904901715,
       "tag": "0022_lead_source_instagram",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796763294576,
+      "tag": "0023_rate_events",
+      "breakpoints": true
     }
   ]
 }

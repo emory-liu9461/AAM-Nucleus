@@ -1,11 +1,13 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Role } from "@/db/schema";
+import { allow, clear, record } from "@/lib/rate-limit";
+import { clientIp } from "@/lib/intake";
 import { SESSION_COOKIE, SESSION_DAYS, safeEqual, signSession } from "@/lib/auth";
 import { DUMMY_HASH, MIN_PASSWORD, hashPassword, verifyPassword } from "@/lib/password";
 import { homeFor, requirePermission, requireSession } from "@/lib/session";
@@ -52,11 +54,20 @@ const userCount = async () => Number((await db.select({ c: sql<number>`count(*)`
 
 export async function login(_: FormState, form: FormData): Promise<FormState> {
   if (!process.env.AUTH_SECRET) return { error: "Server not configured: set AUTH_SECRET in the hosting environment variables, then redeploy." };
-  const email = str(form, "email");
-  const password = String(form.get("password") ?? "");
+  const email = str(form, "email").slice(0, 200);
+  const password = String(form.get("password") ?? "").slice(0, 200);
+  // Slow down password guessing: per IP, and per account.
+  const ip = clientIp(await headers());
+  const tooMany = { error: "Too many sign-in attempts. Wait 15 minutes and try again, or ask the owner to reset your password." };
+  if (!(await allow(`login:ip:${ip}`, 40, 15))) return tooMany;
+  if (email && !(await allow(`login:email:${email.toLowerCase()}`, 8, 15, false))) return tooMany;
   const user = email ? await findByEmail(email) : undefined;
   const valid = await passwordMatches(password, user?.passwordHash ?? DUMMY_HASH);
-  if (!user || !valid) return { error: "Incorrect email or password" };
+  if (!user || !valid) {
+    if (email) await record(`login:email:${email.toLowerCase()}`);
+    return { error: "Incorrect email or password" };
+  }
+  await clear(`login:email:${email.toLowerCase()}`);
   if (!user.active) return { error: "This account has been deactivated. Ask the owner to reactivate it." };
   await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
   await startSession(user.id, user.sessionVersion);
@@ -88,6 +99,7 @@ export async function setupOwner(_: FormState, form: FormData): Promise<FormStat
   if (!code || !process.env.AUTH_SECRET)
     return { error: "Server not configured: set OWNER_PASSWORD (setup code) and AUTH_SECRET, then redeploy." };
   if ((await userCount()) > 0) return { error: "Setup is already complete. Sign in instead." };
+  if (!(await allow(`setup:ip:${clientIp(await headers())}`, 10, 60))) return { error: "Too many attempts. Try again in an hour." };
   if (!safeEqual(str(form, "setupCode"), code)) return { error: "Setup code is incorrect (it's the OWNER_PASSWORD value)" };
   const name = str(form, "name");
   const email = str(form, "email");

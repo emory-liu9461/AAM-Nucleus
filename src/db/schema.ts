@@ -866,6 +866,17 @@ export type AssistantSettings = {
   instructions?: string; // facts and rules from the owner
 };
 
+/** Recent attempts (sign-ins, page-view beacons, payment starts) for rate limiting. Old rows are pruned. */
+export const rateEvents = pgTable(
+  "rate_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    key: text("key").notNull(), // e.g. "login:email:<hash>", "login:ip:<hash>"
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("rate_events_key_idx").on(t.key, t.createdAt)],
+);
+
 export type MetaSettings = {
   pageId?: string;
   pageName?: string;

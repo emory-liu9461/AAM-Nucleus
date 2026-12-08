@@ -7,7 +7,7 @@ import { getJson, num, type Item, type StatValues } from "./store";
  * Env: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET.
  */
 export const googleConfigured = () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
-const api = (sub: string) => (process.env.GOOGLE_API_BASE ? `${process.env.GOOGLE_API_BASE.replace(/\/$/, "")}/${sub}` : `https://${sub}.googleapis.com`);
+const api = (sub: string) => (process.env.NUCLEUS_TEST_APIS === "1" && process.env.GOOGLE_API_BASE ? `${process.env.GOOGLE_API_BASE.replace(/\/$/, "")}/${sub}` : `https://${sub}.googleapis.com`);
 
 export function googleAuthUrl(redirectUri: string, state: string) {
   const p = new URLSearchParams({

@@ -1,3 +1,4 @@
+import { apiBase } from "@/lib/test-hooks";
 import { getJson, num, sum, type Item, type StatValues } from "./store";
 
 /*
@@ -5,7 +6,7 @@ import { getJson, num, sum, type Item, type StatValues } from "./store";
  * Env: YOUTUBE_API_KEY. Totals: subscribers, views. Recent activity: likes and comments
  * on the latest uploads, plus the newest comments.
  */
-const base = () => (process.env.YOUTUBE_API_BASE ?? "https://www.googleapis.com/youtube/v3").replace(/\/$/, "");
+const base = () => apiBase("YOUTUBE_API_BASE", "https://www.googleapis.com/youtube/v3");
 const key = () => process.env.YOUTUBE_API_KEY ?? "";
 export const youtubeConfigured = () => Boolean(process.env.YOUTUBE_API_KEY);
 
