@@ -11,6 +11,8 @@ import { transcript } from "@/lib/assistant";
 import { Transcript } from "@/components/Transcript";
 import { ContactActions } from "@/components/ContactActions";
 import { prettyPhone } from "@/lib/twilio";
+import { ActionForm } from "@/components/ActionForm";
+import { replyToContact } from "@/app/messages-actions";
 
 const { leads, contacts, users, jobs } = schema;
 
@@ -49,10 +51,33 @@ export default async function LeadDetail({ params }: { params: Promise<{ slug: s
     .from(schema.chatConversations)
     .where(and(eq(schema.chatConversations.leadId, lead.id), eq(schema.chatConversations.businessId, b.id), eq(schema.chatConversations.channel, "web")));
   const [inbox, callLog, threads] = await Promise.all([
-    db.select().from(schema.inboxMessages).where(and(eq(schema.inboxMessages.contactId, c.id), eq(schema.inboxMessages.businessId, b.id))).orderBy(desc(schema.inboxMessages.createdAt)).limit(12),
+    db.select().from(schema.inboxMessages).where(and(eq(schema.inboxMessages.contactId, c.id), eq(schema.inboxMessages.businessId, b.id))).orderBy(desc(schema.inboxMessages.createdAt)).limit(40),
     db.select().from(schema.calls).where(and(eq(schema.calls.contactId, c.id), eq(schema.calls.businessId, b.id))).orderBy(desc(schema.calls.createdAt)).limit(10),
-    db.select({ id: schema.chatConversations.id }).from(schema.chatConversations).where(and(eq(schema.chatConversations.contactId, c.id), eq(schema.chatConversations.businessId, b.id), sql`${schema.chatConversations.channel} <> 'web'`)).limit(1),
+    db.select({ id: schema.chatConversations.id, channel: schema.chatConversations.channel, updatedAt: schema.chatConversations.updatedAt, leadId: schema.chatConversations.leadId }).from(schema.chatConversations).where(and(eq(schema.chatConversations.contactId, c.id), eq(schema.chatConversations.businessId, b.id), sql`${schema.chatConversations.channel} <> 'web'`)).orderBy(desc(schema.chatConversations.updatedAt)),
   ]);
+  // Reply options from this business: the conversations we already have with them, or start a text/email.
+  const CH: Record<string, string> = { sms: "Text", whatsapp: "WhatsApp", messenger: "Facebook", instagram: "Instagram", email: "Email" };
+  const replyOptions: [string, string][] = [];
+  for (const ch of ["sms", "whatsapp", "messenger", "instagram", "email"]) {
+    const cv = threads.find((t) => t.channel === ch);
+    if (cv) replyOptions.push([`conv:${b.slug}:${cv.id}`, CH[ch]]);
+    else if (ch === "sms" && c.phone) replyOptions.push([`sms:${b.slug}:${c.id}`, "Text"]);
+    else if (ch === "email" && c.email) replyOptions.push([`email:${b.slug}:${c.id}`, "Email"]);
+  }
+  const lastIn = inbox.find((m) => m.direction === "in");
+  const preferredReply = lastIn ? replyOptions.find(([v]) => v.endsWith(`:${lastIn.conversationId}`))?.[0] : undefined;
+  const sentQuote = leadQuotes.find((q) => q.status === "sent");
+  // Only this job's conversation: messages filed under this lead (or its job), plus untagged texts, emails and
+  // calls when this is the person's current open request with this business (the same rule as Messages).
+  const convLeadOf = new Map(threads.map((t) => [t.id, t.leadId]));
+  const openOthers = others.filter((o) => o.stage !== "won" && o.stage !== "lost").sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime());
+  const isDefault = (openOthers[0] ?? others.sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime())[0])?.id === lead.id;
+  const otherIds = new Set(others.map((o) => o.id).filter((id) => id !== lead.id));
+  const aboutThis = (leadId: string | null | undefined) => (leadId ? leadId === lead.id || (!otherIds.has(leadId) && isDefault) : isDefault);
+  const history = [
+    ...inbox.filter((m) => aboutThis(m.leadId ?? (m.conversationId ? convLeadOf.get(m.conversationId) : null))).map((m) => ({ at: m.createdAt, key: m.id, out: m.direction === "out", who: m.direction === "in" ? "Customer" : m.author === "assistant" ? "AI assistant" : m.author === "staff" ? "Team" : "Automatic", via: CH[m.channel] ?? m.channel, body: (m.subject && m.channel === "email" ? `${m.subject}\n` : "") + m.body, failed: m.status === "failed" })),
+    ...callLog.filter(() => isDefault).map((k) => ({ at: k.createdAt, key: k.id, out: false, who: "Call", via: "Call", body: k.status === "answered" ? "Answered call" : k.status === "voicemail" ? `Voicemail${k.recordingSeconds ? ` (${k.recordingSeconds}s)` : ""}` : "Missed call", failed: false })),
+  ].sort((x, y) => x.at.getTime() - y.at.getTime()).slice(-25);
   const a = lead.attribution;
   const intake = INTAKE_LABELS.filter(([k]) => lead.intake?.[k]);
 
@@ -111,6 +136,36 @@ export default async function LeadDetail({ params }: { params: Promise<{ slug: s
           </section>
         )}
 
+        <section className="card flex flex-col p-0 text-sm lg:col-span-3" id="messages">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line p-3">
+            <div className="card-title mb-0">Messages about this job{job ? ` (${job.name})` : ""}</div>
+            <Link className="text-xs text-accent hover:underline" href={`/messages?open=${c.id}`}>All messages with {c.firstName || "this contact"} →</Link>
+          </div>
+          <div className="max-h-80 space-y-2 overflow-y-auto bg-bg p-3">
+            {history.length === 0 && <p className="text-center text-xs text-muted">No messages about this job yet.</p>}
+            {history.map((h) => (
+              <div key={h.key} className={`flex flex-col ${h.out ? "items-end" : "items-start"}`}>
+                <div className={`max-w-[80%] whitespace-pre-wrap rounded-2xl px-3 py-1.5 ${h.out ? "bg-accent text-white" : h.who === "Call" ? "border border-dashed border-line bg-panel text-xs" : "border border-line bg-panel"}`}>{h.body}</div>
+                <span className="mt-0.5 text-[11px] text-muted">{h.via} · {h.who} · {fmtDateTime(h.at)}{h.failed && <span className="text-bad"> · failed to send</span>}</span>
+              </div>
+            ))}
+          </div>
+          {replyOptions.length > 0 ? (
+            <ActionForm action={replyToContact.bind(null, lead.id)} submit="Send" pendingText="Sending…" className="space-y-2 border-t border-line p-3" resetOnSuccess>
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-muted">Send by</span>
+                {replyOptions.map(([v, l], k) => (
+                  <label key={v} className="flex items-center gap-1.5"><input type="radio" name="via" value={v} defaultChecked={preferredReply ? v === preferredReply : k === 0} />{l}</label>
+                ))}
+              </div>
+              <textarea name="body" required rows={3} className="input" placeholder={sentQuote ? `e.g. Hi ${c.firstName || "there"}, just checking you got quote ${sentQuote.number}. Any questions?` : "Type a message…"} />
+              <p className="text-xs text-muted">Sent from {b.name} and filed under this job, along with their replies. Replying yourself pauses the AI for that conversation.</p>
+            </ActionForm>
+          ) : (
+            <p className="border-t border-line p-3 text-xs text-muted">Add a phone number or email to the contact to message them from Nucleus.</p>
+          )}
+        </section>
+
         <section className="card text-sm lg:col-span-2">
           <div className="card-title">Project</div>
           <div className="font-medium">{lead.title}</div>
@@ -151,29 +206,6 @@ export default async function LeadDetail({ params }: { params: Promise<{ slug: s
           </dl>
         </section>
       </div>
-
-      {(inbox.length > 0 || callLog.length > 0) && (
-        <section className="card">
-          <div className="mb-3 flex items-center justify-between">
-            <div className="card-title mb-0">Texts, emails and calls</div>
-            {threads[0] && <Link className="btn-ghost text-xs" href={`/b/${b.slug}/inbox?c=${threads[0].id}`}>Open in Inbox</Link>}
-          </div>
-          <ul className="divide-y divide-line text-sm">
-            {[
-              ...inbox.map((m) => ({ at: m.createdAt, key: m.id, text: `${m.channel === "sms" ? "Text" : m.channel === "whatsapp" ? "WhatsApp message" : m.channel === "messenger" ? "Facebook message" : m.channel === "instagram" ? "Instagram message" : "Email"} ${m.direction === "in" ? "from customer" : m.author === "assistant" ? "from AI assistant" : m.author === "staff" ? "from team" : "(automatic)"}`, body: m.body })),
-              ...callLog.map((k) => ({ at: k.createdAt, key: k.id, text: `Call: ${k.status === "answered" ? "answered" : k.status === "voicemail" ? "voicemail left" : "missed"}`, body: k.recordingUrl ? "Voicemail recorded (play it under Inbox → Calls)" : "" })),
-            ]
-              .sort((x, y) => y.at.getTime() - x.at.getTime())
-              .slice(0, 15)
-              .map((r) => (
-                <li key={r.key} className="py-2">
-                  <div className="flex gap-2 text-xs text-muted"><span className="font-medium text-ink">{r.text}</span><span className="ml-auto">{fmtDateTime(r.at)}</span></div>
-                  {r.body && <p className="mt-0.5 line-clamp-2 whitespace-pre-wrap text-muted">{r.body}</p>}
-                </li>
-              ))}
-          </ul>
-        </section>
-      )}
 
       {chat && (
         <section className="card">

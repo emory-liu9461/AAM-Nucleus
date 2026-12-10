@@ -5,6 +5,7 @@ import { MetaError, metaProfile, metaSettings, sendMetaMessage } from "@/lib/met
 import { alertedRecently, leadForContact, smsConversation } from "@/lib/sms";
 import { assistantConfigured, chatTurn } from "@/lib/assistant";
 import { notify } from "@/lib/alerts";
+import { threadLead } from "@/lib/thread-lead";
 
 /* Facebook Messenger and Instagram direct messages: in from the webhook, out from Messages/Inbox. */
 
@@ -52,6 +53,7 @@ export async function handleMetaMessage(b: Business, channel: MetaChannel, sende
   await db.insert(inboxMessages).values({
     channel, businessId: b.id, conversationId: conv.id, contactId: contact.id, direction: "in", author: "customer",
     body: text.slice(0, 2000), fromAddr: senderId, toAddr: (channel === "messenger" ? ms.pageId : ms.igUserId) ?? "", externalId: mid, status: "received",
+    leadId: await threadLead(conv.id),
   });
   await db.update(chatConversations).set({ updatedAt: new Date() }).where(eq(chatConversations.id, conv.id));
 
@@ -78,13 +80,14 @@ export async function handleMetaMessage(b: Business, channel: MetaChannel, sende
 }
 
 /** Send a Messenger/Instagram reply in a conversation and log it. */
-export async function sendMetaReply(b: Business, conv: ChatConversation, body: string, opts: { author: "staff" | "assistant"; sentById?: string | null }) {
+export async function sendMetaReply(b: Business, conv: ChatConversation, body: string, opts: { author: "staff" | "assistant"; sentById?: string | null; leadId?: string | null }) {
   const ms = metaSettings(b);
   try {
     const id = await sendMetaMessage(b, conv.address!, body);
     const [m] = await db.insert(inboxMessages).values({
       channel: conv.channel as MetaChannel, businessId: b.id, conversationId: conv.id, contactId: conv.contactId, direction: "out", author: opts.author,
       body, fromAddr: (conv.channel === "messenger" ? ms.pageId : ms.igUserId) ?? "", toAddr: conv.address!, externalId: id, status: "sent", sentById: opts.sentById ?? null,
+      leadId: opts.leadId ?? (await threadLead(conv.id)),
     }).returning();
     await db.update(chatConversations).set({ updatedAt: new Date() }).where(eq(chatConversations.id, conv.id));
     return { message: m };

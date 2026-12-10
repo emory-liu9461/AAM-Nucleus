@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { markReplied, markThreadReplied, replyToContact } from "@/app/messages-actions";
+import { markJobsReplied, markReplied, markThreadReplied, replyToContact } from "@/app/messages-actions";
 import { sendInboxReply } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
 import { Transcript } from "@/components/Transcript";
@@ -181,7 +181,7 @@ async function ThreadDetail({ t, focus, linkTo }: { t: MessageThread; focus?: st
   type Entry = { at: Date; key: string; node: React.ReactNode; biz: string; lead: string | null | undefined };
   const entries: Entry[] = [
     ...msgs.map((m) => ({
-      at: m.createdAt, key: m.id, biz: m.businessId, lead: m.conversationId ? convLead.get(m.conversationId) : null,
+      at: m.createdAt, key: m.id, biz: m.businessId, lead: m.leadId ?? (m.conversationId ? convLead.get(m.conversationId) : null),
       node: (
         <div className={`flex flex-col ${m.direction === "out" ? "items-end" : "items-start"}`}>
           <div className={`max-w-[80%] whitespace-pre-wrap rounded-2xl px-3.5 py-2 ${m.direction === "out" ? "bg-accent text-white" : "border border-line bg-panel"}`}>
@@ -249,6 +249,32 @@ async function ThreadDetail({ t, focus, linkTo }: { t: MessageThread; focus?: st
     const k = w?.key ?? "none";
     (byWork.get(k) ?? byWork.set(k, []).get(k)!).push(e);
   }
+  // Per job: is the customer waiting for a reply? (their last message/call/form is newer than our last reply
+  // on that job, or than when someone marked the job replied).
+  const handledRows = work.length ? await db.select().from(schema.messageHandled).where(inArray(schema.messageHandled.itemId, work.map((w) => w.key))) : [];
+  const handledAt = new Map(handledRows.map((h) => [h.itemId, h.handledAt?.getTime() ?? 0]));
+  const msgById = new Map(msgs.map((m) => [m.id, m]));
+  const callById = new Map(callRows.map((k) => [k.id, k]));
+  const status = new Map<string, "waiting" | "replied">();
+  for (const [k, list] of byWork) {
+    if (k === "none") continue;
+    let lastCustomer = 0, lastReply = 0;
+    for (const e of list) {
+      const m = msgById.get(e.key);
+      const at = e.at.getTime();
+      if (m) {
+        if (m.direction === "in") lastCustomer = Math.max(lastCustomer, at);
+        else if (m.author === "staff" || m.author === "assistant") lastReply = Math.max(lastReply, at);
+      } else if (callById.has(e.key)) {
+        const st = callById.get(e.key)!.status;
+        if (st === "missed" || st === "voicemail") lastCustomer = Math.max(lastCustomer, at);
+      } else lastCustomer = Math.max(lastCustomer, at); // a website form or chat
+    }
+    if (!lastCustomer) continue;
+    status.set(k, lastCustomer > Math.max(lastReply, handledAt.get(k) ?? 0) && lastCustomer > Date.now() - 30 * 864e5 ? "waiting" : "replied");
+  }
+  const waitingJobs = [...status].filter(([, v]) => v === "waiting").map(([k]) => k);
+
   const sections = [
     ...[...openWork, ...closedWork].filter((w) => byWork.has(w.key)).map((w) => ({ key: w.key, work: w as Work | null, entries: byWork.get(w.key)!, counts: countText(byWork.get(w.key)!) })),
     ...(byWork.has("none") ? [{ key: "none", work: null as Work | null, entries: byWork.get("none")!, counts: countText(byWork.get("none")!) }] : []),
@@ -295,7 +321,7 @@ async function ThreadDetail({ t, focus, linkTo }: { t: MessageThread; focus?: st
         <form action={markThreadReplied.bind(null, t.unread ? unreadIds : t.items.map((i) => i.id), t.unread)}><button className="btn-ghost text-xs" title={t.unread ? "E.g. you called or replied from your own phone" : undefined}>{t.unread ? "Mark as replied" : "Mark as not replied"}</button></form>
       </header>
       {work.length > 0 && (
-        <div className="grid gap-3 border-b border-line p-3 text-sm">
+        <form action={markJobsReplied.bind(null, unreadIds, waitingJobs)} className="grid gap-3 border-b border-line p-3 text-sm">
           {([["Open", openWork], ["Closed or lost", closedWork]] as [string, Work[]][]).map(([title, list]) => (
             <div key={title}>
               <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{title} · {list.length}</div>
@@ -303,10 +329,13 @@ async function ThreadDetail({ t, focus, linkTo }: { t: MessageThread; focus?: st
                 <ul className="space-y-1">
                   {list.map((w) => (
                     <li key={w.key} className={`flex items-center justify-between gap-2 rounded-md px-1.5 py-1 ${focused?.key === w.key ? "bg-accent/10 ring-1 ring-accent/40" : "hover:bg-bg"}`}>
+                      {status.get(w.key) === "waiting" ? <input type="checkbox" name="jobs" value={w.key} title="Select to mark this job replied" aria-label={`Mark ${w.title} replied`} /> : <span className="w-[13px]" />}
                       <a href={linkTo(focused?.key === w.key ? undefined : w.key)} className="min-w-0 flex-1 truncate" title="Show only what's about this job">
                         <span className="font-semibold">{nameOf.get(w.businessId)}</span> · {w.number && <span className="font-mono text-xs font-semibold">{w.number} </span>}{w.title}
                         <span className="text-xs text-muted"> · {w.kind} · {fmtDate(w.at)}</span>
                       </a>
+                      {status.get(w.key) === "waiting" && <span className="pill shrink-0 bg-bad/15 text-[10px] text-bad">Needs reply</span>}
+                      {status.get(w.key) === "replied" && <span className="pill shrink-0 bg-good/15 text-[10px] text-good">Replied</span>}
                       <span className={`pill shrink-0 text-[10px] ${isClosed(w.status) ? "bg-gray-500/15 text-muted" : "bg-accent/10 text-accent"}`}>{label(w.status)}</span>
                       <Link href={w.href} className="shrink-0 text-xs text-accent hover:underline">Open →</Link>
                     </li>
@@ -315,7 +344,13 @@ async function ThreadDetail({ t, focus, linkTo }: { t: MessageThread; focus?: st
               )}
             </div>
           ))}
-        </div>
+          {waitingJobs.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <button className="btn-ghost py-1 text-xs">Mark selected jobs as replied</button>
+              <span className="text-muted">{waitingJobs.length === 1 ? "1 job is" : `${waitingJobs.length} jobs are`} waiting for a reply. Tick the ones you&apos;ve answered (e.g. by phone).</span>
+            </div>
+          )}
+        </form>
       )}
       {focused && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-accent/5 px-3 py-2 text-xs">
@@ -352,7 +387,7 @@ async function ThreadDetail({ t, focus, linkTo }: { t: MessageThread; focus?: st
       {!focused ? (
         <p className="border-t border-line p-3 text-sm text-muted">To reply, click a job or request above. Replies go out from that job&apos;s business and stay with that job.</p>
       ) : options.length > 0 ? (
-        <ActionForm action={replyToContact.bind(null, focused?.kind === "Request" ? focused.key : t.leadId)} submit="Send" pendingText="Sending…" className="space-y-2 border-t border-line p-3" resetOnSuccess>
+        <ActionForm action={replyToContact.bind(null, focused?.kind === "Request" ? focused.key : ([...(focused?.leadIds ?? [])][0] ?? t.leadId))} submit="Send" pendingText="Sending…" className="space-y-2 border-t border-line p-3" resetOnSuccess>
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span className="text-muted">Reply by</span>
             {options.map(([v, l], k) => (

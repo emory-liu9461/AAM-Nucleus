@@ -170,6 +170,13 @@ export async function saveContact(slug: string, contactId: string, _: { error?: 
   return { ok: "Saved." };
 }
 
+/** A lead id from a form, only if it belongs to this business. */
+async function ownLead(businessId: string, leadId: string | null | undefined) {
+  if (!leadId || !/^[0-9a-f-]{36}$/.test(leadId)) return null;
+  const [l] = await db.select({ id: leads.id }).from(leads).where(and(eq(leads.id, leadId), eq(leads.businessId, businessId)));
+  return l?.id ?? null;
+}
+
 /** Text or email a lead/customer from the business (its Twilio number or business email), logged in their conversation. */
 export async function messageContact(slug: string, contactId: string, leadId: string | null, channel: "sms" | "email", _: { error?: string; ok?: string } | null, form: FormData) {
   const { business: b, user } = await requireBusiness(slug);
@@ -181,7 +188,7 @@ export async function messageContact(slug: string, contactId: string, leadId: st
     const phone = toE164(c.phone);
     if (!phone) return { error: "This contact has no valid phone number." };
     const conv = await smsConversation(b, phone, c, leadId);
-    const r = await sendBusinessSms(b, phone, body, { conversationId: conv.id, contactId: c.id, author: "staff", sentById: user.id });
+    const r = await sendBusinessSms(b, phone, body, { conversationId: conv.id, contactId: c.id, author: "staff", sentById: user.id, leadId: await ownLead(b.id, leadId) });
     await db.update(chatConversations).set({ aiPaused: true }).where(eq(chatConversations.id, conv.id)); // you've taken over
     revalidatePath(`/b/${slug}`, "layout");
     return "error" in r && r.error ? { error: `${r.error} You can still text them from your phone.` } : { ok: "Text sent from the business number." };
@@ -189,7 +196,7 @@ export async function messageContact(slug: string, contactId: string, leadId: st
   if (!c.email) return { error: "This contact has no email address." };
   const subject = (str(form, "subject") ?? `Your request with ${b.name}`).slice(0, 200);
   const conv = await emailConversation(b, c.email.toLowerCase(), c, leadId);
-  const r = await sendBusinessEmail(b, c.email, subject, body, { conversationId: conv.id, contactId: c.id, author: "staff", sentById: user.id });
+  const r = await sendBusinessEmail(b, c.email, subject, body, { conversationId: conv.id, contactId: c.id, author: "staff", sentById: user.id, leadId: await ownLead(b.id, leadId) });
   await db.update(chatConversations).set({ aiPaused: true }).where(eq(chatConversations.id, conv.id));
   revalidatePath(`/b/${slug}`, "layout");
   return "error" in r && r.error ? { error: `${r.error} You can still email them from your own email app.` } : { ok: "Email sent from the business address." };
@@ -509,10 +516,12 @@ export async function sendInboxReply(slug: string, conversationId: string, _: { 
   const body = (str(form, "body") ?? "").slice(0, conv.channel === "email" ? 20000 : 1500);
   if (!body) return { error: "Type a message first" };
   let result;
+  // Replying from a job (lead page or a job in Messages) files the message under that job.
+  const leadId = await ownLead(b.id, str(form, "leadId"));
   if (conv.channel === "messenger" || conv.channel === "instagram") {
-    result = await sendMetaReply(b, conv, body, { author: "staff", sentById: user.id });
+    result = await sendMetaReply(b, conv, body, { author: "staff", sentById: user.id, leadId });
   } else if (conv.channel === "sms" || conv.channel === "whatsapp") {
-    result = await sendBusinessSms(b, conv.address!, body, { conversationId: conv.id, contactId: conv.contactId, author: "staff", sentById: user.id, channel: conv.channel });
+    result = await sendBusinessSms(b, conv.address!, body, { conversationId: conv.id, contactId: conv.contactId, author: "staff", sentById: user.id, channel: conv.channel, leadId });
   } else {
     const [lastIn] = await db
       .select()
@@ -522,7 +531,7 @@ export async function sendInboxReply(slug: string, conversationId: string, _: { 
       .orderBy(desc(inboxMessages.createdAt))
       .limit(1);
     const subject = lastIn?.subject ? (/^re:/i.test(lastIn.subject) ? lastIn.subject : `Re: ${lastIn.subject}`) : `Message from ${b.name}`;
-    result = await sendBusinessEmail(b, conv.address!, subject, body, { conversationId: conv.id, contactId: conv.contactId, author: "staff", sentById: user.id, inReplyTo: lastIn?.externalId });
+    result = await sendBusinessEmail(b, conv.address!, subject, body, { conversationId: conv.id, contactId: conv.contactId, author: "staff", sentById: user.id, inReplyTo: lastIn?.externalId, leadId });
   }
   // A person has taken over: the AI stops replying in this conversation.
   await db.update(chatConversations).set({ aiPaused: true }).where(eq(chatConversations.id, conv.id));

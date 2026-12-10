@@ -488,9 +488,11 @@ export const inboxMessages = pgTable(
     externalId: text("external_id"), // Twilio message SID or email Message-ID
     status: text("status"), // received, sent, failed
     sentById: uuid("sent_by_id").references(() => users.id, { onDelete: "set null" }),
+    // The job/request this message is about (set when sent from a lead or job; replies follow the thread).
+    leadId: uuid("lead_id").references(() => leads.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("inbox_conv_idx").on(t.conversationId, t.createdAt), index("inbox_contact_idx").on(t.contactId)],
+  (t) => [index("inbox_conv_idx").on(t.conversationId, t.createdAt), index("inbox_contact_idx").on(t.contactId), index("inbox_lead_idx").on(t.leadId)],
 );
 
 /** Phone calls to a business number. */

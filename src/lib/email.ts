@@ -1,4 +1,5 @@
 import { apiBase } from "@/lib/test-hooks";
+import { threadLead } from "./thread-lead";
 import { randomBytes } from "node:crypto";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -126,7 +127,7 @@ export async function sendBusinessEmail(
   to: string,
   subject: string,
   body: string,
-  opts: { conversationId?: string | null; contactId?: string | null; author: "assistant" | "staff" | "system"; sentById?: string | null; inReplyTo?: string | null; automated?: boolean },
+  opts: { conversationId?: string | null; contactId?: string | null; author: "assistant" | "staff" | "system"; sentById?: string | null; inReplyTo?: string | null; automated?: boolean; leadId?: string | null },
 ) {
   const s = emailSettings(b);
   if (!s.fromAddress) return { error: "Set the business email address first (Inbox → Settings)." } as const;
@@ -151,6 +152,7 @@ export async function sendBusinessEmail(
     .values({
       channel: "email", businessId: b.id, conversationId: opts.conversationId ?? null, contactId: opts.contactId ?? null, direction: "out", author: opts.author,
       subject, body: text, fromAddr: s.fromAddress, toAddr: to, externalId, status, sentById: opts.sentById ?? null,
+      leadId: opts.leadId ?? (await threadLead(opts.conversationId)),
     })
     .returning();
   if (opts.conversationId) await db.update(chatConversations).set({ updatedAt: new Date() }).where(eq(chatConversations.id, opts.conversationId));
@@ -208,6 +210,7 @@ export async function handleInboundEmail(b: Business, p: InboundEmail) {
   await db.insert(inboxMessages).values({
     channel: "email", businessId: b.id, conversationId: conv.id, contactId: contact.id, direction: "in", author: "customer",
     subject, body: body || "(no text)", fromAddr: from, toAddr: s.inboundAddress ?? "", externalId: messageId, status: "received",
+    leadId: await threadLead(conv.id),
   });
   await db.update(chatConversations).set({ updatedAt: new Date() }).where(eq(chatConversations.id, conv.id));
 

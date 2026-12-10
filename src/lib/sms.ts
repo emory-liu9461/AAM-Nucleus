@@ -3,6 +3,7 @@ import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Business, ChatConversation, Contact, PhoneSettings } from "@/db/schema";
 import { assistantConfigured, chatTurn } from "./assistant";
+import { threadLead } from "./thread-lead";
 import { OPT_IN, OPT_OUT, prettyPhone, sendTwilioSms, toE164, twilioConfigured } from "./twilio";
 import { notify } from "./alerts";
 
@@ -116,7 +117,7 @@ export async function sendBusinessSms(
   b: Business,
   to: string,
   body: string,
-  opts: { conversationId?: string | null; contactId?: string | null; author: "assistant" | "staff" | "system"; sentById?: string | null; statusCallback?: string; channel?: TextChannel },
+  opts: { conversationId?: string | null; contactId?: string | null; author: "assistant" | "staff" | "system"; sentById?: string | null; statusCallback?: string; channel?: TextChannel; leadId?: string | null },
 ) {
   const p = phoneSettings(b);
   const channel = opts.channel ?? "sms";
@@ -145,6 +146,7 @@ export async function sendBusinessSms(
     .values({
       channel, businessId: b.id, conversationId: opts.conversationId ?? null, contactId: opts.contactId ?? null,
       direction: "out", author: opts.author, body: text, fromAddr: from, toAddr: to, externalId: sid, status, sentById: opts.sentById ?? null,
+      leadId: opts.leadId ?? (await threadLead(opts.conversationId)),
     })
     .returning();
   if (opts.conversationId) await db.update(chatConversations).set({ updatedAt: new Date() }).where(eq(chatConversations.id, opts.conversationId));
@@ -164,6 +166,7 @@ export async function handleInboundSms(b: Business, rawFrom: string, body: strin
   await db.insert(inboxMessages).values({
     channel, businessId: b.id, conversationId: conv.id, contactId: contact.id, direction: "in", author: "customer",
     body: body.slice(0, 1600), fromAddr: phone, toAddr: (channel === "whatsapp" ? whatsappSender(b) : p.number) ?? "", externalId: sid, status: "received",
+    leadId: await threadLead(conv.id),
   });
   await db.update(chatConversations).set({ updatedAt: new Date() }).where(eq(chatConversations.id, conv.id));
 
