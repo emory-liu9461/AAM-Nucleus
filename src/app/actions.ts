@@ -129,8 +129,16 @@ export async function setLeadStage(slug: string, leadId: string, form: FormData)
   const { business: b, user } = await requireBusiness(slug);
   const stage = req(form, "stage") as (typeof schema.leadStage.enumValues)[number];
   // Winning a lead creates its job automatically (once), with the customer-workflow welcome.
+  const [before] = await db.select({ stage: leads.stage }).from(leads).where(and(eq(leads.id, leadId), eq(leads.businessId, b.id)));
+  if (!before) return;
+  const closed = (s: string) => s === "won" || s === "lost";
   if (stage === "won") await winLead(b, leadId, { userId: user.id });
-  else await db.update(leads).set({ stage, closedAt: stage === "lost" ? new Date() : null }).where(and(eq(leads.id, leadId), eq(leads.businessId, b.id)));
+  else await db.update(leads).set({
+    stage,
+    closedAt: stage === "lost" ? new Date() : null,
+    // Brought back from Lost/Won: flag it (Leads badge, "Reopened" tag) until someone moves it on.
+    reopenedAt: closed(before.stage) && !closed(stage) ? new Date() : null,
+  }).where(and(eq(leads.id, leadId), eq(leads.businessId, b.id)));
   revalidatePath(`/b/${slug}`, "layout");
   revalidatePath("/");
 }

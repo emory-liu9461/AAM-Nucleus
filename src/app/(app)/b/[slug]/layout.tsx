@@ -27,7 +27,8 @@ export default async function BusinessLayout({ children, params }: { children: R
   const [{ n }] = await db
     .select({ n: sql<number>`count(*)` })
     .from(schema.leads)
-    .where(and(eq(schema.leads.businessId, b.id), eq(schema.leads.stage, "new")));
+    // New leads, plus lost/won leads that were brought back and haven't been moved on yet.
+    .where(and(eq(schema.leads.businessId, b.id), sql`(${schema.leads.stage} = 'new' or (${schema.leads.reopenedAt} is not null and ${schema.leads.stage} not in ('won','lost')))`));
   const newLeads = Number(n);
   // Conversations whose latest message is from the customer (waiting for a reply).
   const waiting = await db.execute(sql`
@@ -53,7 +54,7 @@ export default async function BusinessLayout({ children, params }: { children: R
               <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold leading-5 text-white" title={`${inboxWaiting} waiting for a reply`}>{inboxWaiting}</span>
             )}
             {name === "Leads" && newLeads > 0 && (
-              <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold leading-5 text-white" title={`${newLeads} new`}>{newLeads}</span>
+              <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold leading-5 text-white" title={`${newLeads} new or reopened`}>{newLeads}</span>
             )}
           </NavLink>
         ))}

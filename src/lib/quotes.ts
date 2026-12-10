@@ -73,7 +73,7 @@ export async function nextQuoteNumber(b: Business) {
  * A quote's price and cost become the job's contract value and estimated cost.
  */
 export async function winLead(b: Business, leadId: string, opts: { userId?: string | null; contractValue?: number; estimatedCost?: number } = {}) {
-  const [lead] = await db.update(leads).set({ stage: "won", closedAt: new Date(), ...(opts.contractValue ? { estimatedValue: opts.contractValue } : {}) }).where(and(eq(leads.id, leadId), eq(leads.businessId, b.id))).returning();
+  const [lead] = await db.update(leads).set({ stage: "won", closedAt: new Date(), reopenedAt: null, ...(opts.contractValue ? { estimatedValue: opts.contractValue } : {}) }).where(and(eq(leads.id, leadId), eq(leads.businessId, b.id))).returning();
   if (!lead) return null;
   const [existing] = await db.select({ id: jobs.id }).from(jobs).where(eq(jobs.leadId, lead.id));
   if (existing) {

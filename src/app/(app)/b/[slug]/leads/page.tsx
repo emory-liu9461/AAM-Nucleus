@@ -127,7 +127,7 @@ export default async function LeadsPage({ params, searchParams }: { params: Prom
               ),
               ...list.map(({ lead, first, last, phone, addedBy }) => (
               <tr key={lead.id}>
-                <td><Link href={`/b/${b.slug}/leads/${lead.id}`} className="font-medium hover:text-accent hover:underline">{isOpen(lead.stage) && waitingContacts.has(lead.contactId) && <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-accent align-middle" title="Not replied yet" />}{first} {last}</Link><div className="text-xs text-muted">{phone}</div></td>
+                <td><Link href={`/b/${b.slug}/leads/${lead.id}`} className="font-medium hover:text-accent hover:underline">{isOpen(lead.stage) && waitingContacts.has(lead.contactId) && <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-accent align-middle" title="Not replied yet" />}{first} {last}</Link>{lead.reopenedAt && isOpen(lead.stage) && <span className="ml-1.5 rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-accent" title={`Brought back ${fmtDate(lead.reopenedAt)}`}>Reopened</span>}<div className="text-xs text-muted">{phone}</div></td>
                 <td>
                   {lead.title}
                   {lead.notes && <div className="max-w-xs truncate text-xs text-muted" title={lead.notes}>{lead.notes}</div>}

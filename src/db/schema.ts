@@ -212,6 +212,8 @@ export const leads = pgTable(
     notes: text("notes"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     closedAt: timestamp("closed_at", { withTimezone: true }),
+    // Set when a lost (or won) lead is brought back; it counts as needing attention until its stage changes again.
+    reopenedAt: timestamp("reopened_at", { withTimezone: true }),
     // Where a website lead came from: utm tags, landing page, referrer, form name.
     attribution: jsonb("attribution").$type<Attribution>(),
     // Answers from the website intake form (timeline, budget, property, contact preferences…).
