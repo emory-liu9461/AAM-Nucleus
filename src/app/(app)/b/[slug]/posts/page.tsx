@@ -8,6 +8,7 @@ import { businessTz } from "@/lib/calendar";
 import { metaSettings } from "@/lib/meta";
 import { connectedNetworks, networkLabel, postIdeas, postsFor, thumbUrl } from "@/lib/social-posts";
 import { fmtDate } from "@/lib/format";
+import { logoFor } from "@/lib/site-defaults";
 
 /* Social posts: ideas from finished jobs, drafts, the schedule and what's been posted. */
 export default async function PostsPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ msg?: string }> }) {
@@ -42,7 +43,10 @@ export default async function PostsPage({ params, searchParams }: { params: Prom
           </div>
           {!nets.facebook && <p className="mt-2 text-xs text-muted">{user.role === "owner" ? <>Connect Facebook and Instagram in <Link className="text-accent hover:underline" href={`/b/${b.slug}/settings#meta`}>Settings → Facebook &amp; Instagram</Link>. Until then, every post can be copied and shared by hand.</> : "An owner can connect Facebook and Instagram in Settings. Until then, every post can be copied and shared by hand."}</p>}
         </div>
-        <form action={newPost.bind(null, b.slug, null)}><button className="btn">+ New post</button></form>
+        <div className="flex flex-wrap items-center gap-2">
+          {logoFor(b) && <a href={`/api/logo-set/${b.slug}`} className="btn-ghost" download>Download logo set</a>}
+          <form action={newPost.bind(null, b.slug, null)}><button className="btn">+ New post</button></form>
+        </div>
       </section>
 
       {ideas.length > 0 && (

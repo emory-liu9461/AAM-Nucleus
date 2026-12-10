@@ -10,7 +10,7 @@ import glyphs from "./logo-glyphs.json";
 export type LogoVariant = "horizontal" | "white" | "stacked" | "mark";
 export const LOGO_VARIANTS: LogoVariant[] = ["horizontal", "white", "stacked", "mark"];
 
-const INK = "#1C2B3A";
+export const INK = "#1C2B3A";
 type Font = { upm: number; g: Record<string, [number, string]> };
 const FONTS = glyphs as unknown as Record<"700" | "600", Font>;
 
@@ -28,7 +28,7 @@ export function splitName(name: string) {
 }
 
 /** Text as outlined paths, and its width. track is extra spacing in em (as in the build script). */
-function text(weight: "700" | "600", s: string, size: number, track = 0) {
+export function text(weight: "700" | "600", s: string, size: number, track = 0) {
   const f = FONTS[weight];
   const k = size / f.upm;
   let x = 0;

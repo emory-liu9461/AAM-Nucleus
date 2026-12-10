@@ -68,6 +68,12 @@ export default async function SiteContentPage({ params }: { params: Promise<{ sl
               <span className="text-sm text-muted">{b.name} (text)</span>
             )}
           </div>
+          {currentLogo && (
+            <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+              <a href={`/api/logo-set/${b.slug}`} className="btn" download>Download logo set (.zip)</a>
+              <span className="text-xs text-muted">Profile picture, Facebook cover, LinkedIn banner, square logo and transparent logos (PNG), plus SVGs. Always matches the current name and colour.</span>
+            </div>
+          )}
         </Card>
 
         <Card title="Theme">
