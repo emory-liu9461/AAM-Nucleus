@@ -235,6 +235,8 @@ export const jobs = pgTable(
       .references(() => contacts.id, { onDelete: "restrict" }),
     leadId: uuid("lead_id").references(() => leads.id, { onDelete: "set null" }),
     name: text("name").notNull(),
+    // e.g. "J-APC-1001": set automatically by the database when the job is created (see migration 0025).
+    number: text("number"),
     status: jobStatus("status").notNull().default("scheduled"),
     contractValue: integer("contract_value").notNull().default(0),
     estimatedCost: integer("estimated_cost").notNull().default(0),

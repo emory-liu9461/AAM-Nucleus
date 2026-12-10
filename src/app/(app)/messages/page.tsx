@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 const KIND: Record<string, string> = { sms: "Text", whatsapp: "WhatsApp", email: "Email", messenger: "Facebook", instagram: "Instagram", chat: "Chatbot", form: "Website form", call: "Call" };
 const FROM: Record<string, string> = { team: "You: ", ai: "AI: ", auto: "Automatic: ", customer: "" };
 
-type Q = { view?: string; who?: string; via?: string; b?: string; sort?: string; open?: string };
+type Q = { view?: string; who?: string; via?: string; b?: string; sort?: string; open?: string; job?: string };
 
 export default async function MessagesPage({ searchParams }: { searchParams: Promise<Q> }) {
   const q = await searchParams;
@@ -87,14 +87,14 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
                 <div key={title as string}>
                   <div className="sticky top-0 z-10 border-b border-line bg-panel px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted">{title as string} · {(list as MessageThread[]).length}</div>
                   <ul className="divide-y divide-line">
-                    {(list as MessageThread[]).map((t) => <Row key={t.key} t={t} active={open?.key === t.key} href={link({ open: t.key })} multi={businesses.length > 1} />)}
+                    {(list as MessageThread[]).map((t) => <Row key={t.key} t={t} active={open?.key === t.key} href={link({ open: t.key, job: undefined })} multi={businesses.length > 1} />)}
                   </ul>
                 </div>
               ) : null,
             )}
           </div>
         </aside>
-        {open ? (open.contactIds.length ? <ThreadDetail t={open} /> : <Detail i={open.items[0]} />) : <section className="card text-sm text-muted">Pick a conversation to read and reply.</section>}
+        {open ? (open.contactIds.length ? <ThreadDetail t={open} focus={q.job} linkTo={(job?: string) => link({ open: open.key, job })} /> : <Detail i={open.items[0]} />) : <section className="card text-sm text-muted">Pick a conversation to read and reply.</section>}
       </div>
     </div>
   );
@@ -126,7 +126,7 @@ function Row({ t, active, href, multi }: { t: MessageThread; active: boolean; hr
 }
 
 /** Everything with one person in one timeline, and one reply box. */
-async function ThreadDetail({ t }: { t: MessageThread }) {
+async function ThreadDetail({ t, focus, linkTo }: { t: MessageThread; focus?: string; linkTo: (job?: string) => string }) {
   const b = t.business;
   const bizIds = t.businesses.map((x) => x.id);
   const slugOf = new Map(t.businesses.map((x) => [x.id, x.slug]));
@@ -145,12 +145,30 @@ async function ThreadDetail({ t }: { t: MessageThread }) {
     t.contactIds.length ? db.select().from(schema.jobs).where(and(inArray(schema.jobs.contactId, t.contactIds), inArray(schema.jobs.businessId, bizIds))) : Promise.resolve([]),
   ]);
   // Their jobs and requests: open ones first, then finished, cancelled or lost.
-  type Work = { key: string; href: string; title: string; detail: string; status: string; at: Date };
+  type Work = { key: string; href: string; title: string; number: string | null; kind: "Job" | "Request"; businessId: string; leadIds: Set<string>; status: string; at: Date };
   const leadsWithJob = new Set(personJobs.map((j) => j.leadId).filter(Boolean));
   const work: Work[] = [
-    ...personJobs.map((j) => ({ key: j.id, href: `/b/${slugOf.get(j.businessId)}/jobs`, title: j.name, detail: `Job${multiBiz ? ` · ${nameOf.get(j.businessId)}` : ""}`, status: j.status, at: j.createdAt })),
-    ...personLeads.filter((l) => !leadsWithJob.has(l.id) && l.stage !== "won").map((l) => ({ key: l.id, href: `/b/${slugOf.get(l.businessId)}/leads/${l.id}`, title: l.title, detail: `Request${multiBiz ? ` · ${nameOf.get(l.businessId)}` : ""}`, status: l.stage, at: l.createdAt })),
+    ...personJobs.map((j) => ({ key: j.id, href: `/b/${slugOf.get(j.businessId)}/jobs`, title: j.name, number: j.number, kind: "Job" as const, businessId: j.businessId, leadIds: new Set(j.leadId ? [j.leadId] : []), status: j.status, at: j.createdAt })),
+    ...personLeads.filter((l) => !leadsWithJob.has(l.id) && l.stage !== "won").map((l) => ({ key: l.id, href: `/b/${slugOf.get(l.businessId)}/leads/${l.id}`, title: l.title, number: null, kind: "Request" as const, businessId: l.businessId, leadIds: new Set([l.id]), status: l.stage, at: l.createdAt })),
   ].sort((a, z) => z.at.getTime() - a.at.getTime());
+  // Which messages belong to which job: same business, and the same request when we know it
+  // (calls and messages not tied to another request of that business belong to every one there).
+  const focused = work.find((w) => w.key === focus) ?? null;
+  const isClosedSt = (st: string) => st === "completed" || st === "cancelled" || st === "lost";
+  /**
+   * Each message, call or form goes under one job: the job/request it's linked to, otherwise the newest
+   * open job or request with that business (most messages are about the work in progress).
+   */
+  const assign = (bizId: string, leadId: string | null | undefined): Work | null => {
+    if (leadId) {
+      const linked = work.find((w) => w.businessId === bizId && w.leadIds.has(leadId));
+      if (linked) return linked;
+    }
+    const here = work.filter((w) => w.businessId === bizId);
+    return here.find((w) => !isClosedSt(w.status)) ?? here[0] ?? null;
+  };
+  const belongs = (bizId: string, leadId: string | null | undefined) => !focused || assign(bizId, leadId)?.key === focused.key;
+  const convLead = new Map(convs.map((cv) => [cv.id, cv.leadId]));
   const isClosed = (st: string) => st === "completed" || st === "cancelled" || st === "lost";
   const openWork = work.filter((w) => !isClosed(w.status));
   const closedWork = work.filter((w) => isClosed(w.status));
@@ -160,10 +178,10 @@ async function ThreadDetail({ t }: { t: MessageThread }) {
   const emails = [...new Set(contactRow.map((x) => x.email).filter(Boolean))] as string[];
   const AUTHOR: Record<string, string> = { customer: "Customer", assistant: "AI assistant", staff: "Team", system: "Automatic" };
   const CH: Record<string, string> = { sms: "Text", whatsapp: "WhatsApp", email: "Email", messenger: "Facebook", instagram: "Instagram" };
-  type Entry = { at: Date; key: string; node: React.ReactNode };
+  type Entry = { at: Date; key: string; node: React.ReactNode; biz: string; lead: string | null | undefined };
   const entries: Entry[] = [
     ...msgs.map((m) => ({
-      at: m.createdAt, key: m.id,
+      at: m.createdAt, key: m.id, biz: m.businessId, lead: m.conversationId ? convLead.get(m.conversationId) : null,
       node: (
         <div className={`flex flex-col ${m.direction === "out" ? "items-end" : "items-start"}`}>
           <div className={`max-w-[80%] whitespace-pre-wrap rounded-2xl px-3.5 py-2 ${m.direction === "out" ? "bg-accent text-white" : "border border-line bg-panel"}`}>
@@ -175,7 +193,7 @@ async function ThreadDetail({ t }: { t: MessageThread }) {
       ),
     })),
     ...callRows.map((call) => ({
-      at: call.createdAt, key: call.id,
+      at: call.createdAt, key: call.id, biz: call.businessId, lead: null,
       node: (
         <div className="mx-auto w-full max-w-md rounded-lg border border-dashed border-line bg-panel px-3 py-2 text-center text-xs">
           <div className="font-semibold">
@@ -188,7 +206,7 @@ async function ThreadDetail({ t }: { t: MessageThread }) {
       ),
     })),
     ...formRows.map((l) => ({
-      at: l.createdAt, key: l.id,
+      at: l.createdAt, key: l.id, biz: l.businessId, lead: l.id,
       node: (
         <div className="w-full rounded-lg border border-line bg-panel p-3 text-sm">
           <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">Website form{multiBiz ? ` · ${nameOf.get(l.businessId)}` : ""} · {fmtDateTime(l.createdAt)}</div>
@@ -200,7 +218,7 @@ async function ThreadDetail({ t }: { t: MessageThread }) {
       ),
     })),
     ...convs.filter((cv) => cv.channel === "web").map((cv) => ({
-      at: cv.createdAt, key: cv.id,
+      at: cv.createdAt, key: cv.id, biz: cv.businessId, lead: cv.leadId,
       node: (
         <details open={t.items.length === 1} className="w-full rounded-lg border border-line bg-panel p-3 text-sm">
           <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-wide text-muted">Website chat with the AI · {fmtDateTime(cv.createdAt)}{cv.summary ? ` · ${cv.summary}` : ""}</summary>
@@ -208,7 +226,33 @@ async function ThreadDetail({ t }: { t: MessageThread }) {
         </details>
       ),
     })),
-  ].sort((a, z) => a.at.getTime() - z.at.getTime());
+  ].filter((e) => belongs(e.biz, e.lead)).sort((a, z) => a.at.getTime() - z.at.getTime());
+
+  // Sections: one per job/request (open first), each with its own messages in time order.
+  type Kindish = "text" | "call" | "form" | "chat" | "email" | "message";
+  const kindOf = (key: string): Kindish => {
+    const m = msgs.find((x) => x.id === key);
+    if (m) return m.channel === "email" ? "email" : m.channel === "sms" || m.channel === "whatsapp" ? "text" : "message";
+    if (callRows.some((x) => x.id === key)) return "call";
+    if (formRows.some((x) => x.id === key)) return "form";
+    return "chat";
+  };
+  const countText = (list: Entry[]) => {
+    const n: Record<Kindish, number> = { text: 0, call: 0, form: 0, chat: 0, email: 0, message: 0 };
+    for (const e of list) n[kindOf(e.key)]++;
+    const word: Record<Kindish, [string, string]> = { text: ["text", "texts"], call: ["call", "calls"], form: ["web form", "web forms"], chat: ["chat", "chats"], email: ["email", "emails"], message: ["message", "messages"] };
+    return (Object.keys(n) as Kindish[]).filter((k) => n[k]).map((k) => `${n[k]} ${word[k][n[k] === 1 ? 0 : 1]}`).join(", ");
+  };
+  const byWork = new Map<string, Entry[]>();
+  for (const e of entries) {
+    const w = assign(e.biz, e.lead);
+    const k = w?.key ?? "none";
+    (byWork.get(k) ?? byWork.set(k, []).get(k)!).push(e);
+  }
+  const sections = [
+    ...[...openWork, ...closedWork].filter((w) => byWork.has(w.key)).map((w) => ({ key: w.key, work: w as Work | null, entries: byWork.get(w.key)!, counts: countText(byWork.get(w.key)!) })),
+    ...(byWork.has("none") ? [{ key: "none", work: null as Work | null, entries: byWork.get("none")!, counts: countText(byWork.get("none")!) }] : []),
+  ];
 
   // Reply options: each conversation we already have with them (from its own business),
   // or start a text/email from the business they last contacted.
@@ -216,7 +260,7 @@ async function ThreadDetail({ t }: { t: MessageThread }) {
   const latestBiz = t.latest.business;
   const latestContact = contactRow.find((x) => x.businessId === latestBiz.id) ?? c;
   for (const ch of ["sms", "whatsapp", "messenger", "instagram", "email"]) {
-    const list = convs.filter((cv) => cv.channel === ch).sort((a, z) => z.updatedAt.getTime() - a.updatedAt.getTime());
+    const list = convs.filter((cv) => cv.channel === ch && belongs(cv.businessId, cv.leadId)).sort((a, z) => z.updatedAt.getTime() - a.updatedAt.getTime());
     const seenBiz = new Set<string>();
     for (const cv of list) {
       if (seenBiz.has(cv.businessId)) continue;
@@ -226,7 +270,8 @@ async function ThreadDetail({ t }: { t: MessageThread }) {
     if (!list.length && (ch === "sms" || ch === "email")) {
       // Start one from the business they last contacted, or whichever business has that detail on file.
       const has = (x: (typeof contactRow)[number]) => Boolean(ch === "sms" ? x.phone : x.email);
-      const who = latestContact && has(latestContact) ? latestContact : contactRow.find(has);
+      const inScope = (x: (typeof contactRow)[number]) => has(x) && (!focused || x.businessId === focused.businessId);
+      const who = latestContact && inScope(latestContact) ? latestContact : contactRow.find(inScope);
       if (who) options.push([`${ch}:${slugOf.get(who.businessId)}:${who.id}`, `${CH[ch]}${multiBiz ? ` from ${nameOf.get(who.businessId)}` : ""}`]);
     }
   }
@@ -250,16 +295,20 @@ async function ThreadDetail({ t }: { t: MessageThread }) {
         <form action={markThreadReplied.bind(null, t.unread ? unreadIds : t.items.map((i) => i.id), t.unread)}><button className="btn-ghost text-xs" title={t.unread ? "E.g. you called or replied from your own phone" : undefined}>{t.unread ? "Mark as replied" : "Mark as not replied"}</button></form>
       </header>
       {work.length > 0 && (
-        <div className="grid gap-3 border-b border-line p-3 text-sm sm:grid-cols-2">
+        <div className="grid gap-3 border-b border-line p-3 text-sm">
           {([["Open", openWork], ["Closed or lost", closedWork]] as [string, Work[]][]).map(([title, list]) => (
             <div key={title}>
               <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{title} · {list.length}</div>
               {list.length === 0 ? <p className="text-xs text-muted">None</p> : (
                 <ul className="space-y-1">
                   {list.map((w) => (
-                    <li key={w.key} className="flex items-center justify-between gap-2">
-                      <Link href={w.href} className="min-w-0 truncate hover:text-accent hover:underline">{w.title}<span className="text-xs text-muted"> · {w.detail} · {fmtDate(w.at)}</span></Link>
+                    <li key={w.key} className={`flex items-center justify-between gap-2 rounded-md px-1.5 py-1 ${focused?.key === w.key ? "bg-accent/10 ring-1 ring-accent/40" : "hover:bg-bg"}`}>
+                      <a href={linkTo(focused?.key === w.key ? undefined : w.key)} className="min-w-0 flex-1 truncate" title="Show only what's about this job">
+                        <span className="font-semibold">{nameOf.get(w.businessId)}</span> · {w.number && <span className="font-mono text-xs font-semibold">{w.number} </span>}{w.title}
+                        <span className="text-xs text-muted"> · {w.kind} · {fmtDate(w.at)}</span>
+                      </a>
                       <span className={`pill shrink-0 text-[10px] ${isClosed(w.status) ? "bg-gray-500/15 text-muted" : "bg-accent/10 text-accent"}`}>{label(w.status)}</span>
+                      <Link href={w.href} className="shrink-0 text-xs text-accent hover:underline">Open →</Link>
                     </li>
                   ))}
                 </ul>
@@ -268,11 +317,35 @@ async function ThreadDetail({ t }: { t: MessageThread }) {
           ))}
         </div>
       )}
-      <div className="max-h-[55vh] flex-1 space-y-2.5 overflow-y-auto bg-bg p-4 text-sm">
-        {entries.map((e) => <div key={e.key}>{e.node}</div>)}
+      {focused && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-accent/5 px-3 py-2 text-xs">
+          <span>Showing only <strong>{nameOf.get(focused.businessId)} · {focused.title}</strong>: its form, texts, calls and emails.</span>
+          <a href={linkTo(undefined)} className="font-semibold text-accent hover:underline">Show everything</a>
+        </div>
+      )}
+      <div className="max-h-[60vh] flex-1 space-y-4 overflow-y-auto bg-bg p-4 text-sm">
+        {entries.length === 0 && <p className="text-center text-xs text-muted">Nothing yet for this job.</p>}
+        {sections.map((sec) => (
+          <div key={sec.key} className="space-y-2.5">
+            <div className="sticky top-0 z-10 -mx-4 flex flex-wrap items-center gap-2 border-y border-line bg-panel/95 px-4 py-1.5 text-xs backdrop-blur">
+              {sec.work ? (
+                <>
+                  <span style={{ color: t.businesses.find((x) => x.id === sec.work!.businessId)?.color }}>●</span>
+                  <span className="font-semibold">{nameOf.get(sec.work.businessId)}</span>
+                  {sec.work.number && <span className="rounded bg-bg px-1.5 font-mono font-semibold">{sec.work.number}</span>}
+                  <span className="min-w-0 truncate">{sec.work.title}</span>
+                  <span className={`pill text-[10px] ${isClosed(sec.work.status) ? "bg-gray-500/15 text-muted" : "bg-accent/10 text-accent"}`}>{label(sec.work.status)}</span>
+                  <span className="text-muted">{sec.counts}</span>
+                  <Link href={sec.work.href} className="ml-auto text-accent hover:underline">Open →</Link>
+                </>
+              ) : <span className="font-semibold text-muted">Not linked to a job · {sec.counts}</span>}
+            </div>
+            {sec.entries.map((e) => <div key={e.key}>{e.node}</div>)}
+          </div>
+        ))}
       </div>
       {options.length > 0 ? (
-        <ActionForm action={replyToContact.bind(null, t.leadId)} submit="Send" pendingText="Sending…" className="space-y-2 border-t border-line p-3" resetOnSuccess>
+        <ActionForm action={replyToContact.bind(null, focused?.kind === "Request" ? focused.key : t.leadId)} submit="Send" pendingText="Sending…" className="space-y-2 border-t border-line p-3" resetOnSuccess>
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span className="text-muted">Reply by</span>
             {options.map(([v, l], k) => (
@@ -280,7 +353,7 @@ async function ThreadDetail({ t }: { t: MessageThread }) {
             ))}
           </div>
           <textarea name="body" required rows={3} className="input" placeholder="Type a message…" />
-          <p className="text-xs text-muted">Sent from {multiBiz ? "the business shown next to each option" : b.name}. Replying yourself pauses the AI for that conversation.</p>
+          <p className="text-xs text-muted">Sent from {focused ? nameOf.get(focused.businessId) : multiBiz ? "the business shown next to each option" : b.name}. Replying yourself pauses the AI for that conversation.</p>
         </ActionForm>
       ) : (
         <p className="border-t border-line p-3 text-xs text-muted">No phone or email on file to reply from Nucleus. Add them on the profile.</p>
