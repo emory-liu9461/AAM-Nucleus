@@ -45,7 +45,7 @@ export default async function LeadDetail({ params }: { params: Promise<{ slug: s
   const canQuote = can(user, "view_financials");
   const leadQuotes = canQuote ? await db.select().from(schema.quotes).where(eq(schema.quotes.leadId, lead.id)).orderBy(desc(schema.quotes.createdAt)) : [];
   const [job] = await db.select({ id: jobs.id, name: jobs.name, status: jobs.status }).from(jobs).where(eq(jobs.leadId, lead.id));
-  const others = await db.select({ id: leads.id, title: leads.title, stage: leads.stage, createdAt: leads.createdAt }).from(leads).where(and(eq(leads.contactId, c.id), eq(leads.businessId, b.id)));
+  const others = await db.select({ id: leads.id, title: leads.title, number: leads.number, stage: leads.stage, createdAt: leads.createdAt }).from(leads).where(and(eq(leads.contactId, c.id), eq(leads.businessId, b.id)));
   const [chat] = await db
     .select()
     .from(schema.chatConversations)
@@ -88,7 +88,7 @@ export default async function LeadDetail({ params }: { params: Promise<{ slug: s
           <Link href={`/b/${b.slug}/leads`} className="text-sm text-muted hover:text-ink">← Leads</Link>
           <h1 className="text-2xl font-semibold">{c.firstName} {c.lastName}</h1>
           <p className="text-sm text-muted">
-            {lead.title} · {fmtDateTime(lead.createdAt)} · {addedBy ? `added by ${addedBy}` : a ? "from the website" : "added manually"}
+            {lead.number && <span className="mr-1.5 rounded bg-panel px-1.5 font-mono text-xs font-semibold text-ink">{lead.number}</span>}{lead.title} · {fmtDateTime(lead.createdAt)} · {addedBy ? `added by ${addedBy}` : a ? "from the website" : "added manually"}
           </p>
         </div>
         <form action={setLeadStage.bind(null, b.slug, lead.id)} className="flex items-center gap-2">
@@ -168,7 +168,7 @@ export default async function LeadDetail({ params }: { params: Promise<{ slug: s
 
         <section className="card text-sm lg:col-span-2">
           <div className="card-title">Project</div>
-          <div className="font-medium">{lead.title}</div>
+          <div className="font-medium">{lead.number && <span className="mr-1.5 rounded bg-bg px-1.5 font-mono text-xs font-semibold">{lead.number}</span>}{lead.title}</div>
           {lead.notes ? <p className="mt-2 whitespace-pre-wrap">{lead.notes}</p> : <p className="mt-2 text-muted">No details given.</p>}
           {can(user, "view_financials") || lead.estimatedValue ? (
             <p className="mt-3 text-muted">Estimated value: <span className="text-ink">{money(lead.estimatedValue)}</span>{lead.intake?.budgetRange ? " (from the customer's budget range)" : ""}</p>
@@ -220,7 +220,7 @@ export default async function LeadDetail({ params }: { params: Promise<{ slug: s
           <ul className="divide-y divide-line text-sm">
             {others.filter((o) => o.id !== lead.id).map((o) => (
               <li key={o.id} className="flex items-center gap-3 py-2">
-                <Link className="text-accent hover:underline" href={`/b/${b.slug}/leads/${o.id}`}>{o.title}</Link>
+                <Link className="text-accent hover:underline" href={`/b/${b.slug}/leads/${o.id}`}>{o.number ? `${o.number} · ` : ""}{o.title}</Link>
                 <Badge value={o.stage} /><span className="ml-auto text-xs text-muted">{fmtDate(o.createdAt)}</span>
               </li>
             ))}

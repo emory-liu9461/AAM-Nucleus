@@ -149,7 +149,7 @@ async function ThreadDetail({ t, focus, linkTo }: { t: MessageThread; focus?: st
   const leadsWithJob = new Set(personJobs.map((j) => j.leadId).filter(Boolean));
   const work: Work[] = [
     ...personJobs.map((j) => ({ key: j.id, href: `/b/${slugOf.get(j.businessId)}/jobs`, title: j.name, number: j.number, kind: "Job" as const, businessId: j.businessId, leadIds: new Set(j.leadId ? [j.leadId] : []), status: j.status, at: j.createdAt })),
-    ...personLeads.filter((l) => !leadsWithJob.has(l.id) && l.stage !== "won").map((l) => ({ key: l.id, href: `/b/${slugOf.get(l.businessId)}/leads/${l.id}`, title: l.title, number: null, kind: "Request" as const, businessId: l.businessId, leadIds: new Set([l.id]), status: l.stage, at: l.createdAt })),
+    ...personLeads.filter((l) => !leadsWithJob.has(l.id) && l.stage !== "won").map((l) => ({ key: l.id, href: `/b/${slugOf.get(l.businessId)}/leads/${l.id}`, title: l.title, number: l.number, kind: "Request" as const, businessId: l.businessId, leadIds: new Set([l.id]), status: l.stage, at: l.createdAt })),
   ].sort((a, z) => z.at.getTime() - a.at.getTime());
   // Which messages belong to which job: same business, and the same request when we know it
   // (calls and messages not tied to another request of that business belong to every one there).
@@ -331,7 +331,7 @@ async function ThreadDetail({ t, focus, linkTo }: { t: MessageThread; focus?: st
                     <li key={w.key} className={`flex items-center justify-between gap-2 rounded-md px-1.5 py-1 ${focused?.key === w.key ? "bg-accent/10 ring-1 ring-accent/40" : "hover:bg-bg"}`}>
                       {status.get(w.key) === "waiting" ? <input type="checkbox" name="jobs" value={w.key} title="Select to mark this job replied" aria-label={`Mark ${w.title} replied`} /> : <span className="w-[13px]" />}
                       <a href={linkTo(focused?.key === w.key ? undefined : w.key)} className="min-w-0 flex-1 truncate" title="Show only what's about this job">
-                        <span className="font-semibold">{nameOf.get(w.businessId)}</span> · {w.number && <span className="font-mono text-xs font-semibold">{w.number} </span>}{w.title}
+                        {w.number && <span className="mr-1.5 rounded bg-bg px-1.5 font-mono text-xs font-semibold">{w.number}</span>}<span className="font-semibold">{nameOf.get(w.businessId)}</span> · {w.title}
                         <span className="text-xs text-muted"> · {w.kind} · {fmtDate(w.at)}</span>
                       </a>
                       {status.get(w.key) === "waiting" && <span className="pill shrink-0 bg-bad/15 text-[10px] text-bad">Needs reply</span>}
