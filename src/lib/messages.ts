@@ -35,6 +35,8 @@ export type MessageItem = {
   contactId: string | null;
   who: "customer" | "lead"; // customer = we've done (or are doing) a job for them
   flag: string | null; // "Needs follow-up", "Booked", "Opted out"…
+  phone?: string | null; // used to recognise the same person across texts, calls, forms and businesses
+  email?: string | null;
 };
 
 const LIMIT = 300;
@@ -233,6 +235,27 @@ export async function messageFeed(userId: string, list: Business[]): Promise<Mes
   }
   // Customers: anyone with a job (or a won lead); everyone else is a lead.
   const contactIds = [...new Set(items.map((i) => i.contactId).filter(Boolean))] as string[];
+  // Phone and email for each item, so the same person is grouped together (texts, calls, forms, businesses).
+  if (contactIds.length) {
+    const info = await db.select({ id: contacts.id, phone: contacts.phone, email: contacts.email }).from(contacts).where(inArray(contacts.id, contactIds));
+    const of = new Map(info.map((r) => [r.id, r]));
+    for (const i of items) {
+      const c = i.contactId ? of.get(i.contactId) : undefined;
+      i.phone = c?.phone ?? null;
+      i.email = c?.email ?? null;
+    }
+  }
+  for (const { call } of callRows) {
+    const i = items.find((x) => x.kind === "call" && x.id === call.id);
+    if (i && !i.phone) i.phone = call.fromNumber;
+  }
+  for (const { c } of convs) {
+    const i = items.find((x) => x.id === c.id);
+    if (i && c.address) {
+      if (c.channel === "email" && !i.email) i.email = c.address;
+      else if ((c.channel === "sms" || c.channel === "whatsapp") && !i.phone) i.phone = c.address;
+    }
+  }
   if (contactIds.length) {
     const withJobs = await db
       .select({ id: contacts.id })
@@ -259,6 +282,85 @@ export async function setHandled(itemId: string, userId: string, handled: boolea
   await db.insert(messageHandled).values({ itemId, ...v }).onConflictDoUpdate({ target: messageHandled.itemId, set: v });
 }
 
+/** People waiting for a reply (one per person, like the Messages list). */
 export async function unreadCount(userId: string, list: Business[]) {
-  return (await messageFeed(userId, list)).filter((i) => i.unread).length;
+  return groupThreads(await messageFeed(userId, list)).filter((t) => t.unread).length;
+}
+
+/* ---------------- one entry per person ---------------- */
+
+export type MessageThread = {
+  key: string; // the contact id, or the item id when we don't know who it is
+  items: MessageItem[]; // newest first
+  latest: MessageItem;
+  business: MessageItem["business"];
+  businesses: MessageItem["business"][];
+  name: string;
+  sub: string;
+  unread: boolean;
+  kinds: MessageKind[];
+  who: MessageItem["who"];
+  leadId: string | null;
+  leadStage: string | null;
+  contactId: string | null;
+  contactIds: string[];
+  flag: string | null;
+};
+
+const looksLikePhone = (s: string) => /^[+()\d\s.-]{7,}$/.test(s.trim());
+
+const phoneKey = (p?: string | null) => {
+  const d = (p ?? "").replace(/\D/g, "");
+  return d.length >= 10 ? `p:${d.slice(-10)}` : null;
+};
+const emailKey = (e?: string | null) => (e && e.includes("@") ? `e:${e.trim().toLowerCase()}` : null);
+
+/**
+ * Group items by person: the same contact, the same phone number (last 10 digits) or the same email,
+ * across texts, calls, emails, chats, forms and businesses. So someone who filled in a form on one
+ * business's site and texted another business is one conversation.
+ */
+export function groupThreads(items: MessageItem[]): MessageThread[] {
+  // Union-find over items, joined by shared contact / phone / email.
+  const parent = items.map((_, k) => k);
+  const find = (k: number): number => (parent[k] === k ? k : (parent[k] = find(parent[k])));
+  const seen = new Map<string, number>();
+  items.forEach((i, k) => {
+    for (const key of [i.contactId ? `c:${i.contactId}` : null, phoneKey(i.phone), emailKey(i.email)]) {
+      if (!key) continue;
+      const other = seen.get(key);
+      if (other === undefined) seen.set(key, k);
+      else parent[find(k)] = find(other);
+    }
+  });
+  const groups = new Map<number, MessageItem[]>();
+  items.forEach((i, k) => {
+    const root = find(k);
+    (groups.get(root) ?? groups.set(root, []).get(root)!).push(i);
+  });
+  return [...groups.values()].map((list) => {
+    list.sort((a, b) => b.at.getTime() - a.at.getTime());
+    const latest = list[0];
+    const named = list.find((i) => i.name && !looksLikePhone(i.name)) ?? latest;
+    const firstUnread = list.find((i) => i.unread);
+    // A stable key: the newest item's contact, or its id.
+    const key = latest.contactId ?? latest.id;
+    return {
+      key,
+      items: list,
+      latest,
+      business: latest.business,
+      businesses: [...new Map(list.map((i) => [i.business.id, i.business])).values()],
+      name: named.name,
+      sub: list.find((i) => looksLikePhone(i.sub))?.sub ?? latest.sub,
+      unread: Boolean(firstUnread),
+      kinds: [...new Set(list.map((i) => i.kind))],
+      who: list.some((i) => i.who === "customer") ? "customer" : "lead",
+      leadId: list.find((i) => i.leadId)?.leadId ?? null,
+      leadStage: list.find((i) => i.leadStage)?.leadStage ?? null,
+      contactId: latest.contactId ?? list.find((i) => i.contactId)?.contactId ?? null,
+      contactIds: [...new Set(list.map((i) => i.contactId).filter(Boolean))] as string[],
+      flag: firstUnread?.flag ?? latest.flag,
+    };
+  });
 }
