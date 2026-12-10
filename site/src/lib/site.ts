@@ -74,13 +74,21 @@ export const getSite = cache(async (key: string): Promise<Site> => {
   const query = decoded.startsWith("slug~") ? `slug=${encodeURIComponent(decoded.slice(5))}` : `domain=${encodeURIComponent(decoded)}`;
   let res: Response;
   try {
-    res = await fetch(`${nucleusUrl()}/api/public/site?${query}`, { next: { revalidate: 60, tags: [`site:${decoded}`] } });
+    // No redirects: a redirect here means NUCLEUS_URL is wrong or Vercel's login protection is in the way.
+    res = await fetch(`${nucleusUrl()}/api/public/site?${query}`, { redirect: "manual", next: { revalidate: 60, tags: [`site:${decoded}`] } });
   } catch {
     throw new Error(`Could not reach Nucleus at ${nucleusUrl()}. Set NUCLEUS_URL in the website project's environment variables.`);
   }
+  if (res.status >= 300 && res.status < 400) {
+    const to = res.headers.get("location") ?? "";
+    throw new Error(`Nucleus at ${nucleusUrl()} redirected to ${to.slice(0, 120)}. ${/vercel\.com|sso|login/i.test(to) ? "That's a login page: turn off Vercel Deployment Protection for Nucleus' production address, or set NUCLEUS_URL to Nucleus' production domain (Nucleus project → Settings → Domains)." : "Set NUCLEUS_URL to exactly the Nucleus address, e.g. https://your-nucleus.vercel.app (no path)."}`);
+  }
+  if (res.status === 401 || res.status === 403) throw new Error(`Nucleus at ${nucleusUrl()} answered ${res.status}: Vercel Deployment Protection is blocking it. Use Nucleus' production domain for NUCLEUS_URL, or set Deployment Protection to "Only Preview Deployments".`);
+  if (res.status === 404 && !(res.headers.get("content-type") ?? "").includes("json")) throw new Error(`${nucleusUrl()} doesn't look like Nucleus (no /api/public/site). Check NUCLEUS_URL.`);
   if (res.status === 404 || res.status === 400) notFound();
   // Shows in Vercel's logs for the website project (visitors see a friendly "be right back" page).
   if (!res.ok) throw new Error(`Nucleus returned ${res.status} for ${query}. If it's 500, run the database migrations (npm run db:migrate); check NUCLEUS_URL too.`);
+  if (!(res.headers.get("content-type") ?? "").includes("json")) throw new Error(`${nucleusUrl()} answered with a web page instead of Nucleus data. Check NUCLEUS_URL is the Nucleus address (not the website's, no path) and that Vercel Deployment Protection isn't on for it.`);
   return res.json();
 });
 
