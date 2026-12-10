@@ -52,7 +52,7 @@ export function banner(W: number, H: number, s: Spec, tagline: string, pill: str
   const midY = H * (fb ? 0.47 : 0.46);
   // Tagline: one line if it fits, else two (split at "&"), shrinking only if needed.
   // Phones crop about 4% off each side of a Facebook cover, so keep text inside 8%–90%.
-  const zoneW = fb ? W * 0.34 * 0.88 : W * 0.4;
+  const zoneW = fb ? W * 0.27 * 0.9 : W * 0.4;
   let tagSize = fb ? H * 0.05 : H * 0.085;
   const words = caps(tagline);
   let lines = [words];
@@ -85,15 +85,15 @@ export function banner(W: number, H: number, s: Spec, tagline: string, pill: str
     body.push(`<g transform="translate(${(ax(pillW) + padX).toFixed(1)} ${(py + padY + pillSize * 0.8).toFixed(1)})" fill="#fff">${pl.svg}</g>`);
   };
   if (fb) {
-    // Two mirror-image zones either side of the profile circle (8%–42% and 58%–92%):
-    // the logo is centred in the left one, the text block in the right one, both on the same centre line.
-    const zone = W * 0.34, leftZone = W * 0.08, rightZone = W * 0.58;
+    // Facebook's phone view shows the whole width but its profile circle covers the middle third
+    // (33%–67%), top to bottom. So two mirror-image zones in the outer thirds (4%–31% and 69%–96%):
+    // the logo centred in the left one, the text block in the right one, on the same centre line.
+    const zone = W * 0.27, leftZone = W * 0.04, rightZone = W * 0.69;
     // Same width on both sides, so the margins and the gaps to the centre match exactly.
     const blockW = Math.max(...tag.map((t) => t.width), pillW);
-    const logoW = Math.min(zone * 0.95, Math.max(zone * 0.6, blockW));
+    const logoW = Math.min(zone * 0.92, Math.max(zone * 0.75, blockW));
     const logo = place(white, 0, 0, logoW);
     body.push(place(white, leftZone + (zone - logoW) / 2, midY - logo.h / 2, logoW).svg);
-    body.push(`<rect x="${(W * 0.5 - 1).toFixed(1)}" y="${(midY - H * 0.12).toFixed(1)}" width="2" height="${(H * 0.24).toFixed(1)}" fill="#fff" fill-opacity="0.12"/>`);
     drawText(rightZone + (zone - blockW) / 2, midY - textH / 2, "left", blockW);
   } else {
     // Everything right-aligned in the right 45%.
@@ -141,7 +141,7 @@ export async function logoSet(b: Business) {
 
 ${slug}-profile-1080.png               Profile picture: Facebook, Instagram, Google (crops to a circle cleanly)
 ${slug}-square-white-1080.png          Square logo on white: Google Business Profile, documents
-${slug}-facebook-cover-1640x856.png    Facebook cover: logo left, text right, centre left clear for the profile picture
+${slug}-facebook-cover-1640x856.png    Facebook cover: logo and text in the outer thirds, middle left clear for the profile picture (desktop and phone)
 ${slug}-linkedin-banner-1584x396.png   LinkedIn / wide banner
 ${slug}-logo.png                       Logo, transparent background, 2400 px wide
 ${slug}-logo-white.png                 White logo for dark backgrounds, transparent
