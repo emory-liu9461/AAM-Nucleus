@@ -1,6 +1,7 @@
 "use client";
 
-/* Shown to visitors if the site can't load its content (e.g. Nucleus is down or being updated). */
+/* Shown to visitors if a site can't load its content (e.g. Nucleus is down or being updated). It sits above
+   the [site] layout so it also catches errors thrown while the layout loads the business. */
 export default function SiteError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
     <main style={{ minHeight: "70vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, fontFamily: "system-ui, sans-serif", textAlign: "center" }}>
