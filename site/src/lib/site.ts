@@ -76,10 +76,11 @@ export const getSite = cache(async (key: string): Promise<Site> => {
   try {
     res = await fetch(`${nucleusUrl()}/api/public/site?${query}`, { next: { revalidate: 60, tags: [`site:${decoded}`] } });
   } catch {
-    throw new Error("Could not reach Nucleus. Check NUCLEUS_URL.");
+    throw new Error(`Could not reach Nucleus at ${nucleusUrl()}. Set NUCLEUS_URL in the website project's environment variables.`);
   }
   if (res.status === 404 || res.status === 400) notFound();
-  if (!res.ok) throw new Error(`Nucleus returned ${res.status}`);
+  // Shows in Vercel's logs for the website project (visitors see a friendly "be right back" page).
+  if (!res.ok) throw new Error(`Nucleus returned ${res.status} for ${query}. If it's 500, run the database migrations (npm run db:migrate); check NUCLEUS_URL too.`);
   return res.json();
 });
 
