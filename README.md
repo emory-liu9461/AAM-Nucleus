@@ -134,6 +134,10 @@ Every invoice has a private payment page (`/pay/<token>`): the invoice with tax,
 - Stripe webhook: `/api/stripe/webhook/<business id>` (shown in Settings) for `checkout.session.completed` and `checkout.session.async_payment_succeeded`. Payments are recorded when the customer comes back from Stripe and by the webhook, once each (`payments.reference = stripe:<session>`), and the invoice becomes Paid or Partial. An alert (Settings → Alerts, "Invoice paid online") goes to the team.
 - Charged in `CURRENCY` (CAD by default). For local testing, `STRIPE_API_BASE` points at a stand-in.
 
+## AI provider (DeepSeek or Claude)
+
+AI replies (website chat, texts, WhatsApp, email, Facebook/Instagram messages and social captions) run on **DeepSeek** when `DEEPSEEK_API_KEY` is set in the Nucleus Vercel project (model `deepseek-chat`, change with `DEEPSEEK_MODEL`), otherwise on Claude with `ANTHROPIC_API_KEY`. `AI_PROVIDER=anthropic` or `deepseek` chooses when both keys are set. Conversations are stored in one format, so switching keeps history; the booking tools (open times, book a visit, hand off to the team) work the same on both. The website privacy policy names the provider in use (DeepSeek processes messages in China). Inbox → Phone & email settings shows which one is active.
+
 ## Logo set download
 
 **Download logo set** (Social tab, Social posts, and Social → Edit website content → Logo) gives a ZIP built from the business's current name and colour: a 1080×1080 profile picture that survives Facebook/Instagram's circle crop, a square logo on white, a Facebook cover (1640×856), a LinkedIn banner (1584×396), transparent PNG logos (colour and white, 2400 px), and the SVGs. The banner tagline comes from the website's first two services. Signed-in team only (`/api/logo-set/<slug>`). A pre-made set for every Arcus brand is also in `docs/brand-png/`.

@@ -6,12 +6,14 @@ import { availableSlots, bookingSettings, isValidTimezone, slotIsOpen, slotLabel
 import { createWebsiteLead, normalize } from "./intake";
 import { publicSite } from "./site-defaults";
 import { notify } from "./alerts";
+import { aiProvider } from "./ai-provider";
+import { deepseekTurn } from "./deepseek";
 
 /*
  * Website AI assistant: answers customer questions from the business's own content
  * and books site visits or calls into the Nucleus schedule.
  *
- * Runs on the Claude Messages API with a small tool loop hosted here. Each chat turn
+ * Runs on DeepSeek (when DEEPSEEK_API_KEY is set) or the Claude Messages API, with a small tool loop hosted here. Each chat turn
  * is one short request, so it fits a serverless function, and the full conversation
  * is stored in our own database (chat_conversations.messages), append-only, exactly as
  * the API returned it (thinking blocks included) so the history replays unchanged.
@@ -21,7 +23,7 @@ const MODEL = "claude-opus-5-5";
 const MAX_TOOL_ROUNDS = 6;
 type Msg = Anthropic.Beta.BetaMessageParam;
 
-export const assistantConfigured = () => Boolean(process.env.ANTHROPIC_API_KEY);
+export const assistantConfigured = () => aiProvider() !== null;
 export const assistantEnabled = (b: Business) => Boolean(b.assistant?.enabled && b.formEnabled && !b.archived && assistantConfigured());
 
 let client: Anthropic | null = null;
@@ -308,6 +310,29 @@ export async function chatTurn(b: Business, conv: ChatConversation, userText: st
   let reply = "";
   try {
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+      const context = `Today is ${today} in the company's time zone (${tz}).${(channel === "sms" || channel === "whatsapp") && conv.address ? ` The customer is ${channel === "whatsapp" ? "on WhatsApp" : "texting"} from ${conv.address}; use that number when booking.` : ""}${channel === "email" && conv.address ? ` The customer is emailing from ${conv.address}; use that email when booking.` : ""}`;
+      if (aiProvider() === "deepseek") {
+        const r = await deepseekTurn({ system: `${systemPrompt(b, channel)}\n\n${context}`, messages: messages as never, tools: TOOLS.map((t) => ({ name: t.name, description: t.description, input_schema: t.input_schema as Record<string, unknown> })), maxTokens: 1500 });
+        messages.push({ role: "assistant", content: (r.content.length ? r.content : [{ type: "text", text: r.text || "" }]) as Anthropic.Beta.BetaContentBlockParam[] });
+        if (!r.wantsTools) {
+          reply = r.text || fallbackReply();
+          break;
+        }
+        const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
+        for (const t of r.toolCalls) {
+          let out: ToolOutcome;
+          try {
+            out = await runTool(b, state, t.name!, (t.input && typeof t.input === "object" ? t.input : {}) as Record<string, unknown>, ip);
+          } catch (err) {
+            console.error("assistant tool error", t.name, err);
+            out = { content: "Something went wrong on our side. Offer to have the team follow up (handoff_to_team).", isError: true };
+          }
+          results.push({ type: "tool_result", tool_use_id: t.id!, content: out.content, ...(out.isError ? { is_error: true } : {}) });
+        }
+        messages.push({ role: "user", content: results });
+        if (round === MAX_TOOL_ROUNDS - 1) reply = r.text || fallbackReply();
+        continue;
+      }
       const response = await anthropic().beta.messages.create({
         model: MODEL,
         max_tokens: 8000,
@@ -317,10 +342,7 @@ export async function chatTurn(b: Business, conv: ChatConversation, userText: st
         cache_control: { type: "ephemeral" },
         system: [
           { type: "text", text: systemPrompt(b, channel) },
-          {
-            type: "text",
-            text: `Today is ${today} in the company's time zone (${tz}).${(channel === "sms" || channel === "whatsapp") && conv.address ? ` The customer is ${channel === "whatsapp" ? "on WhatsApp" : "texting"} from ${conv.address}; use that number when booking.` : ""}${channel === "email" && conv.address ? ` The customer is emailing from ${conv.address}; use that email when booking.` : ""}`,
-          },
+          { type: "text", text: context },
         ],
         tools: TOOLS,
         messages,

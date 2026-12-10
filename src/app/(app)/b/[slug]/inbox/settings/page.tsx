@@ -3,6 +3,7 @@ import { updateEmailSettings, updatePhoneSettings } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
 import { CopyField } from "@/components/CopyField";
 import { assistantConfigured } from "@/lib/assistant";
+import { aiProviderName } from "@/lib/ai-provider";
 import { emailSettings, postmarkConfigured } from "@/lib/email";
 import { requireBusinessPage } from "@/lib/session";
 import { DEFAULT_PHONE, phoneSettings } from "@/lib/sms";
@@ -27,12 +28,12 @@ export default async function InboxSettings({ params }: { params: Promise<{ slug
         <div className="flex flex-wrap gap-2">
           <Status ok={twilioConfigured()} label="Twilio (calls & texts)" />
           <Status ok={postmarkConfigured() && Boolean(inboundToken)} label="Postmark (email)" />
-          <Status ok={assistantConfigured()} label="AI replies (Anthropic)" />
+          <Status ok={assistantConfigured()} label={`AI replies (${aiProviderName()})`} />
           <Status ok={Boolean(process.env.APP_URL)} label="APP_URL set" />
         </div>
         <p className="text-xs text-muted">
           These are set in Vercel → aam-nucleus → Settings → Environment Variables: <code>TWILIO_ACCOUNT_SID</code>, <code>TWILIO_AUTH_TOKEN</code>,{" "}
-          <code>POSTMARK_SERVER_TOKEN</code>, <code>POSTMARK_INBOUND_TOKEN</code>, <code>ANTHROPIC_API_KEY</code>, and <code>APP_URL</code> (your Nucleus address, e.g. https://app.yourcompany.com).
+          <code>POSTMARK_SERVER_TOKEN</code>, <code>POSTMARK_INBOUND_TOKEN</code>, <code>DEEPSEEK_API_KEY</code> (or <code>ANTHROPIC_API_KEY</code>), and <code>APP_URL</code> (your Nucleus address, e.g. https://app.yourcompany.com).
           The website chat is set up separately under Social → AI assistant.
         </p>
       </section>

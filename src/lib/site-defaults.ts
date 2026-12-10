@@ -1,3 +1,4 @@
+import { aiProvider } from "./ai-provider";
 import type { Business, SiteContent, SiteSectionKey, SiteSectionText, SiteTheme } from "@/db/schema";
 import { logoVersion, type LogoVariant } from "./arcus-logo";
 import { slugify } from "./format";
@@ -257,7 +258,7 @@ export function publicSite(b: Business) {
       logoAccent: logoAccent(b),
       logoVersion: logoVersion(b.name, logoAccent(b)),
       // Show the AI chat on the website only when it's switched on and an API key is set.
-      assistant: Boolean(b.assistant?.enabled && b.formEnabled && process.env.ANTHROPIC_API_KEY),
+      assistant: Boolean(b.assistant?.enabled && b.formEnabled && aiProvider()),
     },
     content: {
       tagline: c.tagline || `${b.trade}${primaryCity ? ` in ${primaryCity}` : ""}`,
@@ -288,7 +289,8 @@ export function publicSite(b: Business) {
       texting: Boolean(b.phoneSettings?.number),
       calls: Boolean(b.phoneSettings?.number),
       email: Boolean(b.emailSettings?.fromAddress),
-      chat: Boolean(b.assistant?.enabled && b.formEnabled && process.env.ANTHROPIC_API_KEY),
+      chat: Boolean(b.assistant?.enabled && b.formEnabled && aiProvider()),
+      aiProvider: aiProvider(),
       cardPayments: Boolean(b.paymentSettings?.stripeKey),
       social: Boolean(b.metaSettings?.pageId),
     },

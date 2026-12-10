@@ -61,7 +61,7 @@ export default async function AssistantPage({ params }: { params: Promise<{ slug
         <div className="card border-amber-500/40 text-sm">
           <div className="card-title">Add an Anthropic API key to turn it on</div>
           <p className="text-muted">
-            The assistant runs on Claude. Create a key at console.anthropic.com, then add it in Vercel to this Nucleus project as <code>ANTHROPIC_API_KEY</code> and redeploy.
+            The assistant runs on DeepSeek (or Claude). Create a key at platform.deepseek.com, then add it in Vercel to this Nucleus project as <code>DEEPSEEK_API_KEY</code> and redeploy. (Claude: <code>ANTHROPIC_API_KEY</code> from console.anthropic.com.)
             You can set everything else up now.
           </p>
         </div>

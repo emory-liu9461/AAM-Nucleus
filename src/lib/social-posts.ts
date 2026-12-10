@@ -4,6 +4,8 @@ import { db, schema } from "@/db";
 import type { Business, SocialNetwork, SocialPhoto, SocialPost, SocialResult } from "@/db/schema";
 import { MetaError, metaConnected, metaSettings, publishFacebook, publishInstagram } from "@/lib/meta";
 import { publicSite } from "@/lib/site-defaults";
+import { aiProvider } from "@/lib/ai-provider";
+import { deepseekTurn } from "@/lib/deepseek";
 
 /*
  * Social posts: drafted in Nucleus (photos from jobs or the website gallery, caption written by AI and
@@ -57,7 +59,8 @@ export async function draftCaption(b: Business, input: CaptionInput): Promise<st
     const what = work || `${b.trade.toLowerCase()} project`;
     return `Another ${what.toLowerCase()} wrapped up${city ? ` in ${city}` : ""}! ${input.photoCount > 1 ? "Swipe to see the before and after." : ""}\n\nQuality work, clear communication and a clean job site, every time. Thinking about your own project? Message us or call ${b.phone ?? "us"} for a free quote.\n\n#${b.trade.replace(/\W+/g, "")} ${city ? `#${city.split(",")[0].replace(/\W+/g, "")}` : ""} #BeforeAndAfter`.replace(/ +\n/g, "\n").trim();
   };
-  if (!process.env.ANTHROPIC_API_KEY) return fallback();
+  const provider = aiProvider();
+  if (!provider) return fallback();
   const facts = [
     `Business: ${name}, a ${b.trade.toLowerCase()} company${city ? ` in ${city}` : ""}.`,
     b.phone ? `Phone: ${b.phone}.` : "",
@@ -66,6 +69,20 @@ export async function draftCaption(b: Business, input: CaptionInput): Promise<st
     input.notes ? `Crew notes about the job: ${input.notes.slice(0, 1200)}` : "",
     `Photos attached to the post: ${input.photoCount}${input.photoCount > 1 ? " (a before/after or progress set)" : ""}.`,
   ].filter(Boolean).join("\n");
+  const captionSystem =
+        "You write social media captions for a local home-services company's Facebook, Instagram and Google Business Profile posts. " +
+        "Write one caption: 2 to 4 short sentences in a warm, confident, plain-spoken voice, then a one-line call to action (message us or call for a free quote), then 3 to 6 relevant hashtags on the last line (trade, city, before/after). " +
+        "Never invent facts: no prices, customer names, street addresses, timelines or claims that aren't in the facts. Don't name the customer. One or two emoji at most. Reply with the caption text only.";
+  const captionUser = `${facts}${input.current ? `\n\nCurrent caption:\n${input.current}` : ""}${input.instruction ? `\n\nChange request: ${input.instruction}` : ""}`;
+  if (provider === "deepseek") {
+    try {
+      const r = await deepseekTurn({ system: captionSystem, messages: [{ role: "user", content: captionUser }], maxTokens: 600, temperature: 0.8 });
+      return r.text || fallback();
+    } catch (e) {
+      console.error("caption draft failed", e);
+      return fallback();
+    }
+  }
   try {
     const response = await anthropic().beta.messages.create({
       model: "claude-opus-5-5",
@@ -73,14 +90,11 @@ export async function draftCaption(b: Business, input: CaptionInput): Promise<st
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default", // if a safety classifier declines, the API retries on a suitable fallback model
       output_config: { effort: "low" }, // a short caption doesn't need deep reasoning
-      system:
-        "You write social media captions for a local home-services company's Facebook, Instagram and Google Business Profile posts. " +
-        "Write one caption: 2 to 4 short sentences in a warm, confident, plain-spoken voice, then a one-line call to action (message us or call for a free quote), then 3 to 6 relevant hashtags on the last line (trade, city, before/after). " +
-        "Never invent facts: no prices, customer names, street addresses, timelines or claims that aren't in the facts. Don't name the customer. One or two emoji at most. Reply with the caption text only.",
+      system: captionSystem,
       messages: [
         {
           role: "user",
-          content: `${facts}${input.current ? `\n\nCurrent caption:\n${input.current}` : ""}${input.instruction ? `\n\nChange request: ${input.instruction}` : ""}`,
+          content: captionUser,
         },
       ],
     });

@@ -35,7 +35,9 @@ export default async function Privacy({ params }: Props) {
     ["Nucleus and Vercel", "host this website and our customer records (servers in the United States and Canada)"],
     ...(f.texting || f.calls ? [["Twilio", "texts and phone calls, including voicemail recordings"] as [string, string]] : []),
     ...(f.email ? [["Postmark", "email delivery"] as [string, string]] : []),
-    ...(f.chat ? [["Anthropic", "the AI that answers website chat and messages (it doesn't use your messages to train its models)"] as [string, string]] : []),
+    ...(f.chat ? [f.aiProvider === "deepseek"
+      ? (["DeepSeek", "the AI that answers website chat and messages (its servers are in China)"] as [string, string])
+      : (["Anthropic", "the AI that answers website chat and messages (it doesn't use your messages to train its models)"] as [string, string])] : []),
     ...(f.cardPayments ? [["Stripe", "card payments (we never see or store your full card number)"] as [string, string]] : []),
     ...(f.social ? [["Meta (Facebook and Instagram)", "messages you send us on Facebook or Instagram"] as [string, string]] : []),
     ...(s.content.analytics?.ga4 || s.content.analytics?.googleAds ? [["Google", "website analytics and ad measurement, only if you accept those cookies"] as [string, string]] : []),
@@ -91,7 +93,7 @@ export default async function Privacy({ params }: Props) {
         {t.ads && <p>Advertising cookies (if you accept them) let Google or Meta measure our ads. Under some US state laws this can count as &quot;sharing&quot; for targeted advertising. You can opt out at any time with <CookieSettingsLink className="font-semibold text-brand underline" /> (&quot;Your privacy choices&quot;), and we honour Global Privacy Control browser signals as an opt-out.</p>}
 
         <H id="where">Where it&apos;s stored</H>
-        <p>Your information is stored by our service providers in Canada and the United States, so it may be accessible to courts and authorities there under their laws. We assess providers before using them and require them to protect your information.</p>
+        <p>Your information is stored by our service providers in Canada and the United States{f.chat && f.aiProvider === "deepseek" ? ", and chat messages are processed by our AI provider in China" : ""}, so it may be accessible to courts and authorities there under their laws. We assess providers before using them and require them to protect your information.</p>
 
         <H id="keep">How long we keep it</H>
         <p>We keep quote requests that don&apos;t become jobs for up to 3 years, and customer, job and payment records for as long as needed for warranty and guarantee claims and as tax law requires (usually 7 years). Chat kept in your browser stays there until you clear it. When we no longer need information, we delete or anonymize it.</p>

@@ -61,7 +61,7 @@ export type Site = {
     guaranteeDays?: number;
   };
   // What the business uses (older Nucleus versions leave this out).
-  features?: { texting?: boolean; calls?: boolean; email?: boolean; chat?: boolean; cardPayments?: boolean; social?: boolean };
+  features?: { texting?: boolean; calls?: boolean; email?: boolean; chat?: boolean; cardPayments?: boolean; social?: boolean; aiProvider?: "deepseek" | "anthropic" | null };
   photos?: Photo[];
 };
 
