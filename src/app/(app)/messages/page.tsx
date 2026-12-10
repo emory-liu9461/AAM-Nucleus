@@ -326,8 +326,10 @@ async function ThreadDetail({ t, focus, linkTo }: { t: MessageThread; focus?: st
       <div className="max-h-[60vh] flex-1 space-y-4 overflow-y-auto bg-bg p-4 text-sm">
         {entries.length === 0 && <p className="text-center text-xs text-muted">Nothing yet for this job.</p>}
         {sections.map((sec) => (
-          <div key={sec.key} className="space-y-2.5">
-            <div className="sticky top-0 z-10 -mx-4 flex flex-wrap items-center gap-2 border-y border-line bg-panel/95 px-4 py-1.5 text-xs backdrop-blur">
+          // Click the job's title bar to collapse or expand its messages.
+          <details key={sec.key} open className="group space-y-2.5">
+            <summary className="sticky top-0 z-10 -mx-4 flex cursor-pointer list-none flex-wrap items-center gap-2 border-y border-line bg-panel/95 px-4 py-1.5 text-xs backdrop-blur [&::-webkit-details-marker]:hidden">
+              <span className="text-muted transition group-open:rotate-90" aria-hidden>▸</span>
               {sec.work ? (
                 <>
                   <span style={{ color: t.businesses.find((x) => x.id === sec.work!.businessId)?.color }}>●</span>
@@ -336,15 +338,20 @@ async function ThreadDetail({ t, focus, linkTo }: { t: MessageThread; focus?: st
                   <span className="min-w-0 truncate">{sec.work.title}</span>
                   <span className={`pill text-[10px] ${isClosed(sec.work.status) ? "bg-gray-500/15 text-muted" : "bg-accent/10 text-accent"}`}>{label(sec.work.status)}</span>
                   <span className="text-muted">{sec.counts}</span>
-                  <Link href={sec.work.href} className="ml-auto text-accent hover:underline">Open →</Link>
+                  <span className="ml-auto flex items-center gap-3">
+                    {!focused && <a href={linkTo(sec.work.key)} className="font-semibold text-accent hover:underline">Reply</a>}
+                    <Link href={sec.work.href} className="text-accent hover:underline">Open →</Link>
+                  </span>
                 </>
               ) : <span className="font-semibold text-muted">Not linked to a job · {sec.counts}</span>}
-            </div>
+            </summary>
             {sec.entries.map((e) => <div key={e.key}>{e.node}</div>)}
-          </div>
+          </details>
         ))}
       </div>
-      {options.length > 0 ? (
+      {!focused ? (
+        <p className="border-t border-line p-3 text-sm text-muted">To reply, click a job or request above. Replies go out from that job&apos;s business and stay with that job.</p>
+      ) : options.length > 0 ? (
         <ActionForm action={replyToContact.bind(null, focused?.kind === "Request" ? focused.key : t.leadId)} submit="Send" pendingText="Sending…" className="space-y-2 border-t border-line p-3" resetOnSuccess>
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span className="text-muted">Reply by</span>
