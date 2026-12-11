@@ -37,6 +37,7 @@ export function Footer({ site }: { site: Site }) {
           <div className="text-sm font-semibold">Company</div>
           <ul className="mt-3 space-y-2 text-sm text-muted">
             <li><Link className="hover:text-ink" href="/about">About us</Link></li>
+            <li><Link className="hover:text-ink" href="/projects">Our work</Link></li>
             {c.serviceAreas.length > 0 && <li><Link className="hover:text-ink" href="/areas">Service areas</Link></li>}
             {c.reviews.length > 0 && <li><Link className="hover:text-ink" href="/reviews">Reviews</Link></li>}
             <li><Link className="hover:text-ink" href="/quote">Get a free quote</Link></li>

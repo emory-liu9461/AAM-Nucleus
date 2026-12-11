@@ -5,7 +5,7 @@ import { Icon } from "./Icon";
 
 const NAV = [
   ["/services", "Services"],
-  ["/projects", "Projects"],
+  ["/projects", "Our work"],
   ["/areas", "Service areas"],
   ["/reviews", "Reviews"],
   ["/about", "About"],
@@ -13,7 +13,7 @@ const NAV = [
 
 function navFor(site: Site) {
   const c = site.content;
-  return NAV.filter(([href]) => (href === "/areas" ? c.serviceAreas.length > 0 : href === "/reviews" ? c.reviews.length > 0 : href === "/projects" ? (site.photos?.length ?? 0) > 0 : true));
+  return NAV.filter(([href]) => (href === "/areas" ? c.serviceAreas.length > 0 : href === "/reviews" ? c.reviews.length > 0 : true)); // "Our work" is always there, with or without photos yet
 }
 
 function Logo({ site, white, className = "" }: { site: Site; white?: boolean; className?: string }) {

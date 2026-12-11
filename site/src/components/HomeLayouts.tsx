@@ -69,7 +69,7 @@ export function HomeClassic({ site: s }: { site: Site }) {
         </Section>
       )}
       {t.projects.show && photos(s).length > 0 && (
-        <Section eyebrow={t.projects.eyebrow} title={t.projects.title} intro={t.projects.intro || undefined} action={photos(s).length > 6 ? <Link href="/projects" className="btn-outline text-sm">All projects</Link> : undefined}>
+        <Section eyebrow={t.projects.eyebrow} title={t.projects.title} intro={t.projects.intro || undefined} action={<Link href="/projects" className="btn-outline text-sm">See all our work</Link>}>
           <ProjectGrid site={s} limit={6} />
         </Section>
       )}
@@ -183,7 +183,7 @@ export function HomeBold({ site: s }: { site: Site }) {
         <section className="bg-[#0f1115] py-16 text-white sm:py-20">
           <div className="wrap flex flex-wrap items-end justify-between gap-4">
             <Head eyebrow={t.projects.eyebrow} title={t.projects.title} intro={t.projects.intro || undefined} light />
-            {ph.length > 6 && <Link href="/projects" className="btn-outline !border-white/30 !bg-transparent text-sm !text-white">All projects</Link>}
+            <Link href="/projects" className="btn-outline !border-white/30 !bg-transparent text-sm !text-white">See all our work</Link>
           </div>
           <ul className="mt-10 grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
             {ph.slice(0, 6).map((p, i) => (
@@ -373,6 +373,7 @@ export function HomeFresh({ site: s }: { site: Site }) {
                 </li>
               ))}
             </ul>
+            <div className="mt-10 text-center"><Link href="/projects" className="btn-outline">See all our work</Link></div>
           </div>
         </section>
       )}
@@ -557,7 +558,7 @@ export function HomeElegant({ site: s }: { site: Site }) {
       )}
 
       {/* Portfolio: one large photo, the rest around it */}
-      {t.projects.show && ph.length > 1 && (
+      {t.projects.show && ph.length > 0 && (
         <section className="bg-surface py-20 sm:py-24">
           <div className="wrap">
             <Head eyebrow={t.projects.eyebrow} title={t.projects.title} intro={t.projects.intro || undefined} center />
@@ -569,7 +570,7 @@ export function HomeElegant({ site: s }: { site: Site }) {
                 </li>
               ))}
             </ul>
-            {ph.length > 5 && <div className="mt-10 text-center"><Link href="/projects" className="btn-outline">View the portfolio</Link></div>}
+            <div className="mt-10 text-center"><Link href="/projects" className="btn-outline">See all our work</Link></div>
           </div>
         </section>
       )}
@@ -753,6 +754,7 @@ export function HomeModern({ site: s }: { site: Site }) {
               </li>
             ))}
           </ul>
+          <div className="wrap mt-6"><Link href="/projects" className="btn-outline">See all our work</Link></div>
         </section>
       )}
 
