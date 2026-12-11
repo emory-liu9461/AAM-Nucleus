@@ -11,7 +11,7 @@ export const crewPreview = async () => Boolean((await getSession())?.viewer);
 
 const { scheduleEvents, eventStaff, staffMembers, jobs, leads, contacts } = schema;
 
-type Who = { user: User; businesses: Business[] };
+type Who = { user: User; businesses: Business[]; viewer?: User };
 
 /**
  * The crew-directory entries (Schedule → Crew) that are this person: matched by email, so adding
@@ -42,7 +42,7 @@ export type Visit = {
   work: { kind: "job" | "request"; id: string; number: string | null; name: string; status: string; address: string | null };
   leadId: string | null; // the request (for a job: the one it was made from)
   customer: { first: string; last: string; phone: string | null; address: string | null };
-  crew: { name: string; role: string | null; mine: boolean }[];
+  crew: { name: string; role: string | null; mine: boolean; response: string | null }[];
 };
 
 /** Site visits and job work between two dates, one entry per working day. mine = only visits I'm on. */
@@ -68,14 +68,14 @@ export async function fieldVisits(s: Who, opts: { mine: boolean; from: Date; to:
     .orderBy(asc(scheduleEvents.startsAt));
   const crewRows = rows.length
     ? await db
-        .select({ eventId: eventStaff.eventId, staffId: eventStaff.staffId, role: eventStaff.role, name: staffMembers.name })
+        .select({ eventId: eventStaff.eventId, staffId: eventStaff.staffId, role: eventStaff.role, response: eventStaff.response, name: staffMembers.name })
         .from(eventStaff)
         .innerJoin(staffMembers, eq(staffMembers.id, eventStaff.staffId))
         .where(inArray(eventStaff.eventId, rows.map((r) => r.e.id)))
     : [];
   const out: Visit[] = [];
   for (const { e, job, lead, c } of rows) {
-    const crew = crewRows.filter((r) => r.eventId === e.id).map((r) => ({ name: r.name, role: r.role, mine: mineIds.includes(r.staffId) }));
+    const crew = crewRows.filter((r) => r.eventId === e.id).map((r) => ({ name: r.name, role: r.role, mine: mineIds.includes(r.staffId), response: r.response }));
     if (opts.mine && !crew.some((x) => x.mine)) continue;
     const b = biz.find((x) => x.id === e.businessId)!;
     const custAddress = c ? [c.address, c.city].filter(Boolean).join(", ") || null : null;

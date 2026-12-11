@@ -136,3 +136,9 @@ export async function announceAssignment(e: { businessId: string; jobId: string 
   const body = `${who} ${names.length === 1 ? "was" : "were"} assigned to ${what} on ${when}${by ? ` by ${by}` : ""}. Use this chat for anything about this job.`;
   await db.insert(teamMessages).values({ businessId: e.businessId, jobId: e.jobId, leadId, system: true, body });
 }
+
+/** A note from Nucleus in a piece of work's team chat (e.g. "Sam signed off …", "Ana can't make it …"). */
+export async function postTeamNote(businessId: string, w: { jobId: string | null; leadId: string | null }, body: string) {
+  if (!w.jobId && !w.leadId) return;
+  await db.insert(teamMessages).values({ businessId, jobId: w.jobId, leadId: w.leadId, system: true, body: body.slice(0, 2000) });
+}

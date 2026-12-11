@@ -267,6 +267,13 @@
       "when": 1797449657525,
       "tag": "0037_job_managers_many",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797536057525,
+      "tag": "0038_crew_signoff",
+      "breakpoints": true
     }
   ]
 }

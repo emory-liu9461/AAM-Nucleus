@@ -164,3 +164,33 @@ export async function workedDays(jobId: string, tz: string) {
     .where(and(eq(events.jobId, jobId), inArray(events.type, ["job_work"])));
   return new Set(rows.map((r) => `${r.staffId}|${localDay(r.startsAt, tz)}`));
 }
+
+export type CrewReply = { days: number; yes: number; no: { day: string; note: string | null }[] };
+
+/** How each person answered their upcoming days on this job (from today): confirmed, can't make it, or no answer yet. */
+export async function crewReplies(jobId: string, tz: string) {
+  const today = localDay(new Date(), tz);
+  const rows = await db
+    .select({ staffId: eventStaff.staffId, response: eventStaff.response, note: eventStaff.responseNote, startsAt: events.startsAt })
+    .from(eventStaff)
+    .innerJoin(events, eq(events.id, eventStaff.eventId))
+    .where(and(eq(events.jobId, jobId), gt(events.endsAt, new Date(Date.now() - 12 * 3600e3))));
+  // Per person and day: a "no" on any booking that day wins; "yes" only when every booking is confirmed.
+  const days = new Map<string, Map<string, { yes: boolean; no: string | null | undefined }>>();
+  for (const r of rows) {
+    const d = localDay(r.startsAt, tz);
+    if (d < today) continue;
+    const m = days.get(r.staffId) ?? new Map();
+    const cur = m.get(d) ?? { yes: true, no: undefined };
+    if (r.response !== "yes") cur.yes = false;
+    if (r.response === "no") cur.no = r.note ?? cur.no ?? null;
+    m.set(d, cur);
+    days.set(r.staffId, m);
+  }
+  const out = new Map<string, CrewReply>();
+  for (const [id, m] of days) {
+    const list = [...m].sort(([a], [b]) => a.localeCompare(b));
+    out.set(id, { days: list.length, yes: list.filter(([, v]) => v.yes).length, no: list.filter(([, v]) => v.no !== undefined).map(([day, v]) => ({ day, note: v.no ?? null })) });
+  }
+  return out;
+}

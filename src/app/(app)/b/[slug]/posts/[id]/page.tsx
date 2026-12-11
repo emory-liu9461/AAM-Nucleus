@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { SocialPhoto } from "@/db/schema";
 import { postAction } from "@/app/social-actions";
@@ -30,7 +30,7 @@ export default async function PostEditor({ params, searchParams }: { params: Pro
   const jobPics = await db
     .select({ id: jobPhotos.id, portal: jobs.portalToken, job: jobs.name })
     .from(jobPhotos).innerJoin(jobs, eq(jobs.id, jobPhotos.jobId))
-    .where(p.jobId ? eq(jobPhotos.jobId, p.jobId) : eq(jobPhotos.businessId, b.id))
+    .where(and(p.jobId ? eq(jobPhotos.jobId, p.jobId) : eq(jobPhotos.businessId, b.id), ne(jobPhotos.kind, "receipt")))
     .orderBy(p.jobId ? jobPhotos.createdAt : desc(jobPhotos.createdAt)).limit(40);
   const sitePics = await db.select({ id: projectPhotos.id, caption: projectPhotos.caption }).from(projectPhotos).where(eq(projectPhotos.businessId, b.id)).orderBy(projectPhotos.sortOrder, desc(projectPhotos.createdAt)).limit(30);
   const portalOf = new Map(jobPics.map((j) => [j.id, j.portal]));

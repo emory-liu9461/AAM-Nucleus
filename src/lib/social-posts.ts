@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { and, desc, eq, lte, sql } from "drizzle-orm";
+import { and, desc, eq, lte, ne, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Business, SocialNetwork, SocialPhoto, SocialPost, SocialResult } from "@/db/schema";
 import { MetaError, metaConnected, metaSettings, publishFacebook, publishInstagram } from "@/lib/meta";
@@ -197,7 +197,7 @@ export async function postsFor(businessId: string) {
 export async function jobMaterial(businessId: string, jobId: string) {
   const [job] = await db.select().from(jobs).where(and(eq(jobs.id, jobId), eq(jobs.businessId, businessId)));
   if (!job) return null;
-  const photos = await db.select({ id: jobPhotos.id }).from(jobPhotos).where(eq(jobPhotos.jobId, job.id)).orderBy(jobPhotos.createdAt);
+  const photos = await db.select({ id: jobPhotos.id }).from(jobPhotos).where(and(eq(jobPhotos.jobId, job.id), ne(jobPhotos.kind, "receipt"))).orderBy(jobPhotos.createdAt);
   const notes = await db.select({ note: schema.jobUpdates.note }).from(schema.jobUpdates)
     .where(and(eq(schema.jobUpdates.jobId, job.id), sql`${schema.jobUpdates.note} is not null`)).orderBy(schema.jobUpdates.createdAt).limit(10);
   return { job, photos: photos.map((p) => p.id), notes: notes.map((n) => n.note).filter(Boolean).join(" ") };

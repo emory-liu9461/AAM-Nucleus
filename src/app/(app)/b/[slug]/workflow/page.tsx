@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { addPhotoToWebsite, deleteUpdate, onTheWay, resendWelcome, saveWorkflowSettings } from "@/app/workflow-actions";
 import { ActionForm } from "@/components/ActionForm";
@@ -49,7 +49,7 @@ async function JobsView({ b, owner }: { b: Business; owner: boolean }) {
   const [events, updates, photos, sent] = await Promise.all([
     ids.length ? db.select().from(scheduleEvents).where(inArray(scheduleEvents.jobId, ids)).orderBy(scheduleEvents.startsAt) : [],
     ids.length ? db.select().from(jobUpdates).where(inArray(jobUpdates.jobId, ids)).orderBy(desc(jobUpdates.createdAt)) : [],
-    ids.length ? db.select({ id: jobPhotos.id, jobId: jobPhotos.jobId, updateId: jobPhotos.updateId, onWebsite: jobPhotos.websitePhotoId }).from(jobPhotos).where(inArray(jobPhotos.jobId, ids)) : [],
+    ids.length ? db.select({ id: jobPhotos.id, jobId: jobPhotos.jobId, updateId: jobPhotos.updateId, onWebsite: jobPhotos.websitePhotoId }).from(jobPhotos).where(and(inArray(jobPhotos.jobId, ids), ne(jobPhotos.kind, "receipt"))) : [],
     stepsSent(ids),
   ]);
   const crews = await crewFor(events.map((e) => e.id));

@@ -19,7 +19,7 @@ export const CREW_ROLES = ["Crew lead", "Driver", "Painter", "Cleaner", "Roofer"
 export const CREW_ROWS = 6;
 
 export type CrewPick = { staffId: string; role: string | null };
-export type CrewRow = { eventId: string; staffId: string; name: string; color: string; email: string | null; role: string | null; invitedAt: Date | null; inviteError: string | null };
+export type CrewRow = { eventId: string; staffId: string; name: string; color: string; email: string | null; role: string | null; invitedAt: Date | null; inviteError: string | null; response?: string | null; responseNote?: string | null };
 
 const appUrl = () => process.env.APP_URL?.replace(/\/$/, "") ?? "";
 export const feedPath = (token: string) => `/api/public/calendar/${token}.ics`;
@@ -42,7 +42,7 @@ export async function crewFor(eventIds: string[]): Promise<Map<string, CrewRow[]
   const map = new Map<string, CrewRow[]>();
   if (!eventIds.length) return map;
   const rows = await db
-    .select({ eventId: eventStaff.eventId, staffId: eventStaff.staffId, role: eventStaff.role, invitedAt: eventStaff.invitedAt, inviteError: eventStaff.inviteError, name: staffMembers.name, color: staffMembers.color, email: staffMembers.email })
+    .select({ eventId: eventStaff.eventId, staffId: eventStaff.staffId, role: eventStaff.role, invitedAt: eventStaff.invitedAt, inviteError: eventStaff.inviteError, response: eventStaff.response, responseNote: eventStaff.responseNote, name: staffMembers.name, color: staffMembers.color, email: staffMembers.email })
     .from(eventStaff)
     .innerJoin(staffMembers, eq(staffMembers.id, eventStaff.staffId))
     .where(inArray(eventStaff.eventId, eventIds))
@@ -154,6 +154,8 @@ export async function saveCrew(b: Business, eventId: string, picks: CrewPick[], 
     for (const s of removedStaff) await sendInvite(b, e, s, removed.find((r) => r.staffId === s.id)?.role ?? null, [], "cancel", info);
     await db.delete(eventStaff).where(and(eq(eventStaff.eventId, eventId), inArray(eventStaff.staffId, removed.map((r) => r.staffId))));
   }
+  // A new time needs a new answer from the crew.
+  if (opts.timeChanged) await db.update(eventStaff).set({ response: null, respondedAt: null, responseNote: null }).where(eq(eventStaff.eventId, eventId));
   for (const p of next) {
     if (added.some((a) => a.staffId === p.staffId)) await db.insert(eventStaff).values({ eventId, staffId: p.staffId, role: p.role });
     else if (roleChanged.has(p.staffId)) await db.update(eventStaff).set({ role: p.role }).where(and(eq(eventStaff.eventId, eventId), eq(eventStaff.staffId, p.staffId)));

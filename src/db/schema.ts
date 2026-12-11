@@ -300,6 +300,8 @@ export const jobChecklistItems = pgTable(
     // Times of day in the business's time zone, "09:00" (30-minute steps): from on the start date, to on the due date.
     startTime: text("start_time"),
     endTime: text("end_time"),
+    // Signed off by the crew: doneAt is when they say it was finished; photos show the finished work.
+    photoIds: uuid("photo_ids").array().notNull().default(sql`'{}'::uuid[]`),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("job_checklist_job_idx").on(t.jobId, t.position)],
@@ -431,6 +433,10 @@ export const eventStaff = pgTable(
     role: text("role"), // their role on this job, e.g. "Driver", "Painter", "Crew lead"
     invitedAt: timestamp("invited_at", { withTimezone: true }),
     inviteError: text("invite_error"),
+    // Their answer to the booking: "yes" (I'll be there) or "no" (can't make it), with a note.
+    response: text("response"),
+    respondedAt: timestamp("responded_at", { withTimezone: true }),
+    responseNote: text("response_note"),
   },
   (t) => [primaryKey({ columns: [t.eventId, t.staffId] }), index("event_staff_staff_idx").on(t.staffId)],
 );
@@ -836,6 +842,7 @@ export const jobPhotos = pgTable(
     updateId: uuid("update_id").references(() => jobUpdates.id, { onDelete: "cascade" }),
     // Set when the photo was also added to the website's project gallery.
     websitePhotoId: uuid("website_photo_id").references(() => projectPhotos.id, { onDelete: "set null" }),
+    kind: text("kind").notNull().default("progress"), // progress | signoff (a checklist item) | receipt
     mime: text("mime").notNull(),
     width: integer("width"),
     height: integer("height"),

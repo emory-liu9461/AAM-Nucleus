@@ -4,7 +4,7 @@ import { and, asc, eq, inArray, or } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { can, requireBusinessPage } from "@/lib/session";
 import { bookedCrewHours, checklistFor, checklistProgress, jobCrewIds, jobWindow, planStart, workHoursNeeded } from "@/lib/checklist";
-import { crewHoursByPerson } from "@/lib/checklist-bookings";
+import { crewHoursByPerson, crewReplies } from "@/lib/checklist-bookings";
 import { businessTz, fmtYmd, localDay } from "@/lib/calendar";
 import { fullName } from "@/lib/names";
 import { label } from "@/lib/format";
@@ -43,6 +43,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
   const needed = await workHoursNeeded(job);
   const booked = await bookedCrewHours(b, job.id);
   const perPerson = await crewHoursByPerson(job.id, tz);
+  const replies = await crewReplies(job.id, tz);
   const window = jobWindow(job, list, today);
   const tickers = [...new Set(list.map((i) => i.doneById).filter((x): x is string => Boolean(x)))];
   const people = new Map((tickers.length ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, tickers)) : []).map((u) => [u.id, u.name]));
@@ -112,7 +113,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
         </div>
         <JobWindowForm slug={b.slug} jobId={job.id} start={window.from} end={window.to} workHours={job.workHours} quoteHours={needed?.fromQuote ? needed.hours : null} />
         <PlanGantt list={list} staff={staff} today={today} from={window.from} to={window.to} />
-        <JobChecklist hours={needed ? { needed: needed.hours, booked, editHref: "#crew", fromQuote: needed.fromQuote } : null} perPerson={perPerson} jobCrew={jobCrew} jobId={job.id} list={list} canEdit people={people} staff={staff} />
+        <JobChecklist hours={needed ? { needed: needed.hours, booked, editHref: "#crew", fromQuote: needed.fromQuote } : null} perPerson={perPerson} jobCrew={jobCrew} jobId={job.id} list={list} canEdit people={people} staff={staff} replies={replies} slug={b.slug} tz={tz} />
       </section>
 
       <p className="text-xs text-muted">Status: {label(job.status)}. Change it on the Jobs page.</p>

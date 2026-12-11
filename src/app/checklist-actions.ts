@@ -1,15 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray, max, ne } from "drizzle-orm";
+import { and, eq, inArray, isNull, max, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { FormState } from "@/app/auth-actions";
 import { canPlan, fieldWork } from "@/lib/field";
 import { can, getSession } from "@/lib/session";
 import { SECTIONS, addSuggestedTimeline, bookedCrewHours, checklistFor, crewOf, fillPlan, jobWindow, planStart, workHoursNeeded } from "@/lib/checklist";
-import { addDays as addDay, businessTz, localDay } from "@/lib/calendar";
+import { addDays as addDay, atLocal, businessTz, localDay } from "@/lib/calendar";
 import { bookingNote, syncChecklistBookings, workedDays } from "@/lib/checklist-bookings";
 import { DEFAULT_PREP, usualTravel } from "@/lib/travel";
+import { postTeamNote } from "@/lib/team-chat";
 
 /*
  * Crew checklist and plan (the checklist is the crew's instructions). Anyone who can open the job
@@ -89,6 +90,40 @@ export async function toggleItem(jobId: string, itemId: string, form: FormData) 
     .set(it.doneAt ? { doneAt: null, doneById: null } : { doneAt: new Date(), doneById: (await getSession())?.viewer ? null : w.user.id, ...(note ? { note } : {}) })
     .where(eq(items.id, itemId));
   done(w);
+}
+
+/**
+ * Sign off an item: when it was finished (the crew's local time, "2026-12-11T14:30"), photos of the
+ * finished work (uploaded first to /api/job-photos) and a note. Posted to the job's team chat.
+ * Signing off again (e.g. to add photos) keeps the earlier photos.
+ */
+export async function signOffItem(jobId: string, itemId: string, input: { finishedAt: string; photoIds: string[]; note: string }): Promise<FormState> {
+  const w = await access(jobId);
+  const [it] = await db.select().from(items).where(and(eq(items.id, itemId), eq(items.jobId, jobId)));
+  if (!it) return { error: "That item is gone. Refresh the page." };
+  const tz = businessTz(w.business);
+  const m = String(input.finishedAt ?? "").match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/);
+  if (!m) return { error: "Pick the date and time it was finished." };
+  const at = atLocal(m[1], m[2], tz);
+  if (Number.isNaN(at.getTime())) return { error: "Pick the date and time it was finished." };
+  if (at.getTime() > Date.now() + 15 * 60e3) return { error: "The finish time is in the future." };
+  if (at.getTime() < Date.now() - 365 * 864e5) return { error: "The finish time is more than a year ago." };
+  const asked = [...new Set((input.photoIds ?? []).map(String).filter((v) => /^[0-9a-f-]{36}$/.test(v)))].slice(0, 12);
+  const photos = asked.length
+    ? (await db.update(schema.jobPhotos).set({ kind: "signoff" }).where(and(eq(schema.jobPhotos.jobId, jobId), inArray(schema.jobPhotos.id, asked), isNull(schema.jobPhotos.updateId))).returning({ id: schema.jobPhotos.id })).map((p) => p.id)
+    : [];
+  const note = String(input.note ?? "").trim().slice(0, 500);
+  const viewer = (await getSession())?.viewer;
+  await db
+    .update(items)
+    .set({ doneAt: at, doneById: viewer ? null : w.user.id, note: note || it.note, photoIds: [...new Set([...(it.photoIds ?? []), ...photos])] })
+    .where(eq(items.id, itemId));
+  const when = at.toLocaleString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const pics = photos.length ? ` with ${photos.length} photo${photos.length === 1 ? "" : "s"}` : "";
+  await postTeamNote(w.business.id, { jobId, leadId: w.lead?.id ?? null }, `✓ ${viewer ? "Someone" : w.user.name} signed off "${it.label}" (finished ${when})${pics}.${note ? ` Note: ${note}` : ""}`);
+  done(w);
+  revalidatePath("/chat");
+  return { ok: `Signed off${pics}.` };
 }
 
 /**

@@ -115,7 +115,8 @@ function VisitCard({ v, tz, replied }: { v: Visit; tz: string; replied: boolean 
         {where && <div className="truncate">📍 {where}</div>}
       </div>
       {replied && <div className="text-sm font-semibold text-accent">💬 Customer replied, waiting for an answer</div>}
-      {v.crew.length > 0 && <div className="text-xs text-muted">Team: {v.crew.map((c) => (c.mine ? `${c.name} (you)` : c.name)).join(", ")}</div>}
+      {v.crew.length > 0 && <div className="text-xs text-muted">Team: {v.crew.map((c) => `${c.mine ? `${c.name} (you)` : c.name}${c.response === "yes" ? " ✓" : c.response === "no" ? " ✗" : ""}`).join(", ")}</div>}
+      {v.crew.some((c) => c.mine && !c.response) && v.end > new Date() && <div className="text-xs font-semibold text-accent">Please confirm: open the job and tap “I&apos;ll be there” or “Can&apos;t make it”.</div>}
     </Link>
   );
 }

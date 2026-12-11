@@ -1,10 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { FormState } from "@/app/auth-actions";
-import { fieldWork, greetName } from "@/lib/field";
+import { fieldWork, greetName, myStaffIds } from "@/lib/field";
+import { businessTz, fmtYmd, occurrences } from "@/lib/calendar";
+import { postTeamNote } from "@/lib/team-chat";
 import { sendOnTheWay } from "@/lib/workflow";
 import { phoneSettings, sendBusinessSms, smsConversation } from "@/lib/sms";
 import { emailConversation, sendBusinessEmail } from "@/lib/email";
@@ -112,4 +114,38 @@ export async function fieldCall(id: string, _: FormState, form: FormData): Promi
   }
   revalidatePath(`/field/${id}`);
   return { ok: "Calling your phone now. Answer it and you'll be connected to the customer from the main line." };
+}
+
+/**
+ * Answer my bookings on this job for one day: "yes" (I'll be there) or "no" (can't make it, with a
+ * reason). Every booking I'm on that day gets the answer; the job's team chat tells the managers.
+ */
+export async function respondToDay(workId: string, day: string, answer: "yes" | "no", _: FormState, form: FormData): Promise<FormState> {
+  const { business: b, user, job, lead, viewer } = await fieldWork(workId);
+  if (viewer) return { error: "You're previewing as crew. Sign in as the crew member to answer." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !["yes", "no"].includes(answer)) return { error: "Something went wrong. Refresh the page." };
+  const note = String(form.get("note") ?? "").trim().slice(0, 300);
+  if (answer === "no" && !note) return { error: "Say why, so the office can find someone else." };
+  const mine = await myStaffIds(user, [b]);
+  const tz = businessTz(b);
+  const where = [job ? eq(schema.scheduleEvents.jobId, job.id) : undefined, lead ? eq(schema.scheduleEvents.leadId, lead.id) : undefined].filter(Boolean);
+  const events = mine.length && where.length
+    ? await db.select({ id: schema.scheduleEvents.id, startsAt: schema.scheduleEvents.startsAt, endsAt: schema.scheduleEvents.endsAt, days: schema.scheduleEvents.days })
+        .from(schema.scheduleEvents)
+        .innerJoin(schema.eventStaff, eq(schema.eventStaff.eventId, schema.scheduleEvents.id))
+        .where(and(or(...where), inArray(schema.eventStaff.staffId, mine)))
+    : [];
+  const ids = events.filter((e) => occurrences(e, tz).some((o) => o.day === day)).map((e) => e.id);
+  if (!ids.length) return { error: "You're not booked on this job that day." };
+  await db
+    .update(schema.eventStaff)
+    .set({ response: answer, respondedAt: new Date(), responseNote: note || null })
+    .where(and(inArray(schema.eventStaff.eventId, ids), inArray(schema.eventStaff.staffId, mine)));
+  const when = fmtYmd(day, { weekday: "short", month: "short", day: "numeric" });
+  await postTeamNote(b.id, { jobId: job?.id ?? null, leadId: lead?.id ?? null }, answer === "yes" ? `👍 ${user.name} confirmed ${when}: they'll be there.` : `⚠️ ${user.name} can't make it on ${when}: ${note}`);
+  revalidatePath(`/field/${workId}`);
+  revalidatePath("/field");
+  revalidatePath("/chat");
+  if (job) revalidatePath(`/b/${b.slug}/jobs/${job.id}`);
+  return { ok: answer === "yes" ? `Confirmed for ${when}.` : `Sent. The office knows you can't make it on ${when}.` };
 }

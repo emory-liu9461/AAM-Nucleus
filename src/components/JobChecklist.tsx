@@ -1,10 +1,20 @@
 import type { ChecklistItem, StaffMember } from "@/db/schema";
 import { ActionForm } from "@/components/ActionForm";
+import { SignOffForm } from "@/components/SignOffForm";
 import { addItems, fillHours, removeItem, saveList, toggleItem, updateItem } from "@/app/checklist-actions";
 import { HALF_HOURS, SECTIONS, SECTION_COLORS, checklistProgress, crewOf, hm12, planOrder } from "@/lib/checklist";
 import { fmtYmd } from "@/lib/calendar";
+import type { CrewReply } from "@/lib/checklist-bookings";
 
 type Person = Pick<StaffMember, "id" | "name"> & { color?: string | null };
+
+/** Whether a person confirmed their upcoming days on this job. */
+function ReplyChip({ r }: { r: CrewReply | undefined }) {
+  if (!r || !r.days) return null;
+  if (r.no.length) return <span className="rounded-full bg-bad/15 px-1.5 text-[11px] font-medium text-bad">✗ can&apos;t make {r.no.length} day{r.no.length === 1 ? "" : "s"}</span>;
+  if (r.yes === r.days) return <span className="rounded-full bg-good/15 px-1.5 text-[11px] font-medium text-good">✓ confirmed</span>;
+  return <span className="rounded-full border border-line px-1.5 text-[11px] font-medium text-muted">{r.yes ? `confirmed ${r.yes} of ${r.days} days` : "no reply yet"}</span>;
+}
 
 /** A crew member's name as a coloured tag. */
 function CrewTag({ p, you }: { p: Person | undefined; you?: boolean }) {
@@ -82,6 +92,9 @@ export function JobChecklist({
   jobCrew = [],
   hours,
   perPerson = new Map(),
+  replies,
+  slug,
+  tz = "America/Chicago",
 }: {
   jobId: string;
   list: ChecklistItem[];
@@ -92,7 +105,15 @@ export function JobChecklist({
   jobCrew?: string[]; // crew booked on the job, listed first when picking who
   hours?: { needed: number; booked: number; editHref?: string; fromQuote?: boolean } | null; // crew hours estimated vs assigned
   perPerson?: Map<string, number>; // crew hours booked per person on this job
+  replies?: Map<string, CrewReply>; // how each person answered their upcoming days
+  slug?: string; // for photo uploads when signing off
+  tz?: string; // the business's time zone, for finish times
 }) {
+  const local = (d: Date) => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map((x) => [x.type, x.value]));
+    return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+  };
+  const finished = (d: Date) => d.toLocaleString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   const { done, total } = checklistProgress(list);
   const rows = planOrder(list).map((i, k) => ({ i, n: k + 1 }));
   const who = new Map(staff.map((s) => [s.id, s]));
@@ -128,9 +149,17 @@ export function JobChecklist({
             <span key={p.id} className="inline-flex items-center gap-1.5">
               <CrewTag p={p} you={meStaffIds.includes(p.id)} />
               <span className="text-xs text-muted">{perPerson.get(p.id) ? `${h1(perPerson.get(p.id)!)} h` : "no hours yet"}</span>
+              {replies && <ReplyChip r={replies.get(p.id)} />}
             </span>
           )) : <span className="text-sm text-muted">Nobody yet. Tick crew on the items below (with a time) to book them.</span>}
         </div>
+        {replies && onJob.some((p) => replies.get(p.id)?.no.length) && (
+          <ul className="space-y-0.5 rounded-md border border-bad/40 bg-bad/5 p-2 text-xs" role="alert">
+            {onJob.flatMap((p) => (replies.get(p.id)?.no ?? []).map((n) => (
+              <li key={p.id + n.day}>⚠️ <b>{p.name}</b> can&apos;t make it on {dayName(n.day)}{n.note ? `: ${n.note}` : ""}. Pick someone else on that day&apos;s items.</li>
+            )))}
+          </ul>
+        )}
         {canEdit && hours && staff.length > 0 && (
           <details id="fill">
             <summary className="cursor-pointer text-sm font-semibold text-accent">{left >= 0.5 ? `Fill the remaining ${h1(left)} hours` : "Add more work days"}</summary>
@@ -192,9 +221,25 @@ export function JobChecklist({
                         </div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted">
                           <span className="flex items-center gap-1"><span className={`h-2 w-2 rounded-sm ${SECTION_COLORS[i.section] ?? "bg-gray-500"}`} />{i.section}</span>
-                          {i.doneAt && <span>✓ {i.doneById ? people.get(i.doneById) ?? "Someone" : "Done"}, {i.doneAt.toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>}
+                          {i.doneAt && <span className="font-medium text-good" data-signed>✓ Signed off{i.doneById ? ` by ${people.get(i.doneById) ?? "someone"}` : ""} · finished {finished(i.doneAt)}</span>}
                           {i.note && <span className="italic">“{i.note}”</span>}
                         </div>
+                        {(i.photoIds ?? []).length > 0 && (
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            {i.photoIds.map((p) => (
+                              <a key={p} href={`/api/job-photos/${p}`} target="_blank" rel="noreferrer">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img src={`/api/job-photos/${p}`} alt={`Photo: ${i.label}`} className="h-16 w-16 rounded-md object-cover" loading="lazy" />
+                              </a>
+                            ))}
+                          </div>
+                        )}
+                        {slug && (
+                          <details className="mt-1 text-xs">
+                            <summary className="cursor-pointer font-medium text-accent">{i.doneAt ? "Add photos or change the finish time" : "📷 Sign off with a photo and time"}</summary>
+                            <SignOffForm slug={slug} jobId={jobId} itemId={i.id} label={i.label} at={local(i.doneAt ?? new Date())} done={Boolean(i.doneAt)} />
+                          </details>
+                        )}
                       </div>
                     </div>
                     {canEdit && (
