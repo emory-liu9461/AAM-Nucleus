@@ -20,5 +20,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!login|f/|r/|p/|q/|pay/|api/stripe/webhook/|api/public/|api/twilio/|api/email/inbound/|api/cron/|api/meta/webhook|embed\\.js|brand/|icon\\.svg|_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!login|f/|r/|p/|q/|co/|pay/|api/stripe/webhook/|api/public/|api/twilio/|api/email/inbound/|api/cron/|api/meta/webhook|embed\\.js|brand/|icon\\.svg|_next/static|_next/image|favicon.ico).*)"],
 };

@@ -250,6 +250,14 @@ In the field app (or on a request's page), take a photo of the customer's home a
 - Optional: `GEMINI_IMAGE_MODEL` to pick a different Gemini image model (default `gemini-2.5-flash-image`).
 - Each picture costs a few cents on your Google account; each person is limited to 30 an hour.
 
+## Change orders
+
+When a customer asks for something extra during a job, the crew taps **Request a change order** on the job in the field app, describes it and can add a rough estimate. The office gets a needs-reply alert and a note goes into the job's team chat.
+
+The owner, or a manager or staff member allowed to send quotes and change orders, sets the price on the job's lead page and sends the updated price by text or email. The customer opens the link, sees the change, its tax, the original quote and the new project total, and approves by typing their name (or declines with a reason). The office can also hand over the phone with **Customer signs on this phone**. The crew can never set the final price or send it.
+
+Approved change orders raise the job's contract value, appear on the quote page with a revised total, and can be ticked onto an invoice (the payment page lists each one). Voiding the invoice frees them up again.
+
 ## Users and roles
 
 | Role | Can see and do |

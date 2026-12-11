@@ -16,6 +16,8 @@ import { replyToContact } from "@/app/messages-actions";
 import { bookSiteVisit, setVisitTeam } from "@/app/staff-actions";
 import { crewFor } from "@/lib/staff";
 import { AiPreviews } from "@/components/AiPreviews";
+import { ChangeOrders } from "@/components/ChangeOrders";
+import { canSendChangeOrders, changeOrdersForJob, revisedTotal } from "@/lib/change-orders";
 import { visualsFor } from "@/lib/visuals";
 import { businessTz, whenLabel, localDay } from "@/lib/calendar";
 
@@ -249,6 +251,13 @@ export default async function LeadDetail({ params }: { params: Promise<{ slug: s
           </details>
         )}
       </section>
+
+      {job && (
+        <section className="card text-sm" id="change-orders">
+          <div className="card-title">Change orders · {job.name}</div>
+          <ChangeOrders jobId={job.id} list={await changeOrdersForJob(job.id)} canSend={canSendChangeOrders(user)} meId={user.id} b={b} c={c} totals={canQuote ? await revisedTotal(job.id) : undefined} />
+        </section>
+      )}
 
       <section className="card text-sm" id="ai-preview">
         <div className="card-title">AI preview for the quote</div>

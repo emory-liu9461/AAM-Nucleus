@@ -32,6 +32,8 @@ export default async function PayPage({ params, searchParams }: { params: Promis
     )[0];
   let row = await load();
   if (!row) notFound();
+  // Change orders added to this invoice, listed on their own lines.
+  const cos = await db.select().from(schema.changeOrders).where(eq(schema.changeOrders.invoiceId, row.inv.id)).orderBy(asc(schema.changeOrders.createdAt));
   // Back from Stripe: record the payment right away (the webhook also does, in case they don't come back).
   let justPaid = false;
   if (session_id) {
@@ -83,6 +85,8 @@ export default async function PayPage({ params, searchParams }: { params: Promis
           <dl className="divide-y divide-line text-sm">
             {row.job && <Line k="Project" v={row.job} />}
             {inv.description && <Line k="For" v={inv.description} />}
+            {cos.length > 0 && inv.subtotal != null && inv.subtotal !== cos.reduce((sum, x) => sum + x.subtotal, 0) && <Line k="Work" v={moneyExact(inv.subtotal - cos.reduce((sum, x) => sum + x.subtotal, 0))} />}
+            {cos.map((x) => <Line key={x.id} k={`Change order ${x.number}: ${x.title}`} v={moneyExact(x.subtotal)} />)}
             {inv.subtotal != null && <Line k="Subtotal" v={moneyExact(inv.subtotal)} />}
             {inv.taxAmount > 0 && <Line k={inv.taxLabel ?? "Tax"} v={moneyExact(inv.taxAmount)} />}
             <Line k="Total" v={moneyExact(inv.amount)} strong />

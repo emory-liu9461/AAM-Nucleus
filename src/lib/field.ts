@@ -144,8 +144,10 @@ export type FieldWork = Who & {
 /** A job or request this person may work on: the office any in their businesses, crew only work they're on. */
 export async function resolveWork(s: Who, id: string): Promise<Omit<FieldWork, keyof Who> | null> {
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
-  const [j] = await db.select().from(jobs).where(eq(jobs.id, id));
+  let [j] = await db.select().from(jobs).where(eq(jobs.id, id));
   const [l] = j ? (j.leadId ? await db.select().from(leads).where(eq(leads.id, j.leadId)) : []) : await db.select().from(leads).where(eq(leads.id, id));
+  // Opened by its request (e.g. from a site visit) after the quote was accepted: bring the job along.
+  if (!j && l) [j] = await db.select().from(jobs).where(eq(jobs.leadId, l.id)).orderBy(asc(jobs.createdAt)).limit(1);
   const businessId = j?.businessId ?? l?.businessId;
   const business = businessId ? s.businesses.find((b) => b.id === businessId) : undefined;
   if (!business) return null;

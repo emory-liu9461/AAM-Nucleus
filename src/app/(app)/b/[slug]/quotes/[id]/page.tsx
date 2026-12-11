@@ -9,6 +9,8 @@ import { Badge } from "@/components/Badge";
 import { CopyField } from "@/components/CopyField";
 import { QuoteBuilder } from "@/components/QuoteBuilder";
 import { QuoteDocument } from "@/components/QuoteDocument";
+import { ChangeOrders } from "@/components/ChangeOrders";
+import { canSendChangeOrders, changeOrdersForJob, revisedTotal } from "@/lib/change-orders";
 import { logoUrl } from "@/lib/site-defaults";
 import { fmtDate, fmtDateTime, moneyExact } from "@/lib/format";
 import { requireBusinessPage } from "@/lib/session";
@@ -96,6 +98,14 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
         )}
         {q.status === "accepted" && <p className="text-sm text-good">Accepted. The lead is Won and the job was created{q.jobId ? <> (<Link className="underline" href={`/b/${b.slug}/jobs`}>Jobs</Link>)</> : ""}.</p>}
       </section>
+
+      {q.jobId && (
+        <section className="card space-y-2">
+          <div className="card-title mb-0">Change orders</div>
+          <p className="text-xs text-muted">Extras (or credits) the customer agreed to during the job. Approved ones add to the job&apos;s total and go on the next invoice.</p>
+          <ChangeOrders jobId={q.jobId} list={await changeOrdersForJob(q.jobId)} canSend={canSendChangeOrders(user)} meId={user.id} b={b} c={c} totals={await revisedTotal(q.jobId)} />
+        </section>
+      )}
 
       {tab === "internal" || tab === "external" ? (
         <div className="space-y-3">

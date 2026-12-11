@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { dollarsToCents, slugify } from "@/lib/format";
@@ -280,19 +280,29 @@ export async function createInvoice(slug: string, form: FormData) {
   const prefix = b.slug.split("-").map((p) => p[0]).join("").toUpperCase().slice(0, 3);
   const issued = new Date();
   const due = new Date(issued.getTime() + Number(str(form, "terms") ?? 15) * 864e5);
-  await db.insert(invoices).values({
+  // Approved change orders ticked on the form (only this job's, and only ones not invoiced yet) are added on top.
+  const picked = form.getAll("changeOrderIds").map(String).filter((v) => /^[0-9a-f-]{36}$/.test(v));
+  const cos = picked.length
+    ? await db.select().from(schema.changeOrders).where(and(eq(schema.changeOrders.jobId, job.id), eq(schema.changeOrders.status, "accepted"), sql`${schema.changeOrders.invoiceId} is null`, inArray(schema.changeOrders.id, picked)))
+    : [];
+  const base = dollarsToCents(form.get("amount"));
+  const subtotal = base + cos.reduce((sum, c) => sum + c.subtotal, 0);
+  if (subtotal <= 0) throw new Error("Enter an amount or tick approved change orders for this job.");
+  const desc = [str(form, "description"), cos.length ? `Includes change order${cos.length === 1 ? "" : "s"} ${cos.map((c) => c.number).join(", ")}` : null].filter(Boolean).join(" · ") || null;
+  const [inv] = await db.insert(invoices).values({
     businessId: b.id,
     contactId: job.contactId,
     jobId: job.id,
     number: `${prefix}-${2000 + Number(count)}`,
-    description: str(form, "description"),
+    description: desc,
     // The amount typed in is before tax; the business's tax rate (Settings → Sales tax) is added on top.
-    ...withTax(dollarsToCents(form.get("amount")), b),
+    ...withTax(subtotal, b),
     status: "sent",
     issuedAt: issued.toISOString().slice(0, 10),
     dueAt: due.toISOString().slice(0, 10),
     createdById: user.id,
-  });
+  }).returning({ id: invoices.id });
+  if (cos.length) await db.update(schema.changeOrders).set({ invoiceId: inv.id }).where(inArray(schema.changeOrders.id, cos.map((c) => c.id)));
   revalidatePath(`/b/${slug}`, "layout");
   revalidatePath("/");
 }
@@ -305,7 +315,9 @@ function withTax(subtotal: number, b: { taxRate: string | null; taxLabel: string
 
 export async function voidInvoice(slug: string, invoiceId: string) {
   const { business: b } = await requireBusiness(slug, "manage_invoices");
-  await db.update(invoices).set({ status: "void" }).where(and(eq(invoices.id, invoiceId), eq(invoices.businessId, b.id)));
+  const [gone] = await db.update(invoices).set({ status: "void" }).where(and(eq(invoices.id, invoiceId), eq(invoices.businessId, b.id))).returning({ id: invoices.id });
+  // Its change orders can go on another invoice.
+  if (gone) await db.update(schema.changeOrders).set({ invoiceId: null }).where(eq(schema.changeOrders.invoiceId, gone.id));
   revalidatePath(`/b/${slug}`, "layout");
   revalidatePath("/");
 }

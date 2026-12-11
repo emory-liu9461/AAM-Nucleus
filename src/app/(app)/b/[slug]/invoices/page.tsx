@@ -3,6 +3,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { db, schema } from "@/db";
 import { createInvoice, voidInvoice } from "@/app/actions";
 import { requireBusinessPage } from "@/lib/session";
+import { uninvoicedChangeOrders } from "@/lib/change-orders";
 import { fmtDate, fmtDateTime, label, money, moneyExact } from "@/lib/format";
 import { Badge } from "@/components/Badge";
 import { Kpi } from "@/components/Kpi";
@@ -54,6 +55,7 @@ export default async function InvoicesPage({ params, searchParams }: { params: P
       ) x`),
   ]);
   const a = (aging as unknown as Record<string, unknown>[])[0] ?? {};
+  const pendingCos = await uninvoicedChangeOrders(openJobs.map((j) => j.id));
 
   // Payments on the invoices shown, this month's money in by method, and cash/cheques waiting for an owner.
   const tz = businessTz(b);
@@ -135,7 +137,7 @@ export default async function InvoicesPage({ params, searchParams }: { params: P
           </label>
           <label className="field">Description<input className="input" name="description" placeholder="Progress payment #2" /></label>
           <label className="field">Amount before tax ($)
-            <input className="input" name="amount" inputMode="decimal" required />
+            <input className="input" name="amount" inputMode="decimal" placeholder={pendingCos.length ? "0 if only change orders" : undefined} required={!pendingCos.length} />
             <span className="font-normal">{b.taxRate ? `+ ${b.taxLabel || "tax"} ${Number(b.taxRate)}% added` : "No tax set (Settings → Sales tax)"}</span>
           </label>
           <label className="field">Terms
@@ -143,6 +145,19 @@ export default async function InvoicesPage({ params, searchParams }: { params: P
               <option value="0">Due on receipt</option><option value="15">Net 15</option><option value="30">Net 30</option>
             </select>
           </label>
+          {pendingCos.length > 0 && (
+            <fieldset className="field sm:col-span-2 lg:col-span-5">
+              <legend className="mb-1">Approved change orders not invoiced yet <span className="font-normal">(only the chosen job&apos;s are added, on top of the amount)</span></legend>
+              <div className="flex flex-wrap gap-x-5 gap-y-1">
+                {pendingCos.map((co) => (
+                  <label key={co.id} className="flex items-center gap-1.5 font-normal text-ink">
+                    <input type="checkbox" name="changeOrderIds" value={co.id} defaultChecked />
+                    {co.number} · {co.title} · {moneyExact(co.subtotal)} <span className="text-xs text-muted">({openJobs.find((j) => j.id === co.jobId)?.name})</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
           <div className="flex items-end lg:col-start-5"><button className="btn w-full">Create invoice</button></div>
         </form>
       </details>

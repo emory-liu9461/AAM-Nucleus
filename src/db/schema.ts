@@ -1005,3 +1005,46 @@ export const workVisuals = pgTable(
   },
   (t) => [index("work_visuals_lead_idx").on(t.leadId), index("work_visuals_job_idx").on(t.jobId)],
 );
+
+/*
+ * Change orders: something the customer asked for during the job (or a credit), priced on top of
+ * the quote. Crew can propose one from the field app; someone allowed to send quotes sends it, and
+ * the customer approves it by typing their name (/co/<token>). Approved ones raise the job's contract
+ * value, show on the quote with a revised total, and are added to an invoice when it's created.
+ */
+export const changeOrderStatus = pgEnum("change_order_status", ["proposed", "sent", "accepted", "declined", "void"]);
+
+export const changeOrders = pgTable(
+  "change_orders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    businessId: uuid("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    jobId: uuid("job_id")
+      .notNull()
+      .references(() => jobs.id, { onDelete: "cascade" }),
+    number: text("number").notNull(), // e.g. "J-APC-1001-CO2"
+    title: text("title").notNull(),
+    description: text("description"),
+    subtotal: integer("subtotal").notNull(), // cents before tax; negative for a credit
+    taxAmount: integer("tax_amount").notNull().default(0),
+    taxLabel: text("tax_label"),
+    amount: integer("amount").notNull(), // cents incl. tax
+    status: changeOrderStatus("status").notNull().default("proposed"),
+    token: text("token")
+      .notNull()
+      .unique()
+      .default(sql`replace(gen_random_uuid()::text, '-', '')`),
+    signedName: text("signed_name"), // what the customer typed to approve it
+    declineReason: text("decline_reason"),
+    invoiceId: uuid("invoice_id").references(() => invoices.id, { onDelete: "set null" }),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    sentById: uuid("sent_by_id").references(() => users.id, { onDelete: "set null" }),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("change_orders_job_idx").on(t.jobId), uniqueIndex("change_orders_number_idx").on(t.businessId, t.number)],
+);
+export type ChangeOrder = typeof changeOrders.$inferSelect;

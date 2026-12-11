@@ -8,6 +8,7 @@ import { logoUrl } from "@/lib/site-defaults";
 import { quoteSettings } from "@/lib/quotes";
 import { fmtDate, moneyExact } from "@/lib/format";
 import { QuoteDocument } from "@/components/QuoteDocument";
+import { changeOrdersForJob } from "@/lib/change-orders";
 
 /* The customer's quote (/q/<token>): what's included, the price with tax, and Accept / Decline. */
 
@@ -37,6 +38,9 @@ export default async function CustomerQuote({ params, searchParams }: { params: 
   const open = q.status === "sent" && !expired;
   const s = quoteSettings(b);
   const logo = logoUrl(b);
+  // Change orders on the job (sent or decided), with the project's revised total.
+  const cos = q.jobId ? (await changeOrdersForJob(q.jobId)).filter((x) => x.status === "accepted" || x.status === "sent") : [];
+  const approved = cos.filter((x) => x.status === "accepted").reduce((sum, x) => sum + x.amount, 0);
   // AI previews of the finished work that the team chose to show on the quote.
   const previews = q.leadId
     ? await db
@@ -62,6 +66,29 @@ export default async function CustomerQuote({ params, searchParams }: { params: 
         {(expired || sp.expired) && q.status !== "accepted" && <div className="card border-bad/40 bg-bad/10 text-sm">This quote expired on {fmtDate(q.validUntil!)}. Contact {b.name} for an updated price.</div>}
 
         <QuoteDocument q={q} b={b} c={c} variant="external" logo={logo} terms={s.terms} />
+
+        {cos.length > 0 && (
+          <section className="card space-y-2">
+            <h2 className="font-semibold">Change orders</h2>
+            <table className="w-full text-sm">
+              <tbody>
+                {cos.map((x) => (
+                  <tr key={x.id} className="border-b border-line last:border-0">
+                    <td className="py-1.5">
+                      <div className="font-medium">{x.number} · {x.title}</div>
+                      <div className="text-xs text-muted">{x.status === "accepted" ? `Approved${x.signedName ? ` by ${x.signedName}` : ""}` : <a className="text-accent underline" href={`/co/${x.token}`}>Waiting for your approval</a>}</div>
+                    </td>
+                    <td className="py-1.5 text-right align-top">{moneyExact(x.amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="flex justify-between border-t border-line pt-2 text-sm">
+              <span>Quote {moneyExact(q.total)}{approved ? ` + approved changes ${moneyExact(approved)}` : ""}</span>
+              <span className="font-semibold">Revised total {moneyExact(q.total + approved)}</span>
+            </div>
+          </section>
+        )}
 
         {previews.length > 0 && (
           <section className="card space-y-3">

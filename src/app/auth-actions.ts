@@ -171,7 +171,7 @@ export async function createUser(_: FormState, form: FormData): Promise<FormStat
   if (password.length < MIN_PASSWORD) return { error: `Temporary password must be at least ${MIN_PASSWORD} characters` };
   if (role !== "owner" && access.length === 0) return { error: "Give them access to at least one business" };
   if (await findByEmail(email)) return { error: "Someone with that email already has an account" };
-  const [u] = await db.insert(users).values({ name, email, role, passwordHash: await hashPassword(password), canSendQuotes: !["staff", "crew"].includes(role) && form.get("canSendQuotes") === "on" }).returning();
+  const [u] = await db.insert(users).values({ name, email, role, passwordHash: await hashPassword(password), canSendQuotes: role !== "crew" && form.get("canSendQuotes") === "on" }).returning();
   if (role !== "owner") await setAccess(u.id, access);
   revalidatePath("/team");
   return { ok: `${name} added. Share their email and temporary password with them.` };
@@ -189,10 +189,11 @@ export async function updateUser(userId: string, _: FormState, form: FormData): 
   if (target.role === "owner" && role !== "owner" && (await activeOwnerCount(target.id)) === 0)
     return { error: "There must always be at least one active owner" };
   if (role !== "owner" && access.length === 0) return { error: "Give them access to at least one business" };
-  // Sending quotes: only owners and managers can be given it (staff never see quotes).
-  const canSendQuotes = !["staff", "crew"].includes(role) && form.get("canSendQuotes") === "on";
+  // Owners and managers with it send quotes and change orders; staff (who never see quotes) send change orders only.
+  // Crew never send to customers: their change orders are requests to the office.
+  const canSendQuotes = role !== "crew" && form.get("canSendQuotes") === "on";
   if (target.canSendQuotes && !canSendQuotes) {
-    const [{ n }] = await db.select({ n: sql<number>`count(*)` }).from(users).where(and(eq(users.canSendQuotes, true), eq(users.active, true), sql`${users.id} <> ${target.id}`));
+    const [{ n }] = await db.select({ n: sql<number>`count(*)` }).from(users).where(and(eq(users.canSendQuotes, true), eq(users.active, true), sql`${users.role} in ('owner','manager')`, sql`${users.id} <> ${target.id}`));
     if (Number(n) === 0) return { error: "Someone has to be able to send quotes. Give another person permission first." };
   }
   await db.update(users).set({ role, name, canSendQuotes }).where(eq(users.id, userId));

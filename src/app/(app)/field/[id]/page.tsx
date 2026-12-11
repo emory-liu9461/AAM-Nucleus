@@ -14,6 +14,8 @@ import { TeamThread } from "@/components/TeamThread";
 import { TeamChatForm } from "@/components/TeamChatForm";
 import { ThreadSeen } from "@/components/ThreadSeen";
 import { AiPreviews } from "@/components/AiPreviews";
+import { ChangeOrders } from "@/components/ChangeOrders";
+import { canSendChangeOrders, changeOrdersForJob } from "@/lib/change-orders";
 import { visualsFor } from "@/lib/visuals";
 import { fieldCall, fieldMessageCustomer, fieldOnTheWay } from "@/app/field-actions";
 
@@ -158,6 +160,16 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
               ))}
             </ul>
           )}
+        </section>
+      )}
+
+      {job && (
+        <section className="card space-y-2 text-sm" id="change-orders">
+          <div>
+            <div className="card-title mb-0">Change orders</div>
+            <p className="text-xs text-muted">The customer asked for something extra (or less)? Add it here so the price is updated and they approve it.</p>
+          </div>
+          <ChangeOrders jobId={job.id} list={await changeOrdersForJob(job.id)} canSend={canSendChangeOrders(user)} meId={user.id} b={b} c={c} />
         </section>
       )}
 
