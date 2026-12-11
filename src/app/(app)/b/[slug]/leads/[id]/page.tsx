@@ -20,6 +20,8 @@ import { ChangeOrders } from "@/components/ChangeOrders";
 import { canSendChangeOrders, changeOrdersForJob, revisedTotal } from "@/lib/change-orders";
 import { visualsFor } from "@/lib/visuals";
 import { businessTz, whenLabel, localDay } from "@/lib/calendar";
+import { fullName, isPlaceholderTitle, needsName } from "@/lib/names";
+import { fillInBasics } from "@/app/actions";
 
 const { leads, contacts, users, jobs } = schema;
 
@@ -103,7 +105,7 @@ export default async function LeadDetail({ params }: { params: Promise<{ slug: s
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <Link href={`/b/${b.slug}/leads`} className="text-sm text-muted hover:text-ink">← Leads</Link>
-          <h1 className="text-2xl font-semibold">{c.firstName} {c.lastName}</h1>
+          <h1 className="text-2xl font-semibold">{fullName(c) || c.firstName} {fullName(c) ? "" : <span className="text-base font-normal text-muted">(no name yet)</span>}</h1>
           <p className="text-sm text-muted">
             {lead.number && <span className="mr-1.5 rounded bg-panel px-1.5 font-mono text-xs font-semibold text-ink">{lead.number}</span>}{lead.title} · {fmtDateTime(lead.createdAt)} · {addedBy ? `added by ${addedBy}` : a ? "from the website" : "added manually"}
           </p>
@@ -116,6 +118,24 @@ export default async function LeadDetail({ params }: { params: Promise<{ slug: s
           <button className="btn">Update</button>
         </form>
       </div>
+      {(needsName(c) || isPlaceholderTitle(lead.title)) && (
+        <section className="card border-amber-400/50 bg-amber-500/5">
+          <div className="card-title">Who is this?</div>
+          <p className="mb-3 text-sm text-muted">
+            {needsName(c) ? "We only have their number. " : ""}{isPlaceholderTitle(lead.title) ? `The request is just called "${lead.title}". ` : ""}
+            Fill this in so quotes and texts say &ldquo;Hi Sarah, here&apos;s your quote for Kitchen repaint&rdquo; instead of their number.
+          </p>
+          <ActionForm action={fillInBasics.bind(null, b.slug, lead.id)} submit="Save" className="flex flex-wrap items-end gap-2">
+            {needsName(c) && (
+              <>
+                <label className="field">First name<input name="firstName" className="input w-40" maxLength={80} /></label>
+                <label className="field">Last name<input name="lastName" className="input w-40" maxLength={80} /></label>
+              </>
+            )}
+            {isPlaceholderTitle(lead.title) && <label className="field">What&apos;s the job?<input name="title" className="input w-56" maxLength={200} placeholder={`e.g. ${b.trade === "Painting" ? "Kitchen repaint" : "Bathroom remodel"}`} /></label>}
+          </ActionForm>
+        </section>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <section className="card space-y-2 text-sm">

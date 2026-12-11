@@ -5,6 +5,7 @@ import { db, schema } from "@/db";
 import { customerAcceptChangeOrder, customerDeclineChangeOrder } from "@/app/change-order-actions";
 import { revisedTotal } from "@/lib/change-orders";
 import { fmtDateTime, moneyExact } from "@/lib/format";
+import { fullName, jobLabel } from "@/lib/names";
 
 /* The customer's change order (/co/<token>): what changed, the price, and approve (type your name) or decline. */
 
@@ -45,7 +46,7 @@ export default async function CustomerChangeOrder({ params, searchParams }: { pa
           <div>
             <div className="text-xs font-semibold uppercase tracking-wide text-muted">Updated quote · change order {co.number}</div>
             <h1 className="text-xl font-semibold">{co.title}</h1>
-            <p className="text-sm text-muted">For {[c.firstName, c.lastName].filter(Boolean).join(" ")} · {job.name}</p>
+            <p className="text-sm text-muted">{[fullName(c) && `For ${fullName(c)}`, jobLabel(job.name, b.trade)].filter(Boolean).join(" · ")}</p>
           </div>
           {co.description && <p className="whitespace-pre-wrap text-sm">{co.description}</p>}
           <table className="w-full text-sm">
@@ -68,7 +69,7 @@ export default async function CustomerChangeOrder({ params, searchParams }: { pa
             <form action={customerAcceptChangeOrder.bind(null, token)} className="space-y-2">
               <label className="block text-sm font-medium">
                 Type your full name to approve
-                <input name="name" required minLength={2} maxLength={120} autoComplete="name" className="input mt-1 w-full" placeholder={[c.firstName, c.lastName].filter((x) => x && !/\d{3}/.test(x)).join(" ") || "Your name"} />
+                <input name="name" required minLength={2} maxLength={120} autoComplete="name" className="input mt-1 w-full" placeholder={fullName(c) || "Your name"} />
               </label>
               {sp.name && <p className="text-sm text-bad">Please type your name to approve.</p>}
               <button className="btn w-full py-3 text-base" style={{ background: b.color }}>Approve change ({moneyExact(co.amount)})</button>

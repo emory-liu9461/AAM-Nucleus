@@ -26,6 +26,7 @@ import { syncJobDates } from "@/lib/jobs";
 import { sendCompleted, sendVisitCancelled, workflowSettings } from "@/lib/workflow";
 import { winLead } from "@/lib/quotes";
 import { sendMetaReply } from "@/lib/meta-inbox";
+import { isGenericTitle, isPlaceholderTitle, realName } from "@/lib/names";
 
 // Every action checks the signed-in user's access first. requireBusiness() 404s
 // if the user isn't assigned to that business; the optional permission argument
@@ -840,4 +841,34 @@ export async function deletePhoto(slug: string, id: string) {
   const { business: b } = await requireBusiness(slug, "manage_business");
   await db.delete(schema.projectPhotos).where(and(eq(schema.projectPhotos.id, id), eq(schema.projectPhotos.businessId, b.id)));
   revalidatePath(`/b/${slug}/social/photos`);
+}
+
+/**
+ * The lead page's "Who is this?" box: someone who texted or called in has only their number on
+ * file and a placeholder title ("Text message"). Saves their name, and what the job is, so texts
+ * say "Hi Sarah, here's your quote for Kitchen repaint" instead of their number. Fills the title
+ * into the request and into quotes and the job that still carry the placeholder.
+ */
+export async function fillInBasics(slug: string, leadId: string, _: { error?: string; ok?: string } | null, form: FormData) {
+  const { business: b } = await requireBusiness(slug);
+  const [lead] = await db.select().from(leads).where(and(eq(leads.id, leadId), eq(leads.businessId, b.id)));
+  if (!lead) return { error: "Not found." };
+  const first = realName(str(form, "firstName"));
+  const last = realName(str(form, "lastName"));
+  const title = (str(form, "title") ?? "").slice(0, 200);
+  if (!first && !title) return { error: "Add their first name or what the job is." };
+  if (form.has("firstName") && str(form, "firstName") && !first) return { error: "That doesn't look like a name." };
+  if (first) await db.update(contacts).set({ firstName: first.slice(0, 100), ...(last ? { lastName: last.slice(0, 100) } : {}) }).where(and(eq(contacts.id, lead.contactId), eq(contacts.businessId, b.id)));
+  if (title && isPlaceholderTitle(lead.title)) {
+    const old = lead.title;
+    await db.update(leads).set({ title }).where(eq(leads.id, lead.id));
+    await db.update(schema.quotes).set({ title }).where(and(eq(schema.quotes.leadId, lead.id), eq(schema.quotes.title, old)));
+    const [c] = await db.select().from(contacts).where(eq(contacts.id, lead.contactId));
+    for (const j of await db.select({ id: schema.jobs.id, name: schema.jobs.name }).from(schema.jobs).where(eq(schema.jobs.leadId, lead.id))) {
+      const head = j.name.split(" – ")[0];
+      if (isGenericTitle(head, b.trade)) await db.update(schema.jobs).set({ name: `${title} – ${realName(c?.lastName) || realName(c?.firstName) || c?.phone || "Customer"}` }).where(eq(schema.jobs.id, j.id));
+    }
+  }
+  revalidatePath(`/b/${slug}`, "layout");
+  return { ok: "Saved. Texts will now use this." };
 }

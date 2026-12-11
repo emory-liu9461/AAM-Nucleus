@@ -5,6 +5,7 @@ import type { Business, ReviewSettings } from "@/db/schema";
 import { emailSettings, postmarkConfigured, sendBusinessEmail } from "./email";
 import { phoneSettings, sendBusinessSms } from "./sms";
 import { toE164, twilioConfigured } from "./twilio";
+import { greetingName } from "./names";
 
 /*
  * Review requests: when a job is completed, text and/or email the customer a link to
@@ -23,7 +24,7 @@ export function reviewSettings(b: Pick<Business, "reviewSettings">) {
 const appUrl = () => process.env.APP_URL?.replace(/\/$/, "") ?? "";
 
 function fill(template: string, b: Business, firstName: string, link: string) {
-  return template.replace(/\{name\}/g, firstName || "there").replace(/\{business\}/g, b.name).replace(/\{link\}/g, link);
+  return template.replace(/\{name\}/g, greetingName({ firstName })).replace(/\{business\}/g, b.name).replace(/\{link\}/g, link);
 }
 
 async function deliver(b: Business, contact: typeof schema.contacts.$inferSelect, text: string, subject: string) {
@@ -78,7 +79,7 @@ export async function sendReviewReminders() {
     const s = reviewSettings(b);
     if (!s.enabled || !s.reminderDays || req.sentAt.getTime() > Date.now() - s.reminderDays * 864e5) continue;
     const link = appUrl() ? `${appUrl()}/r/${req.token}` : s.link;
-    const used = await deliver(b, c, `Hi ${c.firstName || "there"}, just a friendly reminder from ${b.name}: if you have a minute, we'd really appreciate a review: ${link}`, `A quick favour? · ${b.name}`);
+    const used = await deliver(b, c, `Hi ${greetingName(c)}, just a friendly reminder from ${b.name}: if you have a minute, we'd really appreciate a review: ${link}`, `A quick favour? · ${b.name}`);
     await db.update(schema.reviewRequests).set({ reminderSentAt: new Date() }).where(eq(schema.reviewRequests.id, req.id));
     if (used.length) sent++;
   }

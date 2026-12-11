@@ -2,6 +2,7 @@ import type { Business, ChangeOrder, Contact } from "@/db/schema";
 import { fmtDate, label, moneyExact } from "@/lib/format";
 import { ActionForm } from "./ActionForm";
 import { createChangeOrder, sendChangeOrderToCustomer, signChangeOrderHere, updateChangeOrder, voidChangeOrder } from "@/app/change-order-actions";
+import { AskName } from "./AskName";
 
 const PILL: Record<string, string> = {
   proposed: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
@@ -22,7 +23,7 @@ export function ChangeOrders({ jobId, list, canSend, meId, b, c, totals }: {
   canSend: boolean;
   meId: string;
   b: Pick<Business, "taxRate" | "taxLabel">;
-  c: Pick<Contact, "phone" | "email">;
+  c: Pick<Contact, "phone" | "email" | "firstName">;
   totals?: { quoteTotal: number | null; changes: number; total: number | null };
 }) {
   const tax = Number(b.taxRate ?? 0) > 0 ? `+ ${b.taxLabel || "tax"} ${Number(b.taxRate)}%` : "no tax set";
@@ -64,6 +65,7 @@ export function ChangeOrders({ jobId, list, canSend, meId, b, c, totals }: {
                     <details>
                       <summary className="btn cursor-pointer list-none">{co.status === "sent" ? "Send the link again" : "Send updated price to the customer"}</summary>
                       <ActionForm action={sendChangeOrderToCustomer.bind(null, co.id)} submit="Send" pendingText="Sending…" className="mt-2 flex flex-wrap items-center gap-3">
+                        <AskName contact={c} />
                         {c.phone && <label className="flex items-center gap-1.5"><input type="checkbox" name="sms" defaultChecked /> Text</label>}
                         {c.email && <label className="flex items-center gap-1.5"><input type="checkbox" name="email" defaultChecked={!c.phone} /> Email</label>}
                       </ActionForm>

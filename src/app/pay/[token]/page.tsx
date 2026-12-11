@@ -9,6 +9,7 @@ import { fmtDate, moneyExact } from "@/lib/format";
 import { paymentLabel } from "@/lib/payments";
 import { PrintButton } from "@/components/PrintButton";
 import { asc } from "drizzle-orm";
+import { fullName } from "@/lib/names";
 
 /* The customer's invoice and payment page (/pay/<token>): pay by card (Stripe) or e-Transfer. */
 
@@ -76,7 +77,7 @@ export default async function PayPage({ params, searchParams }: { params: Promis
         <section className="card space-y-3">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-sm text-muted">Invoice {inv.number}{c.firstName ? ` for ${c.firstName} ${c.lastName}`.trimEnd() : ""}</p>
+              <p className="text-sm text-muted">Invoice {inv.number}{fullName(c) ? ` for ${fullName(c)}` : ""}</p>
               <h1 className="text-2xl font-bold">{balance > 0 ? `${moneyExact(balance)} due` : inv.status === "void" ? "This invoice was cancelled" : "Paid in full"}</h1>
               {balance > 0 && <p className={`text-sm ${overdue ? "text-bad" : "text-muted"}`}>Due {fmtDate(inv.dueAt)}{overdue ? " (overdue)" : ""}</p>}
             </div>

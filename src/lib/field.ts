@@ -4,6 +4,7 @@ import { db, schema } from "@/db";
 import type { Business, Contact, Job, Lead, User } from "@/db/schema";
 import { businessTz, localDay, occurrences } from "./calendar";
 import { getSession, isCrew, requireSession } from "./session";
+import { greetingName } from "./names";
 
 /** An owner previewing the Crew role sees every crew’s work, since the preview isn’t on any one crew. */
 export const crewPreview = async () => Boolean((await getSession())?.viewer);
@@ -176,4 +177,4 @@ export async function fieldWork(id: string): Promise<FieldWork> {
 export const todayIn = (tz: string) => localDay(new Date(), tz);
 
 /** The customer's first name for a greeting, or "there" when we only have their number as a name. */
-export const greetName = (c: Pick<Contact, "firstName">) => (c.firstName && /[a-z]/i.test(c.firstName) && !/\d{3}/.test(c.firstName) ? c.firstName : "there");
+export const greetName = (c: Pick<Contact, "firstName">) => greetingName(c);

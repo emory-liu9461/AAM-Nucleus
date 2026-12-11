@@ -6,6 +6,7 @@ import { notify } from "./alerts";
 import { phoneSettings, sendBusinessSms, smsConversation } from "./sms";
 import { emailConversation, emailSettings, postmarkConfigured, sendBusinessEmail } from "./email";
 import { toE164, twilioConfigured } from "./twilio";
+import { greetingName } from "./names";
 
 const { changeOrders, jobs, quotes, teamMessages } = schema;
 
@@ -45,7 +46,7 @@ export async function changeOrderNote(job: Pick<Job, "id" | "businessId" | "lead
 /** Text and/or email the customer the link to review and approve it. */
 export async function sendChangeOrder(b: Business, co: ChangeOrder, job: Job, c: Contact, user: User, link: string, via: { sms: boolean; email: boolean }) {
   const price = co.subtotal < 0 ? `a credit of ${moneyExact(-co.amount)}` : `${moneyExact(co.amount)}${co.taxAmount ? " incl. tax" : ""}`;
-  const text = `Hi ${c.firstName && !/\d{3}/.test(c.firstName) ? c.firstName : "there"}, here's the updated price from ${b.name} for the change you asked for, "${co.title}": ${price}. Review and approve it here: ${link}`;
+  const text = `Hi ${greetingName(c)}, here's the updated price from ${b.name} for the change you asked for, "${co.title}": ${price}. Review and approve it here: ${link}`;
   const used: string[] = [];
   const problems: string[] = [];
   const phone = toE164(c.phone);

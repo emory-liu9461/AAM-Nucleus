@@ -11,6 +11,7 @@ import { resolveWork } from "@/lib/field";
 import { appBase } from "@/lib/twilio";
 import { moneyExact } from "@/lib/format";
 import { notify } from "@/lib/alerts";
+import { takeName } from "@/lib/names";
 import {
   acceptChangeOrder, canSendChangeOrders, changeOrderNote, declineChangeOrder, markChangeOrderSent, nextChangeOrderNumber, priceWithTax, sendChangeOrder,
 } from "@/lib/change-orders";
@@ -94,7 +95,8 @@ export async function sendChangeOrderToCustomer(id: string, _: FormState, form: 
   if (r.co.status !== "proposed" && r.co.status !== "sent") return { error: `It was already ${r.co.status}.` };
   if (r.co.subtotal === 0) return { error: "Set the price first (Edit)." };
   const link = `${appBase(await headers())}/co/${r.co.token}`;
-  const { used, problems } = await sendChangeOrder(r.w.business, r.co, r.job, r.w.contact, r.s.user, link, { sms: form.get("sms") === "on", email: form.get("email") === "on" });
+  const named = await takeName(r.w.contact.id, form);
+  const { used, problems } = await sendChangeOrder(r.w.business, r.co, r.job, named ? { ...r.w.contact, firstName: named } : r.w.contact, r.s.user, link, { sms: form.get("sms") === "on", email: form.get("email") === "on" });
   if (!used.length) return { error: problems[0] ?? "Couldn't send: no phone or email, or texting and email aren't set up. Have the customer sign on your phone instead." };
   await markChangeOrderSent(r.co, r.s.user.id);
   refresh(r.w.business.slug);

@@ -250,6 +250,15 @@ In the field app (or on a request's page), take a photo of the customer's home a
 - Optional: `GEMINI_IMAGE_MODEL` to pick a different Gemini image model (default `gemini-2.5-flash-image`).
 - Each picture costs a few cents on your Google account; each person is limited to 30 an hour.
 
+## Customer names and job names
+
+Someone who texts or calls in is saved with only their number until you learn their name, and their request gets a placeholder title like "Text message". Neither ever reaches the customer:
+
+- **Who is this?** The lead page shows an amber box asking for their first name and what the job is. Saving it updates the request, its quotes and its job.
+- **Send forms ask.** Sending a quote, invoice or change order to someone with no name on file asks for their first name first.
+- **Greetings.** Texts and emails say "Hi Sarah"; if there's still no name, "Hi there". Never a phone number.
+- **Default job names.** A job with no name yet is called after the business's trade: "Painting job", "Cleaning job", "Contracting job" (General Contracting). Customers see "your painting job" until you give it a real name, which then replaces the default everywhere.
+
 ## Change orders
 
 When a customer asks for something extra during a job, the crew taps **Request a change order** on the job in the field app, describes it and can add a rough estimate. The office gets a needs-reply alert and a note goes into the job's team chat.

@@ -8,6 +8,7 @@ import { arrivalText, workflowSettings } from "@/lib/workflow";
 import { guaranteeDays, guaranteeWithin, logoFor, logoUrl } from "@/lib/site-defaults";
 import { moneyExact } from "@/lib/format";
 import { reviewSettings } from "@/lib/reviews";
+import { greetingName, jobLabel } from "@/lib/names";
 
 /*
  * The customer's private project page (/p/<token>), linked from every workflow message:
@@ -73,8 +74,8 @@ export default async function ProjectPage({ params }: { params: Promise<{ token:
 
       <main className="mx-auto max-w-2xl space-y-4 px-4 py-6">
         <div>
-          <p className="text-sm text-muted">Hi {contact.firstName || "there"}, here&apos;s your project</p>
-          <h1 className="text-2xl font-bold">{job.name}</h1>
+          <p className="text-sm text-muted">Hi {greetingName(contact)}, here&apos;s your project</p>
+          <h1 className="text-2xl font-bold">{jobLabel(job.name, b.trade)}</h1>
           {job.address && <p className="text-sm text-muted">{job.address}</p>}
         </div>
 

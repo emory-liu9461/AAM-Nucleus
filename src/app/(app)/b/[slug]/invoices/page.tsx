@@ -17,6 +17,7 @@ import { appBase } from "@/lib/twilio";
 import { cardPaymentsOn } from "@/lib/stripe";
 import { headers } from "next/headers";
 import Link from "next/link";
+import { AskName } from "@/components/AskName";
 
 const { invoices, payments, contacts, jobs, users } = schema;
 const confirmer = alias(users, "confirmer");
@@ -213,7 +214,7 @@ export default async function InvoicesPage({ params, searchParams }: { params: P
                     {inv.status !== "void" && (
                       <div className="flex items-center gap-1">
                         <CopyButton value={`${base}/pay/${inv.payToken}`} />
-                        {open && <ActionForm action={sendInvoiceLink.bind(null, b.slug, inv.id)} submit="Send" pendingText="Sending…" className="flex items-center gap-1 [&_.btn]:py-1 [&_.btn]:text-xs [&_p]:text-xs"><span /></ActionForm>}
+                        {open && <ActionForm action={sendInvoiceLink.bind(null, b.slug, inv.id)} submit="Send" pendingText="Sending…" className="flex items-center gap-1 [&_.btn]:py-1 [&_.btn]:text-xs [&_p]:text-xs"><AskName contact={{ firstName: first }} compact /></ActionForm>}
                       </div>
                     )}
                   </td>

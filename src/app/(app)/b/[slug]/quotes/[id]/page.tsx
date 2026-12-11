@@ -16,6 +16,7 @@ import { fmtDate, fmtDateTime, moneyExact } from "@/lib/format";
 import { requireBusinessPage } from "@/lib/session";
 import { quoteSettings } from "@/lib/quotes";
 import { appBase } from "@/lib/twilio";
+import { AskName } from "@/components/AskName";
 
 const { quotes, contacts, users } = schema;
 
@@ -80,6 +81,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
               <>
                 <ActionForm action={sendQuote.bind(null, b.slug, q.id)} submit={q.status === "sent" ? "Send again" : "Send to customer"} pendingText="Sending…" className="flex flex-wrap items-center gap-4"
                   confirm={`${q.status === "sent" ? "Send again" : "Send"} quote ${q.number} for ${moneyExact(q.total)} to ${name || "the customer"}?`}>
+                  <AskName contact={c} />
                   <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" name="sms" defaultChecked={Boolean(c.phone)} /> Text {c.phone ?? ""}</label>
                   <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" name="email" defaultChecked={Boolean(c.email)} /> Email {c.email ?? ""}</label>
                 </ActionForm>

@@ -15,6 +15,7 @@ import { phoneSettings, sendBusinessSms, smsConversation } from "@/lib/sms";
 import { emailConversation, emailSettings, postmarkConfigured, sendBusinessEmail } from "@/lib/email";
 import { moneyExact } from "@/lib/format";
 import { notify } from "@/lib/alerts";
+import { greetingName, isPlaceholderTitle, shownTitle, takeName } from "@/lib/names";
 
 // Quotes show costs and margins, so only owners and managers build, approve and send them.
 const { quotes, leads, contacts, businesses } = schema;
@@ -99,7 +100,9 @@ export async function sendQuote(slug: string, quoteId: string, _: FormState, for
   if (q.status === "draft") return { error: "Approve the quote before sending it." };
   if (q.status === "accepted" || q.status === "declined") return { error: `This quote was already ${q.status}.` };
   const link = `${appBase(await headers())}/q/${q.token}`;
-  const text = `Hi ${c.firstName || "there"}, here's your quote from ${b.name} for ${q.title}: ${moneyExact(q.total)}${q.taxAmount ? " incl. tax" : ""}. View the details and accept it online: ${link}`;
+  const named = (await takeName(c.id, form)) || c.firstName;
+  const what = isPlaceholderTitle(q.title) ? ` for your ${shownTitle(q.title, b.trade).toLowerCase()}` : ` for ${q.title}`;
+  const text = `Hi ${greetingName({ firstName: named })}, here's your quote from ${b.name}${what}: ${moneyExact(q.total)}${q.taxAmount ? " incl. tax" : ""}. View the details and accept it online: ${link}`;
   const used: string[] = [];
   const problems: string[] = [];
   const phone = toE164(c.phone);
@@ -111,7 +114,7 @@ export async function sendQuote(slug: string, quoteId: string, _: FormState, for
   }
   if (form.get("email") === "on" && c.email && emailSettings(b).fromAddress && postmarkConfigured()) {
     const conv = await emailConversation(b, c.email.toLowerCase(), c, q.leadId);
-    const r = await sendBusinessEmail(b, c.email, `Your quote from ${b.name}: ${q.title}`, text, { conversationId: conv.id, contactId: c.id, author: "staff", sentById: user.id });
+    const r = await sendBusinessEmail(b, c.email, `Your quote from ${b.name}: ${shownTitle(q.title, b.trade)}`, text, { conversationId: conv.id, contactId: c.id, author: "staff", sentById: user.id });
     if ("error" in r && r.error) problems.push(r.error);
     else used.push("email");
   }

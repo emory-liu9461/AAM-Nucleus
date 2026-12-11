@@ -4,6 +4,7 @@ import type { Business, Quote, QuoteSettings } from "@/db/schema";
 import { sendWelcome } from "./workflow";
 import { notify } from "./alerts";
 import { moneyExact } from "./format";
+import { defaultJobName, isPlaceholderTitle, realName } from "./names";
 
 /*
  * Quotes: defaults, numbering, and winning the lead when a customer accepts.
@@ -87,7 +88,7 @@ export async function winLead(b: Business, leadId: string, opts: { userId?: stri
       businessId: b.id,
       contactId: lead.contactId,
       leadId: lead.id,
-      name: `${lead.title} – ${c?.lastName || c?.firstName || "Customer"}`,
+      name: `${isPlaceholderTitle(lead.title) ? defaultJobName(b.trade) : lead.title} – ${realName(c?.lastName) || realName(c?.firstName) || c?.phone || "Customer"}`,
       contractValue: opts.contractValue ?? lead.estimatedValue,
       estimatedCost: opts.estimatedCost ?? 0,
       address: [c?.address, c?.city].filter(Boolean).join(", ") || null,

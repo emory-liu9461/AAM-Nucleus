@@ -9,6 +9,7 @@ import { phoneSettings, sendBusinessSms } from "./sms";
 import { toE164, twilioConfigured } from "./twilio";
 import { reviewSettings } from "./reviews";
 import { guaranteeDays, guaranteeWithin } from "./site-defaults";
+import { customerJobTitle, defaultJobName, greetingName, jobLabel } from "./names";
 
 /*
  * Customer workflow: what the customer hears from the business through a job.
@@ -126,6 +127,7 @@ export function arrivalText(b: Business, e: Pick<ScheduleEvent, "startsAt" | "en
 }
 
 function fill(template: string, vars: Record<string, string>) {
+  if (vars.job === "project") template = template.replace(/\s*\(\{job\}\)/g, ""); // "Your project (project) is booked"
   return template.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? vars[k] : m)).replace(/\s+([.,!?])/g, "$1").trim();
 }
 
@@ -156,7 +158,7 @@ async function deliver(ctx: Ctx, kind: WorkflowStep, text: string, opts: { event
     if (!emailSettings(b).fromAddress || !postmarkConfigured()) problems.push("email isn't set up");
     else {
       const title = STEPS.find((s) => s.key === kind)!.title;
-      const r = await sendBusinessEmail(b, contact.email, `${title}: ${job.name}`, text, { contactId: contact.id, author: "system", sentById: opts.userId ?? null });
+      const r = await sendBusinessEmail(b, contact.email, `${title}: ${jobLabel(job.name, b.trade)}`, text, { contactId: contact.id, author: "system", sentById: opts.userId ?? null });
       if ("error" in r && r.error) problems.push(r.error);
       else used.push("email");
     }
@@ -285,7 +287,8 @@ export async function sendReminders() {
 /* ---------- message variables ---------- */
 
 function base(ctx: Ctx) {
-  return { name: ctx.contact.firstName || "there", business: ctx.b.name, job: ctx.job.name, link: portalUrl(ctx.job.portalToken), phone: ctx.b.phone ?? "" };
+  // "your Kitchen repaint", or the trade default ("your painting job") when the job has no real name.
+  return { name: greetingName(ctx.contact), business: ctx.b.name, job: customerJobTitle(ctx.job.name) || defaultJobName(ctx.b.trade).toLowerCase(), link: portalUrl(ctx.job.portalToken), phone: ctx.b.phone ?? "" };
 }
 
 async function eventVars(ctx: Ctx, e: ScheduleEvent) {

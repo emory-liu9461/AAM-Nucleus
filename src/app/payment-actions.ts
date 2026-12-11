@@ -18,6 +18,7 @@ import { dollarsToCents, moneyExact } from "@/lib/format";
 import { PAYMENT_METHODS, joinWays, needsConfirming, paymentLabel, paymentWays, syncInvoiceStatus, type PaymentMethod } from "@/lib/payments";
 import { businessTz } from "@/lib/calendar";
 import { zonedToUtc } from "@/lib/availability";
+import { greetingName, takeName } from "@/lib/names";
 
 const { businesses, invoices, payments, contacts } = schema;
 
@@ -67,7 +68,7 @@ export async function disconnectStripe(slug: string) {
 
 /* ---------- send an invoice's payment link to the customer ---------- */
 
-export async function sendInvoiceLink(slug: string, invoiceId: string, _: FormState, _f: FormData): Promise<FormState> {
+export async function sendInvoiceLink(slug: string, invoiceId: string, _: FormState, form: FormData): Promise<FormState> {
   const { business: b, user } = await requireBusiness(slug, "manage_invoices");
   const [row] = await db
     .select({ inv: invoices, c: contacts, paid: sql<number>`(select coalesce(sum(p.amount),0) from payments p where p.invoice_id = "invoices"."id")` })
@@ -81,7 +82,8 @@ export async function sendInvoiceLink(slug: string, invoiceId: string, _: FormSt
   const link = `${appBase(await headers())}/pay/${inv.payToken}`;
   const list = paymentWays(b, cardPaymentsOn(b));
   const ways = list.length ? `by ${joinWays(list)}` : "and see how to pay";
-  const text = `Hi ${c.firstName || "there"}, here's invoice ${inv.number} from ${b.name} for ${moneyExact(balance)}${inv.dueAt ? `, due ${new Date(`${inv.dueAt}T12:00:00Z`).toLocaleDateString("en-CA", { timeZone: "UTC", month: "short", day: "numeric" })}` : ""}. View and pay ${ways}: ${link}`;
+  const named = (await takeName(c.id, form)) || c.firstName;
+  const text = `Hi ${greetingName({ firstName: named })}, here's invoice ${inv.number} from ${b.name} for ${moneyExact(balance)}${inv.dueAt ? `, due ${new Date(`${inv.dueAt}T12:00:00Z`).toLocaleDateString("en-CA", { timeZone: "UTC", month: "short", day: "numeric" })}` : ""}. View and pay ${ways}: ${link}`;
   const used: string[] = [];
   const problems: string[] = [];
   const phone = toE164(c.phone);

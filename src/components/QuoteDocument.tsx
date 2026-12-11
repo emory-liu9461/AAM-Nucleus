@@ -1,6 +1,7 @@
 import type { Business, Contact, Quote } from "@/db/schema";
 import { quoteTotals } from "@/lib/quote-math";
 import { fmtDate, moneyExact } from "@/lib/format";
+import { fullName, shownTitle } from "@/lib/names";
 
 /*
  * A quote as a document, in two versions:
@@ -11,7 +12,7 @@ import { fmtDate, moneyExact } from "@/lib/format";
 const d = (dollars: number) => moneyExact(Math.round(dollars * 100));
 
 export function QuoteDocument({ q, b, c, variant, logo, terms }: { q: Quote; b: Business; c: Contact; variant: "internal" | "external"; logo: string | null; terms?: string | null }) {
-  const name = `${c.firstName} ${c.lastName}`.trim();
+  const name = fullName(c) || (variant === "internal" ? "" : c.phone ?? "");
   const address = [c.address, c.city, c.zip].filter(Boolean).join(", ");
   const t = quoteTotals(q.items, { marginType: q.marginType, marginValue: q.marginValue, discountType: q.discountType, discountValue: q.discountValue, includeTax: false, taxRate: 0 }); // costs, profit and discount; tax comes from the saved quote
   const materials = q.items.materials.filter((m) => m.name || m.qty);
@@ -43,7 +44,7 @@ export function QuoteDocument({ q, b, c, variant, logo, terms }: { q: Quote; b: 
         </div>
         <div>
           <div className="text-xs uppercase tracking-wide text-muted">Project</div>
-          <div className="font-semibold">{q.title}</div>
+          <div className="font-semibold">{shownTitle(q.title, b.trade)}</div>
         </div>
       </section>
 
