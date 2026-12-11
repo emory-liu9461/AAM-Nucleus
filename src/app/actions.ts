@@ -255,10 +255,12 @@ export async function updateJob(slug: string, jobId: string, form: FormData) {
         actualCost: dollarsToCents(form.get("actualCost")),
       }
     : {};
-  const [before] = await db.select({ status: jobs.status }).from(jobs).where(and(eq(jobs.id, jobId), eq(jobs.businessId, b.id)));
+  const [before] = await db.select({ status: jobs.status, startDate: jobs.startDate, endDate: jobs.endDate, datesSet: jobs.datesSet }).from(jobs).where(and(eq(jobs.id, jobId), eq(jobs.businessId, b.id)));
+  // Dates changed by hand become the job's window (bookings won't shrink them).
+  const datesSet = before && (before.startDate !== dates.startDate || before.endDate !== dates.endDate) ? Boolean(dates.startDate && dates.endDate) : before?.datesSet;
   await db
     .update(jobs)
-    .set({ ...dates, ...money })
+    .set({ ...dates, ...money, ...(datesSet !== undefined ? { datesSet } : {}) })
     .where(and(eq(jobs.id, jobId), eq(jobs.businessId, b.id)));
   await redatePlan(jobId);
   // Just finished: the customer workflow's "completed" message (with the review link), or,

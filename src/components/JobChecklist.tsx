@@ -1,7 +1,7 @@
 import type { ChecklistItem, StaffMember } from "@/db/schema";
 import { ActionForm } from "@/components/ActionForm";
 import { addItems, removeItem, saveList, toggleItem, updateItem } from "@/app/checklist-actions";
-import { HALF_HOURS, SECTIONS, SECTION_COLORS, checklistProgress, hm12, planOrder } from "@/lib/checklist";
+import { HALF_HOURS, SECTIONS, SECTION_COLORS, checklistProgress, crewOf, hm12, planOrder } from "@/lib/checklist";
 import { fmtYmd } from "@/lib/calendar";
 
 const dayName = (d: string) => fmtYmd(d, { weekday: "short", month: "short", day: "numeric" });
@@ -24,12 +24,31 @@ function TimeSelect({ name, value, label }: { name: string; value: string | null
   );
 }
 
-function WhoSelect({ name, value, staff }: { name: string; value: string | null; staff: Pick<StaffMember, "id" | "name">[] }) {
+/**
+ * Pick one or more crew members for an item (none = anyone on the job). The job's crew is listed
+ * first; everyone else is under "Other crew".
+ */
+function WhoPick({ name, value, staff, jobCrew, compact = false }: { name: string; value: string[]; staff: Pick<StaffMember, "id" | "name">[]; jobCrew: string[]; compact?: boolean }) {
+  if (!staff.length) return <span className="text-xs text-muted">Add crew on the Staff page</span>;
+  const onJob = jobCrew.length ? staff.filter((p) => jobCrew.includes(p.id)) : staff;
+  const others = jobCrew.length ? staff.filter((p) => !jobCrew.includes(p.id)) : [];
+  const box = (p: Pick<StaffMember, "id" | "name">) => (
+    <label key={p.id} className="flex items-center gap-1.5 whitespace-nowrap font-normal">
+      <input type="checkbox" name={name} value={p.id} defaultChecked={value.includes(p.id)} className="h-4 w-4" />
+      {p.name}
+    </label>
+  );
   return (
-    <select name={name} className="input" defaultValue={value ?? ""} aria-label="Who">
-      <option value="">Anyone on the job</option>
-      {staff.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-    </select>
+    <div className={`space-y-1 ${compact ? "max-w-xs" : ""}`} role="group" aria-label="Who">
+      <div className="flex flex-wrap gap-x-4 gap-y-1">{onJob.map(box)}</div>
+      {others.length > 0 && (
+        <details open={others.some((p) => value.includes(p.id))}>
+          <summary className="cursor-pointer text-xs text-muted">Other crew ({others.length})</summary>
+          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">{others.map(box)}</div>
+        </details>
+      )}
+      {!compact && <p className="text-xs font-normal text-muted">{jobCrew.length ? "Crew on this job first. " : ""}Tick none for anyone on the job.</p>}
+    </div>
   );
 }
 
@@ -45,6 +64,8 @@ export function JobChecklist({
   people,
   staff,
   meStaffIds = [],
+  jobCrew = [],
+  hours,
 }: {
   jobId: string;
   list: ChecklistItem[];
@@ -52,6 +73,8 @@ export function JobChecklist({
   people: Map<string, string>; // user id → name (who ticked it)
   staff: Pick<StaffMember, "id" | "name">[];
   meStaffIds?: string[];
+  jobCrew?: string[]; // crew booked on the job, listed first when picking who
+  hours?: { needed: number; booked: number; editHref?: string } | null; // crew hours estimated vs assigned
 }) {
   const { done, total } = checklistProgress(list);
   const rows = planOrder(list).map((i, k) => ({ i, n: k + 1 }));
@@ -61,6 +84,12 @@ export function JobChecklist({
   const title = (g: string) => (g === "first" ? "Before you start" : g === "none" ? "No date yet" : dayName(g));
   return (
     <div className="space-y-4">
+      {hours && hours.booked > hours.needed && (
+        <div role="alert" className="rounded-lg border border-bad bg-bad/10 p-3 text-sm text-bad">
+          <b>Over the estimate:</b> {hours.booked} crew hours are assigned to this job, but the work is estimated at {hours.needed} h ({Math.round((hours.booked - hours.needed) * 10) / 10} h over).{" "}
+          {hours.editHref ? <a className="underline" href={hours.editHref}>Change the hours or the estimate</a> : "Ask the job's manager to change the hours or the estimate."}
+        </div>
+      )}
       <div>
         <div className="flex items-center justify-between text-xs text-muted">
           <span>{done} of {total} done</span>
@@ -78,7 +107,9 @@ export function JobChecklist({
             <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{title(g)} · {these.filter((r) => r.i.doneAt).length}/{these.length}</div>
             <ul className="space-y-1.5">
               {these.map(({ i, n }) => {
-                const mine = i.assigneeId && meStaffIds.includes(i.assigneeId);
+                const crew = crewOf(i);
+                const mine = crew.some((id) => meStaffIds.includes(id));
+                const names = crew.map((id) => `${who.get(id) ?? "Someone"}${meStaffIds.includes(id) ? " (you)" : ""}`).join(", ");
                 const when = whenText(i);
                 return (
                   <li key={i.id} className={`rounded-lg border px-2.5 py-2 ${i.doneAt ? "border-line bg-bg/60" : mine ? "border-accent/50 bg-accent/5" : "border-line"}`}>
@@ -98,10 +129,12 @@ export function JobChecklist({
                           {i.label}
                         </div>
                         {i.detail && <div className="mt-0.5 whitespace-pre-wrap rounded bg-amber-500/10 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-200">{i.detail}</div>}
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">
+                          <span className="font-semibold">🕘 {when || "Any time"}</span>
+                          <span className={crew.length ? "font-semibold" : "text-muted"}>👷 {crew.length ? names : "Anyone on the job"}</span>
+                        </div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted">
                           <span className="flex items-center gap-1"><span className={`h-2 w-2 rounded-sm ${SECTION_COLORS[i.section] ?? "bg-gray-500"}`} />{i.section}</span>
-                          {when && <span className="font-medium text-ink">🕘 {when}</span>}
-                          <span>👷 {i.assigneeId ? `${who.get(i.assigneeId) ?? "Someone"}${mine ? " (you)" : ""}` : "Anyone on the job"}</span>
                           {i.doneAt && <span>✓ {i.doneById ? people.get(i.doneById) ?? "Someone" : "Done"}, {i.doneAt.toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>}
                           {i.note && <span className="italic">“{i.note}”</span>}
                         </div>
@@ -116,7 +149,7 @@ export function JobChecklist({
                           <label className="field">Section
                             <select name="section" className="input" defaultValue={i.section}>{SECTIONS.map((x) => <option key={x}>{x}</option>)}</select>
                           </label>
-                          <label className="field">Who<WhoSelect name="assigneeId" value={i.assigneeId} staff={staff} /></label>
+                          <div className="field sm:col-span-2">Who<WhoPick name="assigneeIds" value={crew} staff={staff} jobCrew={jobCrew} /></div>
                           <div className="field">From
                             <div className="flex gap-1"><input type="date" name="startDate" className="input" defaultValue={i.startDate ?? ""} aria-label="Start date" /><TimeSelect name="startTime" value={i.startTime} label="Start time" /></div>
                           </div>
@@ -136,7 +169,7 @@ export function JobChecklist({
       })}
       {!list.length && <p className="text-sm text-muted">No checklist yet.</p>}
 
-      {canEdit && list.length > 0 && <ChecklistTable jobId={jobId} list={list} staff={staff} />}
+      {canEdit && list.length > 0 && <ChecklistTable jobId={jobId} list={list} staff={staff} jobCrew={jobCrew} />}
 
       {canEdit && (
         <details className="rounded-lg border border-dashed border-line p-3" open={!list.length}>
@@ -151,7 +184,7 @@ export function JobChecklist({
             <label className="field">Section
               <select name="section" className="input" defaultValue="Scope">{SECTIONS.map((x) => <option key={x}>{x}</option>)}</select>
             </label>
-            <label className="field">Who<WhoSelect name="assigneeId" value={null} staff={staff} /></label>
+            <div className="field sm:col-span-2">Who (pick any number)<WhoPick name="assigneeIds" value={[]} staff={staff} jobCrew={jobCrew} /></div>
             <div className="field">From
               <div className="flex gap-1"><input type="date" name="startDate" className="input" aria-label="Start date" /><TimeSelect name="startTime" value={null} label="Start time" /></div>
             </div>
@@ -166,7 +199,7 @@ export function JobChecklist({
 }
 
 /** The whole checklist as one editable table: what, section, from (date + time), to (date + time), who. */
-function ChecklistTable({ jobId, list, staff }: { jobId: string; list: ChecklistItem[]; staff: Pick<StaffMember, "id" | "name">[] }) {
+function ChecklistTable({ jobId, list, staff, jobCrew }: { jobId: string; list: ChecklistItem[]; staff: Pick<StaffMember, "id" | "name">[]; jobCrew: string[] }) {
   const rows = planOrder(list);
   const blank = [0, 1, 2];
   const row = (p: string, i: Partial<ChecklistItem> | null, n: number | null) => (
@@ -178,7 +211,7 @@ function ChecklistTable({ jobId, list, staff }: { jobId: string; list: Checklist
       </td>
       <td className="px-1 py-1"><div className="flex gap-1"><input type="date" name={p + "startDate"} className="input" defaultValue={i?.startDate ?? ""} aria-label="Start date" /><TimeSelect name={p + "startTime"} value={i?.startTime ?? null} label="Start time" /></div></td>
       <td className="px-1 py-1"><div className="flex gap-1"><input type="date" name={p + "dueDate"} className="input" defaultValue={i?.dueDate ?? ""} aria-label="End date" /><TimeSelect name={p + "endTime"} value={i?.endTime ?? null} label="End time" /></div></td>
-      <td className="px-1 py-1"><WhoSelect name={p + "assigneeId"} value={i?.assigneeId ?? null} staff={staff} /></td>
+      <td className="px-1 py-1.5"><WhoPick name={p + "assigneeIds"} value={i ? crewOf(i as ChecklistItem) : []} staff={staff} jobCrew={jobCrew} compact /></td>
       <td className="px-1 py-1 text-center">{n ? <input type="checkbox" name={p + "remove"} aria-label="Remove" className="mt-2.5" /> : null}</td>
     </tr>
   );

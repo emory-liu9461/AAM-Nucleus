@@ -2,6 +2,7 @@ import { ActionForm } from "@/components/ActionForm";
 import { saveHoursGrid } from "@/app/staff-actions";
 import { fmtYmd } from "@/lib/calendar";
 import type { HoursCell } from "@/lib/checklist";
+import { HoursFill } from "@/components/HoursFill";
 
 const TIMES = Array.from({ length: 34 }, (_, i) => 5 * 60 + i * 30); // 5:00 … 21:30
 const hm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
@@ -33,6 +34,8 @@ export function HoursGrid({
   staff,
   cells,
   today,
+  needed = null,
+  window,
 }: {
   slug: string;
   jobId: string;
@@ -40,6 +43,8 @@ export function HoursGrid({
   staff: { id: string; name: string; title: string | null }[];
   cells: Map<string, HoursCell>;
   today: string;
+  needed?: { hours: number; fromQuote: boolean } | null;
+  window?: { from: string; to: string };
 }) {
   if (!staff.length) return <p className="text-sm text-muted">Add crew members on the Staff page first.</p>;
   const total = (pred: (staffId: string, day: string) => boolean) =>
@@ -50,6 +55,7 @@ export function HoursGrid({
   const grid = { gridTemplateColumns: `minmax(8rem, 11rem) repeat(${days.length}, minmax(6.5rem, 1fr)) 4rem` };
   return (
     <ActionForm action={saveHoursGrid.bind(null, slug, jobId)} submit="Save hours" pendingText="Saving and sending calendar updates…" className="space-y-3">
+      <HoursFill needed={needed?.hours ?? null} fromQuote={needed?.fromQuote ?? false} window={window ?? { from: days[0], to: days[days.length - 1] }} days={days} staff={staff} />
       <div className="overflow-x-auto rounded-lg border border-line">
         <div className="grid min-w-max text-xs" style={grid}>
           <div className="sticky left-0 z-10 border-b border-line bg-panel p-2 font-semibold">Crew</div>

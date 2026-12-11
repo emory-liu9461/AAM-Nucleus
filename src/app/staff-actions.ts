@@ -14,6 +14,7 @@ import { sendScheduled, sendVisitCancelled } from "@/lib/workflow";
 import { advanceStartedJobs, syncJobDates } from "@/lib/jobs";
 import { DEFAULT_PREP, leadTime, usualTravel } from "@/lib/travel";
 import { requirePlanner } from "@/lib/field";
+import { bookedCrewHours, redatePlan, workHoursNeeded } from "@/lib/checklist";
 
 const { staffMembers, eventStaff, scheduleEvents, jobs } = schema;
 
@@ -431,6 +432,30 @@ export async function setJobManager(slug: string, jobId: string, _: FormState, f
 }
 
 /**
+ * The job's window and work: start and end dates (picked by hand, so bookings won't shrink them)
+ * and the crew hours the work needs (blank = the quote's labour). The plan's days follow.
+ */
+export async function setJobWindow(slug: string, jobId: string, _: FormState, form: FormData): Promise<FormState> {
+  const { business: b } = await requirePlanner(slug, jobId);
+  const d = (k: string) => (/^\d{4}-\d{2}-\d{2}$/.test(String(form.get(k) ?? "")) ? String(form.get(k)) : null);
+  const startDate = d("startDate");
+  const endDate = d("endDate") ?? startDate;
+  if (!startDate) return { error: "Pick a start date." };
+  if (endDate! < startDate) return { error: "The end date is before the start date." };
+  if ((Date.parse(endDate!) - Date.parse(startDate)) / 864e5 > 120) return { error: "That's more than 4 months. Pick a shorter window." };
+  const raw = String(form.get("workHours") ?? "").trim();
+  const hours = raw === "" ? null : Math.round(Number(raw) * 2) / 2;
+  if (hours !== null && !(hours > 0 && hours <= 5000)) return { error: "Work hours should be a number like 16 or 7.5 (or blank to use the quote)." };
+  await db.update(jobs).set({ startDate, endDate, datesSet: true, workHours: hours === null ? null : String(hours) }).where(and(eq(jobs.id, jobId), eq(jobs.businessId, b.id)));
+  await syncJobDates(b, jobId); // widen to any bookings outside the window; re-dates the plan
+  await redatePlan(jobId);
+  refresh(slug);
+  revalidatePath(`/b/${slug}/jobs/${jobId}`);
+  revalidatePath(`/field/${jobId}`);
+  return { ok: "Saved. Assign the hours in the grid below, or use “Fill the remaining hours”." };
+}
+
+/**
  * The job's hours grid: each person's hours on site for each day, in 30-minute steps, set by
  * whoever runs the job. A changed cell replaces that person's on-site, prep and travel time on
  * the job that day; prep and travel before it are added again automatically (if ticked). Nothing
@@ -524,5 +549,11 @@ export async function saveHoursGrid(slug: string, jobId: string, _: FormState, f
   refresh(slug);
   revalidatePath(`/b/${slug}/jobs/${jobId}`);
   revalidatePath(`/field/${jobId}`);
-  return { ok: `Saved ${changed} change${changed === 1 ? "" : "s"}.${sent ? ` ${sent} calendar update${sent === 1 ? "" : "s"} sent.` : ""}` };
+  const saved = `Saved ${changed} change${changed === 1 ? "" : "s"}.${sent ? ` ${sent} calendar update${sent === 1 ? "" : "s"} sent.` : ""}`;
+  const [j] = await db.select().from(jobs).where(eq(jobs.id, jobId));
+  const needed = j ? await workHoursNeeded(j) : null;
+  const booked = needed ? await bookedCrewHours(b, jobId) : 0;
+  // Saved, but say so loudly when it's now more than the work was estimated at.
+  if (needed && booked > needed.hours) return { error: `${saved} But this job now has ${booked} crew hours, ${Math.round((booked - needed.hours) * 10) / 10} h over the ${needed.hours}-hour estimate.` };
+  return { ok: saved };
 }

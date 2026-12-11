@@ -2,7 +2,8 @@ import Link from "next/link";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { canPlan, fieldWork, greetName, myStaffIds } from "@/lib/field";
-import { hoursGrid, plannerDay } from "@/lib/checklist";
+import { bookedCrewHours, hoursGrid, jobCrewIds, plannerDay, workHoursNeeded } from "@/lib/checklist";
+import { JobWindowForm } from "@/components/JobWindowForm";
 import { HoursGrid } from "@/components/HoursGrid";
 import { CrewDayPlanner } from "@/components/CrewDayPlanner";
 import { usualTravel } from "@/lib/travel";
@@ -82,6 +83,7 @@ export default async function FieldJob({ params, searchParams }: { params: Promi
 
   // The office's instructions and the crew checklist (jobs only).
   const checklist = job ? await checklistFor(job) : [];
+  const jobCrew = job ? await jobCrewIds(job.id, checklist) : [];
   const crewList = job ? await db.select({ id: schema.staffMembers.id, name: schema.staffMembers.name }).from(schema.staffMembers).where(eq(schema.staffMembers.businessId, b.id)) : [];
   const tickers = [...new Set(checklist.map((i) => i.doneById).filter((x): x is string => Boolean(x)))];
   const tickedBy = new Map((tickers.length ? await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, tickers)) : []).map((u) => [u.id, u.name]));
@@ -91,6 +93,9 @@ export default async function FieldJob({ params, searchParams }: { params: Promi
   const plan = managing && job ? await plannerDay(b, job, dayParam) : null;
   const extra = Math.min(30, Math.max(0, Number(more) || 0));
   const hours = managing && job ? await hoursGrid(b, job, checklist, extra) : null;
+  const needed = job ? await workHoursNeeded(job) : null;
+  const booked = job && needed ? await bookedCrewHours(b, job.id) : 0;
+  const window = hours && job ? { from: job.startDate ?? hours.days[0], to: job.endDate ?? hours.days[hours.days.length - 1] } : null;
 
   const maps = address ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}` : null;
   const replyVia: [string, string][] = [...(c.phone ? [["sms", "Text"] as [string, string]] : []), ...(c.email ? [["email", "Email"] as [string, string]] : [])];
@@ -179,7 +184,7 @@ export default async function FieldJob({ params, searchParams }: { params: Promi
             {!isCrew(user) && <Link className="shrink-0 text-xs text-accent hover:underline" href={`/b/${b.slug}/jobs/${job.id}`}>Edit the plan →</Link>}
           </div>
           {checklist.some((i) => i.startDate) && <PlanGantt list={checklist} staff={crewList} today={localDay(new Date(), tz)} from={hours?.days[0] ?? job.startDate} to={hours?.days[hours.days.length - 1] ?? job.endDate} />}
-          <JobChecklist jobId={job.id} list={checklist} canEdit={managing} people={tickedBy} staff={crewList} meStaffIds={meIds} />
+          <JobChecklist hours={needed ? { needed: needed.hours, booked, editHref: managing ? "#hours" : undefined } : null} jobCrew={jobCrew} jobId={job.id} list={checklist} canEdit={managing} people={tickedBy} staff={crewList} meStaffIds={meIds} />
         </section>
       )}
 
@@ -192,7 +197,8 @@ export default async function FieldJob({ params, searchParams }: { params: Promi
             </div>
             <a className="btn-ghost shrink-0 text-xs" href={`?more=${extra + 7}#hours`}>+ 7 days</a>
           </div>
-          <HoursGrid slug={b.slug} jobId={job.id} days={hours.days} staff={plan.staff} cells={hours.cells} today={localDay(new Date(), tz)} />
+          <JobWindowForm slug={b.slug} jobId={job.id} start={window!.from} end={window!.to} workHours={job.workHours} quoteHours={needed?.fromQuote ? needed.hours : null} />
+          <HoursGrid slug={b.slug} jobId={job.id} days={hours.days} staff={plan.staff} cells={hours.cells} today={localDay(new Date(), tz)} needed={needed} window={window!} />
         </section>
       )}
 

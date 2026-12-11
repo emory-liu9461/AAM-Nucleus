@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq, max, ne } from "drizzle-orm";
+import { and, eq, inArray, max, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { FormState } from "@/app/auth-actions";
 import { canPlan, fieldWork } from "@/lib/field";
@@ -60,10 +60,13 @@ function clock(t: string) {
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
-async function staffOk(businessId: string, id: string | null) {
-  if (!id) return null;
-  const [s] = await db.select({ id: schema.staffMembers.id }).from(schema.staffMembers).where(and(eq(schema.staffMembers.id, id), eq(schema.staffMembers.businessId, businessId)));
-  return s?.id ?? null;
+/** The picked crew members (form field `name`, several allowed) that belong to this business, in order. */
+async function crewPicked(businessId: string, form: FormData, name = "assigneeIds") {
+  const ids = [...new Set(form.getAll(name).map(String).filter((v) => /^[0-9a-f-]{36}$/.test(v)))].slice(0, 20);
+  if (!ids.length) return { assigneeIds: [] as string[], assigneeId: null };
+  const ok = new Set((await db.select({ id: schema.staffMembers.id }).from(schema.staffMembers).where(and(eq(schema.staffMembers.businessId, businessId), inArray(schema.staffMembers.id, ids)))).map((r) => r.id));
+  const assigneeIds = ids.filter((id) => ok.has(id));
+  return { assigneeIds, assigneeId: assigneeIds[0] ?? null };
 }
 
 /** Tick or untick an item (with an optional note, e.g. "customer changed it to the east wall"). */
@@ -90,7 +93,7 @@ export async function addItems(jobId: string, _: FormState, form: FormData): Pro
   const detail = String(form.get("detail") ?? "").trim().slice(0, 1000) || null;
   const t = timing(form);
   if ("error" in t) return { error: t.error };
-  const assigneeId = await staffOk(w.business.id, String(form.get("assigneeId") ?? "") || null);
+  const crew = await crewPicked(w.business.id, form);
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 100);
   if (!lines.length) return { error: "Write what needs doing." };
   await checklistFor(w.job!); // make sure the default list exists first, so it isn't skipped later
@@ -118,7 +121,7 @@ export async function addItems(jobId: string, _: FormState, form: FormData): Pro
       // "Day 2" lines move with the job's start date.
       startDay: m ? from : null,
       endDay: m ? to : null,
-      assigneeId,
+      ...crew,
       position: (pos += 10),
     };
   });
@@ -141,7 +144,7 @@ export async function updateItem(jobId: string, itemId: string, _: FormState, fo
   const moved = !was || was.startDate !== start || was.dueDate !== due;
   await db
     .update(items)
-    .set({ ...(moved ? { startDay: null, endDay: null } : {}), label, detail: String(form.get("detail") ?? "").trim().slice(0, 1000) || null, ...t, assigneeId: await staffOk(w.business.id, String(form.get("assigneeId") ?? "") || null), ...(section ? { section } : {}) })
+    .set({ ...(moved ? { startDay: null, endDay: null } : {}), label, detail: String(form.get("detail") ?? "").trim().slice(0, 1000) || null, ...t, ...(await crewPicked(w.business.id, form)), ...(section ? { section } : {}) })
     .where(and(eq(items.id, itemId), eq(items.jobId, jobId)));
   done(w);
   return { ok: "Saved." };
@@ -161,7 +164,10 @@ export async function saveList(jobId: string, _: FormState, form: FormData): Pro
   const w = await access(jobId, true);
   const have = await db.select().from(items).where(eq(items.jobId, jobId));
   const staffIds = new Set((await db.select({ id: schema.staffMembers.id }).from(schema.staffMembers).where(eq(schema.staffMembers.businessId, w.business.id))).map((r) => r.id));
-  const who = (v: FormDataEntryValue | null) => (staffIds.has(String(v ?? "")) ? String(v) : null);
+  const who = (p: string) => {
+    const assigneeIds = [...new Set(form.getAll(p + "assigneeIds").map(String))].filter((id) => staffIds.has(id)).slice(0, 20);
+    return { assigneeIds, assigneeId: assigneeIds[0] ?? null };
+  };
   const sec = (v: FormDataEntryValue | null, was = "Scope") => ((SECTIONS as readonly string[]).includes(String(v)) ? String(v) : was);
   const updates: { id: string; set: Partial<typeof items.$inferInsert> }[] = [];
   const removes: string[] = [];
@@ -175,9 +181,9 @@ export async function saveList(jobId: string, _: FormState, form: FormData): Pro
     if (!label) return { error: `Row ${n} needs a description (or tick Remove). Nothing saved.` };
     const t = timing(form, p);
     if ("error" in t) return { error: `“${label.slice(0, 40)}”: ${t.error} Nothing saved.` };
-    const set = { label, section: sec(form.get(p + "section"), it.section), assigneeId: who(form.get(p + "assigneeId")), ...t };
+    const set = { label, section: sec(form.get(p + "section"), it.section), ...who(p), ...t };
     const moved = it.startDate !== t.startDate || it.dueDate !== t.dueDate;
-    if (Object.entries(set).some(([k, v]) => (it as Record<string, unknown>)[k] !== v)) updates.push({ id: it.id, set: { ...set, ...(moved ? { startDay: null, endDay: null } : {}) } });
+    if (Object.entries(set).some(([k, v]) => JSON.stringify((it as Record<string, unknown>)[k] ?? null) !== JSON.stringify(v))) updates.push({ id: it.id, set: { ...set, ...(moved ? { startDay: null, endDay: null } : {}) } });
   }
   const [{ top }] = await db.select({ top: max(items.position) }).from(items).where(eq(items.jobId, jobId));
   let pos = top ?? 0;
@@ -188,7 +194,7 @@ export async function saveList(jobId: string, _: FormState, form: FormData): Pro
     if (!label) continue;
     const t = timing(form, p);
     if ("error" in t) return { error: `“${label.slice(0, 40)}”: ${t.error} Nothing saved.` };
-    adds.push({ jobId, label, section: sec(form.get(p + "section")), assigneeId: who(form.get(p + "assigneeId")), ...t, position: (pos += 10) });
+    adds.push({ jobId, label, section: sec(form.get(p + "section")), ...who(p), ...t, position: (pos += 10) });
   }
   if (!updates.length && !removes.length && !adds.length) return { ok: "No changes." };
   await db.transaction(async (tx) => {

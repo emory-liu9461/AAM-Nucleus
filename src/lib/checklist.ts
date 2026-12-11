@@ -113,15 +113,38 @@ export function jobSpan(job: Pick<Job, "startDate" | "endDate">) {
   return Math.min(60, Math.round((Date.parse(job.endDate) - Date.parse(job.startDate)) / 864e5) + 1);
 }
 
-export async function suggestedTimeline(job: Pick<Job, "id" | "leadId" | "name"> & Partial<Pick<Job, "startDate" | "endDate">>) {
+/** The job's quote (accepted first, else the latest). */
+async function jobQuote(job: Pick<Job, "id" | "leadId">) {
   const [q] = await db
     .select()
     .from(schema.quotes)
     .where(job.leadId ? sql`(${schema.quotes.jobId} = ${job.id} or ${schema.quotes.leadId} = ${job.leadId})` : eq(schema.quotes.jobId, job.id))
     .orderBy(sql`case ${schema.quotes.status} when 'accepted' then 0 else 1 end`, desc(schema.quotes.createdAt))
     .limit(1);
+  return q;
+}
+
+/** Crew hours (person-hours) and crew size on the job's quote. */
+export async function quoteLabour(job: Pick<Job, "id" | "leadId">) {
+  const labour = (await jobQuote(job))?.items.labour ?? [];
+  return {
+    personHours: labour.reduce((s, l) => s + (Number(l.workers) || 1) * (Number(l.hours) || 0), 0),
+    crew: Math.max(1, ...labour.map((l) => Number(l.workers) || 1)),
+  };
+}
+
+/** Crew hours the job needs: set on the plan, else the quote's labour (null when neither). */
+export async function workHoursNeeded(job: Pick<Job, "id" | "leadId" | "workHours">) {
+  if (job.workHours != null && Number(job.workHours) > 0) return { hours: Number(job.workHours), fromQuote: false };
+  const { personHours } = await quoteLabour(job);
+  return personHours > 0 ? { hours: Math.round(personHours * 2) / 2, fromQuote: true } : null;
+}
+
+export async function suggestedTimeline(job: Pick<Job, "id" | "leadId" | "name"> & Partial<Pick<Job, "startDate" | "endDate" | "workHours">>) {
+  const q = await jobQuote(job);
   const labour = q?.items.labour ?? [];
-  const personHours = labour.reduce((s, l) => s + (Number(l.workers) || 1) * (Number(l.hours) || 0), 0);
+  const quoted = labour.reduce((s, l) => s + (Number(l.workers) || 1) * (Number(l.hours) || 0), 0);
+  const personHours = job.workHours != null && Number(job.workHours) > 0 ? Number(job.workHours) : quoted;
   const crew = Math.max(1, ...labour.map((l) => Number(l.workers) || 1));
   const estimate = personHours ? Math.min(30, Math.max(1, Math.ceil(personHours / (crew * 8)))) : 1;
   // The job's booked dates win; the quote's labour is only the estimate for a job not booked yet.
@@ -135,7 +158,7 @@ export async function suggestedTimeline(job: Pick<Job, "id" | "leadId" | "name">
     {
       section: "Scope",
       label: `Work: ${what}`,
-      detail: personHours ? `The quote has ${Math.round(personHours)} hours of labour: about ${estimate} day${estimate === 1 ? "" : "s"} for a crew of ${crew}` : undefined,
+      detail: personHours ? `${Math.round(personHours * 2) / 2} crew hours of work: about ${estimate} day${estimate === 1 ? "" : "s"} for a crew of ${crew}` : undefined,
       ...slotFor("Scope", days),
     },
     { section: "Finish", label: "Final touch-ups, clean up and walkthrough with the customer", ...slotFor("Finish", days) },
@@ -175,6 +198,32 @@ export async function fillPlan(job: Pick<Job, "id" | "startDate" | "endDate">, t
 
 /* ---------- order and times, shared by the checklist and the Gantt chart ---------- */
 
+/** Everyone assigned to an item (older items only have assigneeId). */
+export const crewOf = (i: Pick<ChecklistItem, "assigneeId" | "assigneeIds">) => (i.assigneeIds?.length ? i.assigneeIds : i.assigneeId ? [i.assigneeId] : []);
+
+/** Crew hours booked on site for the job (each person's on-site time, all days). */
+export async function bookedCrewHours(b: Business, jobId: string) {
+  const tz = businessTz(b);
+  const rows = await db
+    .select({ e: schema.scheduleEvents })
+    .from(schema.eventStaff)
+    .innerJoin(schema.scheduleEvents, eq(schema.scheduleEvents.id, schema.eventStaff.eventId))
+    .where(and(eq(schema.scheduleEvents.jobId, jobId), eq(schema.scheduleEvents.type, "job_work")));
+  let m = 0;
+  for (const r of rows) for (const o of occurrences(r.e, tz)) m += (o.end.getTime() - o.start.getTime()) / 60000;
+  return Math.round((m / 60) * 10) / 10;
+}
+
+/** Crew members on the job: booked on it (any kind of time) or already on one of its checklist items. */
+export async function jobCrewIds(jobId: string, list: Pick<ChecklistItem, "assigneeId" | "assigneeIds">[]) {
+  const booked = await db
+    .selectDistinct({ id: schema.eventStaff.staffId })
+    .from(schema.eventStaff)
+    .innerJoin(schema.scheduleEvents, eq(schema.scheduleEvents.id, schema.eventStaff.eventId))
+    .where(eq(schema.scheduleEvents.jobId, jobId));
+  return [...new Set([...booked.map((r) => r.id), ...list.flatMap(crewOf)])];
+}
+
 /** "09:00" → "9:00 AM". */
 export const hm12 = (t: string | null) => {
   if (!t) return "";
@@ -206,14 +255,18 @@ export function planOrder<T extends Pick<ChecklistItem, "startDate" | "startTime
 /**
  * Keep the planned days (not done yet) in step with the job's dates: they follow the start date,
  * and when the job is booked for a different number of days, the work stretches to the last day
- * and Finish moves to it. Items with dates picked by hand stay put. Returns how many changed.
+ * and Finish moves to it (shorter only when the dates were set by hand). Items with dates picked
+ * by hand stay put. Returns how many changed.
  */
 export async function redatePlan(jobId: string) {
-  const [job] = await db.select({ startDate: schema.jobs.startDate, endDate: schema.jobs.endDate }).from(schema.jobs).where(eq(schema.jobs.id, jobId));
+  const [job] = await db.select({ startDate: schema.jobs.startDate, endDate: schema.jobs.endDate, datesSet: schema.jobs.datesSet }).from(schema.jobs).where(eq(schema.jobs.id, jobId));
   if (!job?.startDate) return 0;
   const planned = await db.select().from(items).where(and(eq(items.jobId, jobId), isNotNull(items.startDay)));
   const oldN = Math.max(1, ...planned.map((r) => r.endDay ?? r.startDay ?? 1));
-  const n = jobSpan(job) ?? oldN;
+  // Dates picked by hand set the length exactly. Dates that only come from bookings can make the
+  // plan longer but not shorter (booking day 1 first mustn't squash a 3-day plan into one day).
+  const span = jobSpan(job);
+  const n = span == null ? oldN : job.datesSet ? span : Math.max(oldN, span);
   let changed = 0;
   for (const r of planned) {
     if (r.doneAt) continue;

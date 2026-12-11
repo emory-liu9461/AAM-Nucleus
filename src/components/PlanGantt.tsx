@@ -1,12 +1,13 @@
 import type { ChecklistItem, StaffMember } from "@/db/schema";
 import { addDays, fmtYmd } from "@/lib/calendar";
-import { SECTION_COLORS, hm12, planOrder } from "@/lib/checklist";
+import { SECTION_COLORS, crewOf, hm12, planOrder } from "@/lib/checklist";
 
-const DAY_W = 150; // px per day
+const DAY_W = 252; // px per day (18 px an hour)
 const LABEL_W = 170;
 const DAY_FROM = 6 * 60; // each day column runs 6:00 AM…
 const DAY_TO = 20 * 60; // …to 8:00 PM
 
+const TICKS: [number, string][] = [[8 * 60, "8a"], [12 * 60, "12p"], [16 * 60, "4p"]];
 const mins = (t: string | null, fallback: number) => (t ? +t.slice(0, 2) * 60 + +t.slice(3) : fallback);
 const frac = (m: number) => Math.min(1, Math.max(0, (m - DAY_FROM) / (DAY_TO - DAY_FROM)));
 
@@ -50,15 +51,22 @@ export function PlanGantt({
           <div className="pointer-events-none absolute inset-y-0 flex" style={{ left: LABEL_W }}>
             {days.map((d) => {
               const wd = new Date(`${d}T12:00:00Z`).getUTCDay();
-              return <div key={d} className={`h-full border-l border-line ${d === today ? "bg-accent/10" : wd === 0 || wd === 6 ? "bg-bg/60" : ""}`} style={{ width: DAY_W }} />;
+              return (
+                <div key={d} className={`relative h-full border-l border-line ${d === today ? "bg-accent/10" : wd === 0 || wd === 6 ? "bg-bg/60" : ""}`} style={{ width: DAY_W }}>
+                  {TICKS.map(([m]) => <div key={m} className="absolute inset-y-0 border-l border-dashed border-line/60" style={{ left: frac(m) * DAY_W }} />)}
+                </div>
+              );
             })}
           </div>
           {/* header */}
           <div className="sticky top-0 flex border-b border-line">
             <div className="sticky left-0 z-10 shrink-0 bg-panel px-2 py-1.5 font-semibold text-muted" style={{ width: LABEL_W }}>#  Item</div>
             {days.map((d) => (
-              <div key={d} className={`relative shrink-0 px-1 py-1 text-center ${d === today ? "font-bold text-accent" : "text-muted"}`} style={{ width: DAY_W }}>
+              <div key={d} className={`relative shrink-0 pb-3.5 pt-1 text-center ${d === today ? "font-bold text-accent" : "text-muted"}`} style={{ width: DAY_W }}>
                 {fmtYmd(d, { weekday: "short", month: "short", day: "numeric" })}
+                {TICKS.map(([m, t]) => (
+                  <span key={m} className="absolute bottom-0.5 -translate-x-1/2 text-[9px] font-normal text-muted" style={{ left: frac(m) * DAY_W }}>{t}</span>
+                ))}
               </div>
             ))}
           </div>
@@ -67,7 +75,7 @@ export function PlanGantt({
             const a = i.startDate ? idx(i.startDate) + frac(mins(i.startTime, DAY_FROM)) : 0;
             const z = i.startDate ? idx(i.dueDate ?? i.startDate) + frac(mins(i.endTime, i.startTime && !i.endTime ? mins(i.startTime, 0) + 60 : DAY_TO)) : 0;
             const when = i.startTime ? `${hm12(i.startTime)}${i.endTime ? `–${hm12(i.endTime)}` : ""}` : "";
-            const name = i.assigneeId ? who.get(i.assigneeId) : "";
+            const name = crewOf(i).map((id) => who.get(id)).filter(Boolean).join(", ");
             return (
               <div key={i.id} className="relative flex h-8 items-center border-b border-line/50 last:border-b-0">
                 <div className={`sticky left-0 z-10 flex h-full shrink-0 items-center gap-1.5 bg-panel px-2 ${i.doneAt ? "text-muted line-through" : ""}`} style={{ width: LABEL_W }} title={i.label}>

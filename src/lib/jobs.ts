@@ -22,9 +22,17 @@ export async function syncJobDates(b: Business, jobId: string | null | undefined
   if (!events.length) return;
   const starts = events.map((e) => localDay(e.startsAt, tz)).sort();
   const ends = events.map((e) => addDays(localDay(e.startsAt, tz), Math.max(1, e.days) - 1)).sort();
+  let startDate = starts[0];
+  let endDate = ends[ends.length - 1];
+  // Dates picked by hand are the job's window: bookings can widen it, never shrink it.
+  const [j] = await db.select({ datesSet: jobs.datesSet, startDate: jobs.startDate, endDate: jobs.endDate }).from(jobs).where(eq(jobs.id, jobId));
+  if (j?.datesSet) {
+    if (j.startDate && j.startDate < startDate) startDate = j.startDate;
+    if (j.endDate && j.endDate > endDate) endDate = j.endDate;
+  }
   await db
     .update(jobs)
-    .set({ startDate: starts[0], endDate: ends[ends.length - 1] })
+    .set({ startDate, endDate })
     .where(and(eq(jobs.id, jobId), eq(jobs.businessId, b.id), sql`${jobs.status} not in ('completed','cancelled')`));
   await redatePlan(jobId);
 }

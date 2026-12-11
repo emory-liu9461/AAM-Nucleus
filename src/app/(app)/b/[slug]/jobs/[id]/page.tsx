@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { and, asc, eq, inArray, or } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { can, requireBusinessPage } from "@/lib/session";
-import { checklistFor, checklistProgress, hoursGrid, planStart, plannerDay } from "@/lib/checklist";
+import { bookedCrewHours, checklistFor, checklistProgress, hoursGrid, jobCrewIds, planStart, plannerDay, workHoursNeeded } from "@/lib/checklist";
 import { HoursGrid } from "@/components/HoursGrid";
 import { businessTz, fmtYmd, localDay } from "@/lib/calendar";
 import { fullName } from "@/lib/names";
@@ -16,6 +16,7 @@ import { PlanGantt } from "@/components/PlanGantt";
 import { CrewDayPlanner } from "@/components/CrewDayPlanner";
 import { addTimeline, fillTimeline, saveAsTemplate } from "@/app/checklist-actions";
 import { setJobManager } from "@/app/staff-actions";
+import { JobWindowForm } from "@/components/JobWindowForm";
 
 export const metadata = { title: "Job plan" };
 
@@ -38,9 +39,13 @@ export default async function JobPlan({ params, searchParams }: { params: Promis
   const today = localDay(new Date(), tz);
 
   const list = await checklistFor(job);
+  const jobCrew = await jobCrewIds(job.id, list);
   const plan = await plannerDay(b, job, dayParam);
   const extra = Math.min(30, Math.max(0, Number(more) || 0));
   const hours = await hoursGrid(b, job, list, extra);
+  const needed = await workHoursNeeded(job);
+  const booked = await bookedCrewHours(b, job.id);
+  const window = { from: job.startDate ?? hours.days[0], to: job.endDate ?? hours.days[hours.days.length - 1] };
   const tickers = [...new Set(list.map((i) => i.doneById).filter((x): x is string => Boolean(x)))];
   const people = new Map((tickers.length ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, tickers)) : []).map((u) => [u.id, u.name]));
   const progress = checklistProgress(list);
@@ -106,18 +111,19 @@ export default async function JobPlan({ params, searchParams }: { params: Promis
           </div>
         </div>
         <PlanGantt list={list} staff={plan.staff} today={today} from={hours.days[0]} to={hours.days[hours.days.length - 1]} />
-        <JobChecklist jobId={job.id} list={list} canEdit people={people} staff={plan.staff} />
+        <JobChecklist hours={needed ? { needed: needed.hours, booked, editHref: "#hours" } : null} jobCrew={jobCrew} jobId={job.id} list={list} canEdit people={people} staff={plan.staff} />
       </section>
 
       <section className="card space-y-3" id="hours">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <div className="card-title mb-0">Crew hours</div>
-            <p className="text-xs text-muted">Set each person&apos;s hours on site for each day, in 30-minute steps. {manager ? `${manager.name} runs this job.` : "Pick a job manager above to run this."}</p>
+            <div className="card-title mb-0">Dates &amp; crew hours</div>
+            <p className="text-xs text-muted">Set the job&apos;s dates and how many crew hours the work needs, then assign those hours to people and days between the dates, in 30-minute steps. {manager ? `${manager.name} runs this job.` : "Pick a job manager above to run this."}</p>
           </div>
           <a className="btn-ghost text-xs" href={`?more=${extra + 7}#hours`}>+ 7 more days</a>
         </div>
-        <HoursGrid slug={b.slug} jobId={job.id} days={hours.days} staff={plan.staff} cells={hours.cells} today={today} />
+        <JobWindowForm slug={b.slug} jobId={job.id} start={window.from} end={window.to} workHours={job.workHours} quoteHours={needed?.fromQuote ? needed.hours : null} />
+        <HoursGrid slug={b.slug} jobId={job.id} days={hours.days} staff={plan.staff} cells={hours.cells} today={today} needed={needed} window={window} />
       </section>
 
       <section className="card space-y-3" id="planner">
@@ -131,3 +137,4 @@ export default async function JobPlan({ params, searchParams }: { params: Promis
     </div>
   );
 }
+
