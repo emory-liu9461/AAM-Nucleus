@@ -7,12 +7,22 @@ import type { Business, ChecklistItem, ChecklistTemplate, Job } from "@/db/schem
  * Crew checklists. Every job gets one when it's first opened: the business's template (or the
  * default for its trade), plus the exact scope from the accepted quote and any approved change
  * orders, so the crew works on "the north wall of the living room", not "painting".
- * The office edits it (and the crew instructions); the crew ticks items off in the Field app.
+ * The checklist is the crew's instructions: each item has when (date and time) and who. The office or
+ * the job's manager edits it; the crew ticks items off in the Field app.
  */
 
 const { jobChecklistItems: items } = schema;
 
 export const SECTIONS = ["Set-up", "Protection", "Materials", "Scope", "Finish"] as const;
+
+/** Section colours, the same in the checklist and on the Gantt chart. */
+export const SECTION_COLORS: Record<string, string> = {
+  "Set-up": "bg-sky-500",
+  Protection: "bg-violet-500",
+  Materials: "bg-amber-500",
+  Scope: "bg-accent",
+  Finish: "bg-emerald-500",
+};
 
 const PAINTING: ChecklistTemplate = [
   { section: "Set-up", label: "Walk the job with the customer and confirm exactly which walls, ceilings and trim are being painted" },
@@ -110,20 +120,79 @@ export async function suggestedTimeline(job: Pick<Job, "id" | "leadId" | "name">
   const days = personHours ? Math.min(30, Math.max(1, Math.ceil(personHours / (crew * 8)))) : 1;
   const mats = (q?.items.materials ?? []).filter((m) => m.name).slice(0, 10).map((m) => `${m.qty ? `${m.qty} ${m.unit ?? ""} ` : ""}${m.name}`.replace(/\s+/g, " ").trim());
   const what = job.name.split(" – ")[0];
-  const rows: (ChecklistTemplate[number] & { startDay: number; endDay: number })[] = [
-    { section: "Materials", label: "Order / pick up materials", detail: mats.length ? mats.join(", ") : undefined, startDay: 0, endDay: 0 },
-    { section: "Set-up", label: "Prep / load the truck: materials, tools, drop cloths", startDay: 1, endDay: 1 },
-    { section: "Set-up", label: "Travel to site, walk the job with the customer, set up", startDay: 1, endDay: 1 },
+  const rows: (ChecklistTemplate[number] & Slot)[] = [
+    { section: "Materials", label: "Order / pick up materials", detail: mats.length ? mats.join(", ") : undefined, startDay: 0, endDay: 0, startTime: "15:00", endTime: "16:00" },
+    { section: "Set-up", label: "Prep / load the truck: materials, tools, drop cloths", startDay: 1, endDay: 1, startTime: "07:30", endTime: "08:00" },
+    { section: "Set-up", label: "Travel to site and unload", startDay: 1, endDay: 1, startTime: "08:00", endTime: "08:30" },
     {
       section: "Scope",
       label: `Work: ${what}`,
       detail: personHours ? `About ${days} day${days === 1 ? "" : "s"} for a crew of ${crew} (${Math.round(personHours)} hours of labour on the quote)` : undefined,
-      startDay: 1,
-      endDay: days,
+      ...slotFor("Scope", days),
     },
-    { section: "Finish", label: "Final touch-ups, clean up and walkthrough with the customer", startDay: days, endDay: days },
+    { section: "Finish", label: "Final touch-ups, clean up and walkthrough with the customer", ...slotFor("Finish", days) },
   ];
   return rows;
+}
+
+export type Slot = { startDay: number; endDay: number; startTime: string | null; endTime: string | null };
+
+/** Where a checklist item goes on a job of `days` working days, by its section (a suggestion; the office changes it). */
+export function slotFor(section: string, days: number): Slot {
+  switch (section) {
+    case "Set-up": return { startDay: 1, endDay: 1, startTime: "08:30", endTime: "09:30" };
+    case "Protection": return { startDay: 1, endDay: 1, startTime: "09:30", endTime: "10:00" };
+    case "Materials": return { startDay: 1, endDay: 1, startTime: "10:00", endTime: "10:30" };
+    case "Scope": return { startDay: 1, endDay: days, startTime: "10:30", endTime: "16:00" };
+    case "Finish": return { startDay: days, endDay: days, startTime: "15:00", endTime: "16:30" };
+    default: return { startDay: 1, endDay: days, startTime: null, endTime: null };
+  }
+}
+
+/** Working days on a job's plan: the last planned day, else 1. */
+const planDays = (list: Pick<ChecklistItem, "startDay" | "endDay">[]) => Math.max(1, ...list.map((i) => i.endDay ?? i.startDay ?? 1));
+
+/** Put the job's undated, not-done items on the timeline by section (Set-up first morning, Finish last afternoon…). */
+export async function fillPlan(job: Pick<Job, "id" | "startDate">, today: string) {
+  const list = await db.select().from(items).where(eq(items.jobId, job.id));
+  const days = planDays(list);
+  const start = planStart(job, today);
+  const todo = list.filter((i) => !i.startDate && !i.doneAt && i.position >= 0);
+  for (const i of todo) {
+    const s = slotFor(i.section, days);
+    await db.update(items).set({ ...s, startDate: dayToDate(start, s.startDay), dueDate: dayToDate(start, s.endDay) }).where(eq(items.id, i.id));
+  }
+  return todo.length;
+}
+
+/* ---------- order and times, shared by the checklist and the Gantt chart ---------- */
+
+/** "09:00" → "9:00 AM". */
+export const hm12 = (t: string | null) => {
+  if (!t) return "";
+  const [h, m] = t.split(":").map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+};
+
+/** Every half hour from 5:00 to 21:30, for time pickers. */
+export const HALF_HOURS = Array.from({ length: 34 }, (_, k) => `${String(5 + Math.floor(k / 2)).padStart(2, "0")}:${k % 2 ? "30" : "00"}`);
+
+/**
+ * The one order the checklist and the Gantt chart both use: notes for before you start, then by
+ * date and time, then undated items by section.
+ */
+export function planOrder<T extends Pick<ChecklistItem, "startDate" | "startTime" | "section" | "position" | "createdAt">>(list: T[]): T[] {
+  const sec = (s: string) => ((SECTIONS as readonly string[]).indexOf(s) + 10) % 10;
+  const group = (i: T) => (i.startDate ? 1 : i.position < 0 ? 0 : 2);
+  return [...list].sort(
+    (a, z) =>
+      group(a) - group(z) ||
+      (a.startDate ?? "").localeCompare(z.startDate ?? "") ||
+      (a.startTime ?? "").localeCompare(z.startTime ?? "") ||
+      sec(a.section) - sec(z.section) ||
+      a.position - z.position ||
+      a.createdAt.getTime() - z.createdAt.getTime(),
+  );
 }
 
 /** Re-date the planned days (not done yet) after the job's start date changes. */
@@ -145,14 +214,14 @@ export async function addSuggestedTimeline(job: Pick<Job, "id" | "leadId" | "nam
   const [{ top }] = await db.select({ top: sql<number>`coalesce(max(${items.position}), 0)::int` }).from(items).where(eq(items.jobId, job.id));
   return db
     .insert(items)
-    .values(rows.map((r, i) => ({ jobId: job.id, section: r.section, label: r.label, detail: r.detail ?? null, startDay: r.startDay, endDay: r.endDay, startDate: dayToDate(start, r.startDay), dueDate: dayToDate(start, r.endDay), position: top + 5 + i })))
+    .values(rows.map((r, i) => ({ jobId: job.id, section: r.section, label: r.label, detail: r.detail ?? null, startDay: r.startDay, endDay: r.endDay, startTime: r.startTime, endTime: r.endTime, startDate: dayToDate(start, r.startDay), dueDate: dayToDate(start, r.endDay), position: top + 5 + i })))
     .returning();
 }
 
 /** The job's checklist, created from the template and quote the first time it's needed. */
 export async function checklistFor(job: Pick<Job, "id" | "leadId" | "businessId">): Promise<ChecklistItem[]> {
   const have = await db.select().from(items).where(eq(items.jobId, job.id)).orderBy(asc(items.position), asc(items.createdAt));
-  if (have.length) return have;
+  if (have.length) return planOrder(have);
   const [b] = await db.select().from(schema.businesses).where(eq(schema.businesses.id, job.businessId));
   if (!b) return [];
   const tpl = templateFor(b);
@@ -169,16 +238,23 @@ export async function checklistFor(job: Pick<Job, "id" | "leadId" | "businessId"
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${job.id}))`);
     const again = await tx.select().from(items).where(eq(items.jobId, job.id));
-    if (again.length) return again.sort((a, z) => a.position - z.position);
+    if (again.length) return planOrder(again);
     // The suggested timeline goes first in each section (it's what happens when).
     const start = planStart(full, localDay(new Date(), businessTz(b)));
     const timeline = await suggestedTimeline(full);
     const order = (sec: string) => (SECTIONS as readonly string[]).indexOf(sec) * 1000;
+    const days = planDays(timeline);
+    const at = (r: Slot) => ({ ...r, startDate: dayToDate(start, r.startDay), dueDate: dayToDate(start, r.endDay) });
+    // Every item goes on the timeline (Set-up the first morning, Finish the last afternoon…), so the list and the Gantt chart match.
     const all = [
-      ...timeline.map((r, i) => ({ jobId: job.id, section: r.section, label: r.label, detail: r.detail ?? null, startDay: r.startDay, endDay: r.endDay, startDate: dayToDate(start, r.startDay), dueDate: dayToDate(start, r.endDay), position: order(r.section) + i })),
-      ...rows.map((r, i) => ({ jobId: job.id, section: r.section, label: r.label, detail: r.detail ?? null, position: order(r.section) + 100 + i * 10 })),
+      ...(full.crewInstructions?.trim() ? [{ jobId: job.id, section: "Set-up", label: "Instructions from the office", detail: full.crewInstructions.trim(), position: -1000 }] : []),
+      ...timeline.map((r, i) => ({ jobId: job.id, section: r.section, label: r.label, detail: r.detail ?? null, ...at(r), position: order(r.section) + i })),
+      ...rows.map((r, i) => ({ jobId: job.id, section: r.section, label: r.label, detail: r.detail ?? null, ...at(slotFor(r.section, days)), position: order(r.section) + 100 + i * 10 })),
     ];
-    return (await tx.insert(items).values(all).returning()).sort((a, z) => a.position - z.position);
+    const made = await tx.insert(items).values(all).returning();
+    // The checklist is the crew's instructions now.
+    if (full.crewInstructions) await tx.update(schema.jobs).set({ crewInstructions: null }).where(eq(schema.jobs.id, job.id));
+    return planOrder(made);
   });
 }
 

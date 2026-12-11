@@ -1,61 +1,110 @@
 import type { ChecklistItem, StaffMember } from "@/db/schema";
 import { addDays, fmtYmd } from "@/lib/calendar";
+import { SECTION_COLORS, hm12, planOrder } from "@/lib/checklist";
 
-const COLORS: Record<string, string> = {
-  "Set-up": "bg-sky-500",
-  Protection: "bg-violet-500",
-  Materials: "bg-amber-500",
-  Scope: "bg-accent",
-  Finish: "bg-emerald-500",
-};
+const DAY_W = 150; // px per day
+const LABEL_W = 170;
+const DAY_FROM = 6 * 60; // each day column runs 6:00 AM…
+const DAY_TO = 20 * 60; // …to 8:00 PM
+
+const mins = (t: string | null, fallback: number) => (t ? +t.slice(0, 2) * 60 + +t.slice(3) : fallback);
+const frac = (m: number) => Math.min(1, Math.max(0, (m - DAY_FROM) / (DAY_TO - DAY_FROM)));
 
 /**
- * The job's plan as a Gantt chart: one row per dated checklist item, one column per day.
+ * The job's plan as a Gantt chart: the same items, numbered and in the same order as the checklist.
+ * One column per day across the whole job (it scrolls sideways); bars sit at their times of day.
  * Done items are faded; overdue ones are outlined in red.
  */
-export function PlanGantt({ list, staff, today }: { list: ChecklistItem[]; staff: Pick<StaffMember, "id" | "name">[]; today: string }) {
-  const dated = list.filter((i) => i.startDate).sort((a, z) => a.startDate!.localeCompare(z.startDate!) || a.position - z.position);
+export function PlanGantt({
+  list,
+  staff,
+  today,
+  from,
+  to,
+}: {
+  list: ChecklistItem[];
+  staff: Pick<StaffMember, "id" | "name">[];
+  today: string;
+  from?: string | null; // the job's first and last days, so the chart covers all of it
+  to?: string | null;
+}) {
+  const rows = planOrder(list);
+  const dated = rows.filter((i) => i.startDate);
   if (!dated.length)
-    return <p className="text-sm text-muted">Give checklist items a start and due date (or write lines like &ldquo;Day 2-3: Paint walls&rdquo;) to see the plan here.</p>;
-  const first = dated[0].startDate!;
-  const last = dated.reduce((m, i) => ((i.dueDate ?? i.startDate!) > m ? i.dueDate ?? i.startDate! : m), first);
+    return <p className="text-sm text-muted">Give checklist items a date (or write lines like &ldquo;Day 2 9am-11am: Paint walls&rdquo;) to see the plan here.</p>;
+  const ends = [...dated.map((i) => i.startDate!), ...dated.map((i) => i.dueDate ?? i.startDate!), ...(from ? [from] : []), ...(to ? [to] : [])].sort();
+  const first = ends[0];
+  let last = ends[ends.length - 1];
+  while (Math.round((Date.parse(last) - Date.parse(first)) / 864e5) < 6) last = addDays(last, 1); // at least a week
   const days: string[] = [];
-  for (let d = first; d <= last && days.length < 60; d = addDays(d, 1)) days.push(d);
-  const col = (d: string) => Math.max(0, Math.min(days.length - 1, days.indexOf(d) === -1 ? (d < first ? 0 : days.length - 1) : days.indexOf(d)));
+  for (let d = first; d <= last && days.length < 90; d = addDays(d, 1)) days.push(d);
+  const idx = (d: string) => Math.max(0, Math.min(days.length - 1, days.indexOf(d) === -1 ? (d < first ? 0 : days.length - 1) : days.indexOf(d)));
   const who = new Map(staff.map((s) => [s.id, s.name]));
-  const grid = { gridTemplateColumns: `minmax(9rem, 14rem) repeat(${days.length}, minmax(2.25rem, 1fr))` };
+  const width = LABEL_W + days.length * DAY_W;
+  const todayAt = days.indexOf(today);
   return (
-    <div className="overflow-x-auto">
-      <div className="grid min-w-max gap-y-1 text-xs" style={grid}>
-        <div />
-        {days.map((d) => (
-          <div key={d} className={`px-0.5 text-center ${d === today ? "font-bold text-accent" : "text-muted"}`}>
-            <div>{fmtYmd(d, { weekday: "narrow" })}</div>
-            <div>{fmtYmd(d, { day: "numeric" })}</div>
+    <div>
+      <div className="w-full max-w-full overflow-x-auto rounded-lg border border-line">
+        <div className="relative overflow-hidden text-xs" style={{ width }}>
+          {/* day stripes */}
+          <div className="pointer-events-none absolute inset-y-0 flex" style={{ left: LABEL_W }}>
+            {days.map((d) => {
+              const wd = new Date(`${d}T12:00:00Z`).getUTCDay();
+              return <div key={d} className={`h-full border-l border-line ${d === today ? "bg-accent/10" : wd === 0 || wd === 6 ? "bg-bg/60" : ""}`} style={{ width: DAY_W }} />;
+            })}
           </div>
-        ))}
-        {dated.map((i, r) => {
-          const a = col(i.startDate!);
-          const z = col(i.dueDate ?? i.startDate!);
-          const late = !i.doneAt && (i.dueDate ?? i.startDate!) < today;
-          return (
-            <div key={i.id} className="contents">
-              <div className={`truncate pr-2 ${i.doneAt ? "text-muted line-through" : ""}`} style={{ gridRow: r + 2, gridColumn: 1 }} title={i.label}>{i.label}</div>
-              <div className="relative h-6" style={{ gridRow: r + 2, gridColumn: `${a + 2} / ${z + 3}` }}>
-                <div
-                  className={`flex h-full items-center overflow-hidden rounded px-1.5 text-[10px] font-medium text-white ${COLORS[i.section] ?? "bg-gray-500"} ${i.doneAt ? "opacity-40" : ""} ${late ? "ring-2 ring-bad" : ""}`}
-                  title={`${i.label} · ${fmtYmd(i.startDate!, { month: "short", day: "numeric" })}${i.dueDate && i.dueDate !== i.startDate ? ` – ${fmtYmd(i.dueDate, { month: "short", day: "numeric" })}` : ""}${i.assigneeId ? ` · ${who.get(i.assigneeId) ?? ""}` : ""}`}
-                >
-                  <span className="truncate">{i.doneAt ? "✓ " : ""}{i.assigneeId ? who.get(i.assigneeId) : i.section}</span>
-                </div>
+          {/* header */}
+          <div className="sticky top-0 flex border-b border-line">
+            <div className="sticky left-0 z-10 shrink-0 bg-panel px-2 py-1.5 font-semibold text-muted" style={{ width: LABEL_W }}>#  Item</div>
+            {days.map((d) => (
+              <div key={d} className={`relative shrink-0 px-1 py-1 text-center ${d === today ? "font-bold text-accent" : "text-muted"}`} style={{ width: DAY_W }}>
+                {fmtYmd(d, { weekday: "short", month: "short", day: "numeric" })}
               </div>
-            </div>
-          );
-        })}
+            ))}
+          </div>
+          {rows.map((i, r) => {
+            const late = !i.doneAt && !!i.startDate && (i.dueDate ?? i.startDate) < today;
+            const a = i.startDate ? idx(i.startDate) + frac(mins(i.startTime, DAY_FROM)) : 0;
+            const z = i.startDate ? idx(i.dueDate ?? i.startDate) + frac(mins(i.endTime, i.startTime && !i.endTime ? mins(i.startTime, 0) + 60 : DAY_TO)) : 0;
+            const when = i.startTime ? `${hm12(i.startTime)}${i.endTime ? `–${hm12(i.endTime)}` : ""}` : "";
+            const name = i.assigneeId ? who.get(i.assigneeId) : "";
+            return (
+              <div key={i.id} className="relative flex h-8 items-center border-b border-line/50 last:border-b-0">
+                <div className={`sticky left-0 z-10 flex h-full shrink-0 items-center gap-1.5 bg-panel px-2 ${i.doneAt ? "text-muted line-through" : ""}`} style={{ width: LABEL_W }} title={i.label}>
+                  <span className="w-5 shrink-0 text-right font-mono text-muted">{r + 1}</span>
+                  <span className={`h-2.5 w-2.5 shrink-0 rounded-sm ${SECTION_COLORS[i.section] ?? "bg-gray-500"}`} />
+                  <span className="truncate">{i.label}</span>
+                </div>
+                {i.startDate ? (() => {
+                  const left = LABEL_W + a * DAY_W;
+                  const w = Math.max(14, (z - a) * DAY_W);
+                  const text = `${i.doneAt ? "✓ " : ""}${[when, name].filter(Boolean).join(" · ") || i.section}`;
+                  const fits = w >= text.length * 5.5 + 12; // roughly: short bars put their text after the bar
+                  return (
+                    <>
+                      <div
+                        className={`absolute flex h-6 items-center overflow-hidden rounded px-1.5 text-[10px] font-medium text-white ${SECTION_COLORS[i.section] ?? "bg-gray-500"} ${i.doneAt ? "opacity-40" : ""} ${late ? "ring-2 ring-bad" : ""}`}
+                        style={{ left, width: w }}
+                        title={`${r + 1}. ${i.label} · ${fmtYmd(i.startDate!, { month: "short", day: "numeric" })}${i.dueDate && i.dueDate !== i.startDate ? ` – ${fmtYmd(i.dueDate, { month: "short", day: "numeric" })}` : ""}${when ? ` · ${when}` : ""}${name ? ` · ${name}` : ""}`}
+                      >
+                        {fits && <span className="truncate">{text}</span>}
+                      </div>
+                      {!fits && <span className={`pointer-events-none absolute whitespace-nowrap text-[10px] ${i.doneAt ? "text-muted line-through" : "text-ink"}`} style={{ left: left + w + 4 }}>{text}</span>}
+                    </>
+                  );
+                })() : (
+                  <span className="absolute text-[10px] italic text-muted" style={{ left: LABEL_W + 6 }}>no date yet</span>
+                )}
+              </div>
+            );
+          })}
+          {todayAt >= 0 && <div className="pointer-events-none absolute inset-y-0 w-0.5 bg-accent/60" style={{ left: LABEL_W + todayAt * DAY_W }} />}
+        </div>
       </div>
       <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-muted">
-        {Object.entries(COLORS).map(([k, c]) => <span key={k} className="flex items-center gap-1"><span className={`h-2.5 w-2.5 rounded-sm ${c}`} />{k}</span>)}
+        {Object.entries(SECTION_COLORS).map(([k, c]) => <span key={k} className="flex items-center gap-1"><span className={`h-2.5 w-2.5 rounded-sm ${c}`} />{k}</span>)}
         <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm ring-2 ring-bad" />Overdue</span>
+        <span>Each day runs 6 AM – 8 PM · scroll sideways for more days</span>
       </div>
     </div>
   );

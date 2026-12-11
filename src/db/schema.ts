@@ -290,6 +290,9 @@ export const jobChecklistItems = pgTable(
     // Planned as days of the job (1 = the first day, 0 = the day before): the dates follow the job's start date.
     startDay: integer("start_day"),
     endDay: integer("end_day"),
+    // Times of day in the business's time zone, "09:00" (30-minute steps): from on the start date, to on the due date.
+    startTime: text("start_time"),
+    endTime: text("end_time"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("job_checklist_job_idx").on(t.jobId, t.position)],

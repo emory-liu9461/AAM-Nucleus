@@ -14,7 +14,7 @@ import { ActionForm } from "@/components/ActionForm";
 import { JobChecklist } from "@/components/JobChecklist";
 import { PlanGantt } from "@/components/PlanGantt";
 import { CrewDayPlanner } from "@/components/CrewDayPlanner";
-import { addTimeline, saveAsTemplate, saveInstructions } from "@/app/checklist-actions";
+import { addTimeline, fillTimeline, saveAsTemplate } from "@/app/checklist-actions";
 import { setJobManager } from "@/app/staff-actions";
 
 export const metadata = { title: "Job plan" };
@@ -22,8 +22,9 @@ export const metadata = { title: "Job plan" };
 const { jobs, contacts, users, userBusinesses } = schema;
 
 /**
- * The plan for a job: who runs it, direct instructions for the crew, the checklist (set-up,
- * protection, materials, the exact scope, finish) with dates and who, a Gantt chart, and each
+ * The plan for a job: who runs it, the crew's instructions as one checklist (set-up, protection,
+ * materials, the exact scope, finish) with date, time and who for each item, shown as a list and
+ * as a Gantt chart in the same order, each person's hours per day, and each
  * person's day in 30-minute steps including travel, prep and material pickups.
  */
 export default async function JobPlan({ params, searchParams }: { params: Promise<{ slug: string; id: string }>; searchParams: Promise<{ day?: string; more?: string }> }) {
@@ -51,6 +52,7 @@ export default async function JobPlan({ params, searchParams }: { params: Promis
     .where(and(eq(users.active, true), or(eq(users.role, "owner"), eq(userBusinesses.businessId, b.id))))
     .orderBy(asc(users.name));
   const manager = team.find((t) => t.id === job.managerId);
+  const undated = list.filter((i) => !i.startDate && !i.doneAt && i.position >= 0).length;
 
   return (
     <div className="space-y-5">
@@ -87,41 +89,23 @@ export default async function JobPlan({ params, searchParams }: { params: Promis
         {!manager && <p className="w-full text-xs text-bad">No one is managing this job yet.</p>}
       </section>
 
-      <section className="card space-y-2">
-        <div>
-          <div className="card-title mb-0">Instructions for the crew</div>
-          <p className="text-xs text-muted">Shown at the top of the job in the Field app. Be specific: which walls or rooms, colours and products, access, what not to touch.</p>
-        </div>
-        <ActionForm action={saveInstructions.bind(null, job.id)} submit="Save instructions" className="space-y-2">
-          <textarea name="instructions" className="input text-sm" rows={5} maxLength={5000} defaultValue={job.crewInstructions ?? ""}
-            placeholder={/paint/i.test(b.trade) ? "Living room: north wall only (behind the couch), 2 coats Benjamin Moore Hale Navy HC-154, eggshell. Ceiling and trim are NOT included. Customer's dog is in the back yard; use the side door." : "Exactly what to do, where, with which materials, and anything to avoid."} />
-        </ActionForm>
-      </section>
-
-      <section className="card space-y-3" id="timeline">
+      <section className="card min-w-0 space-y-4" id="checklist">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <div className="card-title mb-0">Timeline</div>
+          <div className="min-w-0">
+            <div className="card-title mb-0">Crew instructions &amp; checklist</div>
             <p className="text-xs text-muted">
-              Suggested when the job was created from the quote: materials the day before, prep and travel on day 1, the work over the quoted labour, then finish. Planned days move with the job&apos;s start date.
+              This is what the crew follows: every item has a time and a person, the crew ticks them off in the Field app, and the chart below shows the same items in the same order.
+              Scope lines come from the accepted quote and approved change orders; planned days move with the job&apos;s start date.
               {!job.startDate && <> No work booked yet, so it assumes the job starts <b>{fmtYmd(planStart(job, today), { weekday: "short", month: "short", day: "numeric" })}</b>.</>}
             </p>
           </div>
-          {!list.some((i) => i.startDate) && <ActionForm action={addTimeline.bind(null, job.id)} submit="Suggest a timeline" pendingText="Adding…">{null}</ActionForm>}
-        </div>
-        <PlanGantt list={list} staff={plan.staff} today={today} />
-      </section>
-
-      <section className="card space-y-3" id="checklist">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div className="card-title mb-0">Checklist</div>
-            <p className="text-xs text-muted">The crew ticks these off in the Field app so you know the job was done right. Scope lines come from the accepted quote and approved change orders.</p>
+          <div className="flex flex-wrap gap-2 text-xs">
+            {!list.some((i) => i.startDate) && <ActionForm action={addTimeline.bind(null, job.id)} submit="Suggest a timeline" pendingText="Adding…">{null}</ActionForm>}
+            {undated > 0 && list.some((i) => i.startDate) && <ActionForm action={fillTimeline.bind(null, job.id)} submit={`Put ${undated} undated item${undated === 1 ? "" : "s"} on the timeline`} pendingText="Placing…">{null}</ActionForm>}
+            {can(user, "manage_business") && <ActionForm action={saveAsTemplate.bind(null, job.id)} submit={`Use as default for new ${b.name} jobs`} pendingText="Saving…">{null}</ActionForm>}
           </div>
-          {can(user, "manage_business") && (
-            <ActionForm action={saveAsTemplate.bind(null, job.id)} submit={`Use as default for new ${b.name} jobs`} pendingText="Saving…" className="text-xs">{null}</ActionForm>
-          )}
         </div>
+        <PlanGantt list={list} staff={plan.staff} today={today} from={hours.days[0]} to={hours.days[hours.days.length - 1]} />
         <JobChecklist jobId={job.id} list={list} canEdit people={people} staff={plan.staff} />
       </section>
 

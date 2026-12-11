@@ -6,16 +6,15 @@ import { db, schema } from "@/db";
 import type { FormState } from "@/app/auth-actions";
 import { canPlan, fieldWork } from "@/lib/field";
 import { can, getSession, isCrew } from "@/lib/session";
-import { SECTIONS, addSuggestedTimeline, checklistFor, planStart } from "@/lib/checklist";
-import { localDay } from "@/lib/calendar";
-import { businessTz } from "@/lib/calendar";
+import { SECTIONS, addSuggestedTimeline, checklistFor, fillPlan, planStart } from "@/lib/checklist";
+import { businessTz, localDay } from "@/lib/calendar";
 
 /*
- * Crew checklist and plan. Anyone who can open the job (the crew on it, the office) ticks items;
- * only the office (not the Crew role) writes the plan: items, dates, who, and the instructions.
+ * Crew checklist and plan (the checklist is the crew's instructions). Anyone who can open the job
+ * ticks items; the office or the job's manager writes the plan: items, dates and times, who.
  */
 
-const { jobChecklistItems: items, jobs } = schema;
+const { jobChecklistItems: items } = schema;
 
 async function access(jobId: string, edit = false) {
   const w = await fieldWork(jobId);
@@ -31,6 +30,35 @@ const done = (w: Awaited<ReturnType<typeof access>>) => {
 
 const day = (v: FormDataEntryValue | null) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v ?? "")) ? String(v) : null);
 const addDays = (d: string, n: number) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400e3).toISOString().slice(0, 10);
+
+const time = (v: FormDataEntryValue | null) => String(v ?? "").trim();
+const HALF = /^([01]\d|2[0-3]):(00|30)$/;
+
+/** When an item happens: start date and time, end date and time. Times are 30-minute steps; a time needs a date. */
+function timing(form: FormData, p = "") {
+  const startDate = day(form.get(p + "startDate"));
+  const dueDate = day(form.get(p + "dueDate")) ?? startDate;
+  const startTime = time(form.get(p + "startTime")) || null;
+  const endTime = time(form.get(p + "endTime")) || null;
+  if ((startTime && !HALF.test(startTime)) || (endTime && !HALF.test(endTime))) return { error: "Times go in 30-minute steps (9:00, 9:30…)." };
+  if ((startTime || endTime) && !startDate) return { error: "Pick a date for the time." };
+  if (startDate && dueDate && dueDate < startDate) return { error: "It ends before it starts." };
+  if (startTime && endTime && startDate === dueDate && endTime <= startTime) return { error: "The end time is before the start time." };
+  return { startDate, dueDate, startTime, endTime };
+}
+
+/** "9", "9:30", "9am", "2:30pm" → "09:00" … (rounded to the half hour). */
+function clock(t: string) {
+  const m = t.trim().toLowerCase().match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/);
+  if (!m) return null;
+  let h = +m[1];
+  const min = Math.round(+(m[2] ?? 0) / 30) * 30;
+  if (m[3] === "pm" && h < 12) h += 12;
+  if (m[3] === "am" && h === 12) h = 0;
+  const total = h * 60 + min;
+  if (total < 0 || total >= 24 * 60) return null;
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}
 
 async function staffOk(businessId: string, id: string | null) {
   if (!id) return null;
@@ -60,9 +88,8 @@ export async function addItems(jobId: string, _: FormState, form: FormData): Pro
   const section = (SECTIONS as readonly string[]).includes(String(form.get("section"))) ? String(form.get("section")) : "Scope";
   const text = String(form.get("label") ?? "").slice(0, 10000);
   const detail = String(form.get("detail") ?? "").trim().slice(0, 1000) || null;
-  const start = day(form.get("startDate"));
-  const due = day(form.get("dueDate")) ?? start;
-  if (start && due && due < start) return { error: "The due date is before the start date." };
+  const t = timing(form);
+  if ("error" in t) return { error: t.error };
   const assigneeId = await staffOk(w.business.id, String(form.get("assigneeId") ?? "") || null);
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 100);
   if (!lines.length) return { error: "Write what needs doing." };
@@ -71,16 +98,23 @@ export async function addItems(jobId: string, _: FormState, form: FormData): Pro
   const [{ top }] = await db.select({ top: max(items.position) }).from(items).where(eq(items.jobId, jobId));
   let pos = (top ?? 0) + 10;
   const rows = lines.map((l) => {
-    const m = l.match(/^day\s*(\d{1,3})(?:\s*(?:-|–|to)\s*(\d{1,3}))?\s*[:.\-–]\s*(.+)$/i);
+    // "Day 2: …", "Day 2-3: …", "Day 1 9am-11am: …"
+    const m = l.match(/^day\s*(\d{1,3})(?:\s*(?:-|–|to)\s*(\d{1,3}))?(?:\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)\s*(?:-|–|to)\s*(\d{1,2}(?::\d{2})?\s*(?:am|pm)?))?\s*[:.\-–]\s*(.+)$/i);
     const from = m ? Math.max(1, +m[1]) : 0;
     const to = m ? Math.max(from, +(m[2] ?? m[1])) : 0;
+    let [st, et] = m && m[3] ? [clock(m[3]), clock(m[4])] : [null, null];
+    // "9-11am": the am/pm on the end applies to the start too.
+    if (m?.[3] && !/[ap]m/i.test(m[3]) && /pm/i.test(m[4]) && st && et && st > et) st = clock(m[3] + "pm");
+    if (st && et && from === to && et <= st) et = null;
     return {
       jobId,
       section,
-      label: (m ? m[3] : l).replace(/^\s*([-*•·]|\[ ?\])\s*/, "").slice(0, 300),
+      label: (m ? m[5] : l).replace(/^\s*([-*•·]|\[ ?\])\s*/, "").slice(0, 300),
       detail: lines.length === 1 ? detail : null,
-      startDate: m ? addDays(base, from - 1) : start,
-      dueDate: m ? addDays(base, to - 1) : due,
+      startDate: m ? addDays(base, from - 1) : t.startDate,
+      dueDate: m ? addDays(base, to - 1) : t.dueDate,
+      startTime: m ? st : t.startTime,
+      endTime: m ? et : t.endTime,
       // "Day 2" lines move with the job's start date.
       startDay: m ? from : null,
       endDay: m ? to : null,
@@ -98,16 +132,16 @@ export async function updateItem(jobId: string, itemId: string, _: FormState, fo
   const w = await access(jobId, true);
   const label = String(form.get("label") ?? "").trim().slice(0, 300);
   if (!label) return { error: "The item needs a description." };
-  const start = day(form.get("startDate"));
-  const due = day(form.get("dueDate")) ?? start;
-  if (start && due && due < start) return { error: "The due date is before the start date." };
+  const t = timing(form);
+  if ("error" in t) return { error: t.error };
+  const { startDate: start, dueDate: due } = t;
   const section = (SECTIONS as readonly string[]).includes(String(form.get("section"))) ? String(form.get("section")) : undefined;
   const [was] = await db.select({ startDate: items.startDate, dueDate: items.dueDate }).from(items).where(and(eq(items.id, itemId), eq(items.jobId, jobId)));
   // Dates picked by hand stay put (they no longer follow the job's start date).
   const moved = !was || was.startDate !== start || was.dueDate !== due;
   await db
     .update(items)
-    .set({ ...(moved ? { startDay: null, endDay: null } : {}), label, detail: String(form.get("detail") ?? "").trim().slice(0, 1000) || null, startDate: start, dueDate: due, assigneeId: await staffOk(w.business.id, String(form.get("assigneeId") ?? "") || null), ...(section ? { section } : {}) })
+    .set({ ...(moved ? { startDay: null, endDay: null } : {}), label, detail: String(form.get("detail") ?? "").trim().slice(0, 1000) || null, ...t, assigneeId: await staffOk(w.business.id, String(form.get("assigneeId") ?? "") || null), ...(section ? { section } : {}) })
     .where(and(eq(items.id, itemId), eq(items.jobId, jobId)));
   done(w);
   return { ok: "Saved." };
@@ -119,12 +153,60 @@ export async function removeItem(jobId: string, itemId: string) {
   done(w);
 }
 
-/** Direct instructions for the crew, shown at the top of the job. */
-export async function saveInstructions(jobId: string, _: FormState, form: FormData): Promise<FormState> {
+/**
+ * Save the whole list at once (the "Edit as a list" table): each row's wording, section, dates,
+ * times and who; ticked "remove" rows go; filled-in blank rows are added.
+ */
+export async function saveList(jobId: string, _: FormState, form: FormData): Promise<FormState> {
   const w = await access(jobId, true);
-  await db.update(jobs).set({ crewInstructions: String(form.get("instructions") ?? "").trim().slice(0, 5000) || null }).where(eq(jobs.id, jobId));
+  const have = await db.select().from(items).where(eq(items.jobId, jobId));
+  const staffIds = new Set((await db.select({ id: schema.staffMembers.id }).from(schema.staffMembers).where(eq(schema.staffMembers.businessId, w.business.id))).map((r) => r.id));
+  const who = (v: FormDataEntryValue | null) => (staffIds.has(String(v ?? "")) ? String(v) : null);
+  const sec = (v: FormDataEntryValue | null, was = "Scope") => ((SECTIONS as readonly string[]).includes(String(v)) ? String(v) : was);
+  const updates: { id: string; set: Partial<typeof items.$inferInsert> }[] = [];
+  const removes: string[] = [];
+  let n = 0;
+  for (const it of have) {
+    n++;
+    const p = `l_${it.id}_`;
+    if (form.get(p + "label") === null) continue; // not on the form (added since it was opened)
+    if (form.get(p + "remove") === "on") { removes.push(it.id); continue; }
+    const label = String(form.get(p + "label") ?? "").trim().slice(0, 300);
+    if (!label) return { error: `Row ${n} needs a description (or tick Remove). Nothing saved.` };
+    const t = timing(form, p);
+    if ("error" in t) return { error: `“${label.slice(0, 40)}”: ${t.error} Nothing saved.` };
+    const set = { label, section: sec(form.get(p + "section"), it.section), assigneeId: who(form.get(p + "assigneeId")), ...t };
+    const moved = it.startDate !== t.startDate || it.dueDate !== t.dueDate;
+    if (Object.entries(set).some(([k, v]) => (it as Record<string, unknown>)[k] !== v)) updates.push({ id: it.id, set: { ...set, ...(moved ? { startDay: null, endDay: null } : {}) } });
+  }
+  const [{ top }] = await db.select({ top: max(items.position) }).from(items).where(eq(items.jobId, jobId));
+  let pos = top ?? 0;
+  const adds: (typeof items.$inferInsert)[] = [];
+  for (let k = 0; k < 20; k++) {
+    const p = `n_${k}_`;
+    const label = String(form.get(p + "label") ?? "").trim().slice(0, 300);
+    if (!label) continue;
+    const t = timing(form, p);
+    if ("error" in t) return { error: `“${label.slice(0, 40)}”: ${t.error} Nothing saved.` };
+    adds.push({ jobId, label, section: sec(form.get(p + "section")), assigneeId: who(form.get(p + "assigneeId")), ...t, position: (pos += 10) });
+  }
+  if (!updates.length && !removes.length && !adds.length) return { ok: "No changes." };
+  await db.transaction(async (tx) => {
+    for (const u of updates) await tx.update(items).set(u.set).where(and(eq(items.id, u.id), eq(items.jobId, jobId)));
+    for (const id of removes) await tx.delete(items).where(and(eq(items.id, id), eq(items.jobId, jobId)));
+    if (adds.length) await tx.insert(items).values(adds);
+  });
   done(w);
-  return { ok: "Saved. The crew sees this at the top of the job." };
+  const parts = [updates.length && `${updates.length} changed`, adds.length && `${adds.length} added`, removes.length && `${removes.length} removed`].filter(Boolean);
+  return { ok: `Saved: ${parts.join(", ")}.` };
+}
+
+/** Put the undated items on the timeline by section, so every item shows on the Gantt chart. */
+export async function fillTimeline(jobId: string, _: FormState): Promise<FormState> {
+  const w = await access(jobId, true);
+  const n = await fillPlan(w.job!, localDay(new Date(), businessTz(w.business)));
+  done(w);
+  return { ok: n ? `Put ${n} item${n === 1 ? "" : "s"} on the timeline. Change any times or people as needed.` : "Everything is already on the timeline." };
 }
 
 /** Use this job's list (minus its job-specific scope) as the starting list for new jobs. */

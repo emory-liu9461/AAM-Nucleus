@@ -5,7 +5,6 @@ import { canPlan, fieldWork, greetName, myStaffIds } from "@/lib/field";
 import { hoursGrid, plannerDay } from "@/lib/checklist";
 import { HoursGrid } from "@/components/HoursGrid";
 import { CrewDayPlanner } from "@/components/CrewDayPlanner";
-import { saveInstructions } from "@/app/checklist-actions";
 import { usualTravel } from "@/lib/travel";
 import { checklistFor } from "@/lib/checklist";
 import { JobChecklist } from "@/components/JobChecklist";
@@ -134,18 +133,9 @@ export default async function FieldJob({ params, searchParams }: { params: Promi
       </section>
 
       {managing && job && (
-        <section className="card space-y-2 border-accent/50 bg-accent/5 text-sm" id="instructions">
+        <section className="card space-y-1 border-accent/50 bg-accent/5 text-sm" id="manage">
           <div className="card-title mb-0">📋 You manage this job</div>
-          <p className="text-xs text-muted">Book the crew&apos;s time, keep the checklist up to date, and write instructions for the crew.</p>
-          <ActionForm action={saveInstructions.bind(null, job.id)} submit="Save instructions" className="space-y-2">
-            <textarea name="instructions" className="input" rows={3} maxLength={5000} defaultValue={job.crewInstructions ?? ""} placeholder="Instructions for the crew" />
-          </ActionForm>
-        </section>
-      )}
-      {!managing && job?.crewInstructions && (
-        <section className="card space-y-1 border-amber-400/60 bg-amber-500/10 text-sm" id="instructions">
-          <div className="card-title mb-0">📋 Instructions from the office</div>
-          <p className="whitespace-pre-wrap font-medium">{job.crewInstructions}</p>
+          <p className="text-xs text-muted">Book the crew&apos;s hours and keep the checklist up to date: it&apos;s the crew&apos;s instructions, with a time and a person for each item.</p>
         </section>
       )}
 
@@ -180,21 +170,16 @@ export default async function FieldJob({ params, searchParams }: { params: Promi
       </section>
 
       {job && (
-        <section className="card space-y-3 text-sm" id="checklist">
+        <section className="card min-w-0 space-y-3 text-sm" id="checklist">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <div className="card-title mb-0">Checklist</div>
-              <p className="text-xs text-muted">Tick each item as it&apos;s done. Your items are highlighted.</p>
+              <div className="card-title mb-0">📋 Instructions &amp; checklist</div>
+              <p className="text-xs text-muted">Do these in order and tick each one as it&apos;s done. Your items are highlighted. The chart shows the same items.</p>
             </div>
             {!isCrew(user) && <Link className="shrink-0 text-xs text-accent hover:underline" href={`/b/${b.slug}/jobs/${job.id}`}>Edit the plan →</Link>}
           </div>
+          {checklist.some((i) => i.startDate) && <PlanGantt list={checklist} staff={crewList} today={localDay(new Date(), tz)} from={hours?.days[0] ?? job.startDate} to={hours?.days[hours.days.length - 1] ?? job.endDate} />}
           <JobChecklist jobId={job.id} list={checklist} canEdit={managing} people={tickedBy} staff={crewList} meStaffIds={meIds} />
-          {checklist.some((i) => i.startDate) && (
-            <details className="border-t border-line pt-2">
-              <summary className="cursor-pointer text-xs font-semibold">Timeline</summary>
-              <div className="mt-2"><PlanGantt list={checklist} staff={crewList} today={localDay(new Date(), tz)} /></div>
-            </details>
-          )}
         </section>
       )}
 

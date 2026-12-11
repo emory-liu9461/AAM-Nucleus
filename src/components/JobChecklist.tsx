@@ -1,15 +1,42 @@
 import type { ChecklistItem, StaffMember } from "@/db/schema";
 import { ActionForm } from "@/components/ActionForm";
-import { addItems, removeItem, toggleItem, updateItem } from "@/app/checklist-actions";
-import { SECTIONS, checklistProgress } from "@/lib/checklist";
+import { addItems, removeItem, saveList, toggleItem, updateItem } from "@/app/checklist-actions";
+import { HALF_HOURS, SECTIONS, SECTION_COLORS, checklistProgress, hm12, planOrder } from "@/lib/checklist";
 import { fmtYmd } from "@/lib/calendar";
 
-const span = (a: string | null, z: string | null) =>
-  !a ? "" : !z || z === a ? fmtYmd(a, { weekday: "short", month: "short", day: "numeric" }) : `${fmtYmd(a, { month: "short", day: "numeric" })} – ${fmtYmd(z, { month: "short", day: "numeric" })}`;
+const dayName = (d: string) => fmtYmd(d, { weekday: "short", month: "short", day: "numeric" });
+
+/** "9:00 AM – 11:00 AM", "Dec 21 8:30 AM – Dec 23 4:00 PM", "Dec 21 – 23"… */
+export function whenText(i: Pick<ChecklistItem, "startDate" | "dueDate" | "startTime" | "endTime">, withDay = false) {
+  if (!i.startDate) return "";
+  const multi = !!i.dueDate && i.dueDate !== i.startDate;
+  const a = [withDay || multi ? fmtYmd(i.startDate, { month: "short", day: "numeric" }) : "", hm12(i.startTime)].filter(Boolean).join(" ");
+  const z = [multi ? fmtYmd(i.dueDate!, { month: "short", day: "numeric" }) : "", hm12(i.endTime)].filter(Boolean).join(" ");
+  return z ? `${a} – ${z}` : a;
+}
+
+function TimeSelect({ name, value, label }: { name: string; value: string | null; label: string }) {
+  return (
+    <select name={name} className="input" defaultValue={value ?? ""} aria-label={label}>
+      <option value="">—</option>
+      {HALF_HOURS.map((t) => <option key={t} value={t}>{hm12(t)}</option>)}
+    </select>
+  );
+}
+
+function WhoSelect({ name, value, staff }: { name: string; value: string | null; staff: Pick<StaffMember, "id" | "name">[] }) {
+  return (
+    <select name={name} className="input" defaultValue={value ?? ""} aria-label="Who">
+      <option value="">Anyone on the job</option>
+      {staff.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+    </select>
+  );
+}
 
 /**
- * The crew's checklist for a job, by section. Everyone on the job ticks items off; the office
- * (canEdit) adds, edits and removes them and sets when and who.
+ * The crew's instructions: the job's checklist, in the same order and with the same numbers as the
+ * Gantt chart, grouped by day. Everyone on the job ticks items off; the office or the job's
+ * manager (canEdit) adds, edits and removes items and sets when (date and time) and who.
  */
 export function JobChecklist({
   jobId,
@@ -27,8 +54,11 @@ export function JobChecklist({
   meStaffIds?: string[];
 }) {
   const { done, total } = checklistProgress(list);
-  const sections = [...SECTIONS, ...new Set(list.map((i) => i.section).filter((s) => !(SECTIONS as readonly string[]).includes(s)))];
+  const rows = planOrder(list).map((i, k) => ({ i, n: k + 1 }));
   const who = new Map(staff.map((s) => [s.id, s.name]));
+  const groupOf = (i: ChecklistItem) => (i.startDate ? i.startDate : i.position < 0 ? "first" : "none");
+  const groups = [...new Set(rows.map((r) => groupOf(r.i)))];
+  const title = (g: string) => (g === "first" ? "Before you start" : g === "none" ? "No date yet" : dayName(g));
   return (
     <div className="space-y-4">
       <div>
@@ -41,15 +71,15 @@ export function JobChecklist({
         </div>
       </div>
 
-      {sections.map((s) => {
-        const rows = list.filter((i) => i.section === s);
-        if (!rows.length) return null;
+      {groups.map((g) => {
+        const these = rows.filter((r) => groupOf(r.i) === g);
         return (
-          <div key={s}>
-            <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{s} · {rows.filter((r) => r.doneAt).length}/{rows.length}</div>
+          <div key={g}>
+            <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{title(g)} · {these.filter((r) => r.i.doneAt).length}/{these.length}</div>
             <ul className="space-y-1.5">
-              {rows.map((i) => {
+              {these.map(({ i, n }) => {
                 const mine = i.assigneeId && meStaffIds.includes(i.assigneeId);
+                const when = whenText(i);
                 return (
                   <li key={i.id} className={`rounded-lg border px-2.5 py-2 ${i.doneAt ? "border-line bg-bg/60" : mine ? "border-accent/50 bg-accent/5" : "border-line"}`}>
                     <div className="flex items-start gap-2.5">
@@ -63,11 +93,15 @@ export function JobChecklist({
                         </button>
                       </form>
                       <div className="min-w-0 flex-1">
-                        <div className={i.doneAt ? "text-muted line-through" : "font-medium"}>{i.label}</div>
+                        <div className={i.doneAt ? "text-muted line-through" : "font-medium"}>
+                          <span className="mr-1.5 font-mono text-xs text-muted">{n}.</span>
+                          {i.label}
+                        </div>
                         {i.detail && <div className="mt-0.5 whitespace-pre-wrap rounded bg-amber-500/10 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-200">{i.detail}</div>}
-                        <div className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted">
-                          {i.startDate && <span>📅 {span(i.startDate, i.dueDate)}</span>}
-                          {i.assigneeId && <span>👷 {who.get(i.assigneeId) ?? "Someone"}{mine ? " (you)" : ""}</span>}
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted">
+                          <span className="flex items-center gap-1"><span className={`h-2 w-2 rounded-sm ${SECTION_COLORS[i.section] ?? "bg-gray-500"}`} />{i.section}</span>
+                          {when && <span className="font-medium text-ink">🕘 {when}</span>}
+                          <span>👷 {i.assigneeId ? `${who.get(i.assigneeId) ?? "Someone"}${mine ? " (you)" : ""}` : "Anyone on the job"}</span>
                           {i.doneAt && <span>✓ {i.doneById ? people.get(i.doneById) ?? "Someone" : "Done"}, {i.doneAt.toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>}
                           {i.note && <span className="italic">“{i.note}”</span>}
                         </div>
@@ -82,14 +116,13 @@ export function JobChecklist({
                           <label className="field">Section
                             <select name="section" className="input" defaultValue={i.section}>{SECTIONS.map((x) => <option key={x}>{x}</option>)}</select>
                           </label>
-                          <label className="field">Who
-                            <select name="assigneeId" className="input" defaultValue={i.assigneeId ?? ""}>
-                              <option value="">Anyone on the job</option>
-                              {staff.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                            </select>
-                          </label>
-                          <label className="field">Start<input type="date" name="startDate" className="input" defaultValue={i.startDate ?? ""} /></label>
-                          <label className="field">Due<input type="date" name="dueDate" className="input" defaultValue={i.dueDate ?? ""} /></label>
+                          <label className="field">Who<WhoSelect name="assigneeId" value={i.assigneeId} staff={staff} /></label>
+                          <div className="field">From
+                            <div className="flex gap-1"><input type="date" name="startDate" className="input" defaultValue={i.startDate ?? ""} aria-label="Start date" /><TimeSelect name="startTime" value={i.startTime} label="Start time" /></div>
+                          </div>
+                          <div className="field">To
+                            <div className="flex gap-1"><input type="date" name="dueDate" className="input" defaultValue={i.dueDate ?? ""} aria-label="End date" /><TimeSelect name="endTime" value={i.endTime} label="End time" /></div>
+                          </div>
                         </ActionForm>
                         <form action={removeItem.bind(null, jobId, i.id)} className="mt-1"><button className="text-bad hover:underline">Remove item</button></form>
                       </details>
@@ -103,30 +136,69 @@ export function JobChecklist({
       })}
       {!list.length && <p className="text-sm text-muted">No checklist yet.</p>}
 
+      {canEdit && list.length > 0 && <ChecklistTable jobId={jobId} list={list} staff={staff} />}
+
       {canEdit && (
         <details className="rounded-lg border border-dashed border-line p-3" open={!list.length}>
           <summary className="cursor-pointer text-sm font-semibold">+ Add to the checklist or write out the plan</summary>
           <ActionForm action={addItems.bind(null, jobId)} submit="Add" resetOnSuccess className="mt-3 grid gap-2 sm:grid-cols-2">
             <label className="field sm:col-span-2">What needs doing (one per line)
               <textarea name="label" className="input font-mono text-xs" rows={5} required maxLength={10000}
-                placeholder={"Paint the north wall of the living room, 2 coats\nDay 1: Set up, tarps, mask trim\nDay 2-3: Cut in and roll walls\nDay 4: Trim, touch-ups, clean up"} />
-              <span className="font-normal">Start a line with <b>Day 2:</b> or <b>Day 2-3:</b> to put it on those days of the job (day 1 = the job&apos;s start date).</span>
+                placeholder={"Paint the north wall of the living room, 2 coats\nDay 1 9am-11am: Set up, confirm the colours with the customer\nDay 2-3: Cut in and roll walls\nDay 4 1pm-4pm: Trim, touch-ups, clean up"} />
+              <span className="font-normal">Start a line with <b>Day 2:</b>, <b>Day 2-3:</b> or <b>Day 1 9am-11am:</b> to put it on those days and times of the job (day 1 = the job&apos;s start date).</span>
             </label>
             <label className="field sm:col-span-2">Specifics, for a single item (colour, wall, product…)<input name="detail" className="input" maxLength={1000} placeholder="e.g. Benjamin Moore Hale Navy HC-154, eggshell – north wall only" /></label>
             <label className="field">Section
               <select name="section" className="input" defaultValue="Scope">{SECTIONS.map((x) => <option key={x}>{x}</option>)}</select>
             </label>
-            <label className="field">Who
-              <select name="assigneeId" className="input" defaultValue="">
-                <option value="">Anyone on the job</option>
-                {staff.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-            </label>
-            <label className="field">Start<input type="date" name="startDate" className="input" /></label>
-            <label className="field">Due<input type="date" name="dueDate" className="input" /></label>
+            <label className="field">Who<WhoSelect name="assigneeId" value={null} staff={staff} /></label>
+            <div className="field">From
+              <div className="flex gap-1"><input type="date" name="startDate" className="input" aria-label="Start date" /><TimeSelect name="startTime" value={null} label="Start time" /></div>
+            </div>
+            <div className="field">To
+              <div className="flex gap-1"><input type="date" name="dueDate" className="input" aria-label="End date" /><TimeSelect name="endTime" value={null} label="End time" /></div>
+            </div>
           </ActionForm>
         </details>
       )}
     </div>
+  );
+}
+
+/** The whole checklist as one editable table: what, section, from (date + time), to (date + time), who. */
+function ChecklistTable({ jobId, list, staff }: { jobId: string; list: ChecklistItem[]; staff: Pick<StaffMember, "id" | "name">[] }) {
+  const rows = planOrder(list);
+  const blank = [0, 1, 2];
+  const row = (p: string, i: Partial<ChecklistItem> | null, n: number | null) => (
+    <tr key={p} className="border-t border-line align-top">
+      <td className="px-1 py-1 text-right font-mono text-muted">{n ?? "+"}</td>
+      <td className="px-1 py-1"><input name={p + "label"} className="input min-w-56" defaultValue={i?.label ?? ""} maxLength={300} placeholder={n ? "" : "New item"} aria-label="What" /></td>
+      <td className="px-1 py-1">
+        <select name={p + "section"} className="input" defaultValue={i?.section ?? "Scope"} aria-label="Section">{SECTIONS.map((x) => <option key={x}>{x}</option>)}</select>
+      </td>
+      <td className="px-1 py-1"><div className="flex gap-1"><input type="date" name={p + "startDate"} className="input" defaultValue={i?.startDate ?? ""} aria-label="Start date" /><TimeSelect name={p + "startTime"} value={i?.startTime ?? null} label="Start time" /></div></td>
+      <td className="px-1 py-1"><div className="flex gap-1"><input type="date" name={p + "dueDate"} className="input" defaultValue={i?.dueDate ?? ""} aria-label="End date" /><TimeSelect name={p + "endTime"} value={i?.endTime ?? null} label="End time" /></div></td>
+      <td className="px-1 py-1"><WhoSelect name={p + "assigneeId"} value={i?.assigneeId ?? null} staff={staff} /></td>
+      <td className="px-1 py-1 text-center">{n ? <input type="checkbox" name={p + "remove"} aria-label="Remove" className="mt-2.5" /> : null}</td>
+    </tr>
+  );
+  return (
+    <details className="rounded-lg border border-line p-3" id="edit-list">
+      <summary className="cursor-pointer text-sm font-semibold">Edit as a list (times and who for every item)</summary>
+      <ActionForm action={saveList.bind(null, jobId)} submit="Save list" className="mt-3 space-y-2">
+        <div className="max-w-full overflow-x-auto">
+          <table className="min-w-max text-xs">
+            <thead className="text-left text-muted">
+              <tr><th className="px-1">#</th><th className="px-1">What</th><th className="px-1">Section</th><th className="px-1">From</th><th className="px-1">To</th><th className="px-1">Who</th><th className="px-1">Remove</th></tr>
+            </thead>
+            <tbody>
+              {rows.map((i, k) => row(`l_${i.id}_`, i, k + 1))}
+              {blank.map((k) => row(`n_${k}_`, null, null))}
+            </tbody>
+          </table>
+        </div>
+        <p className="text-xs text-muted">Times are in 30-minute steps. Leave a time blank for &ldquo;any time that day&rdquo;. Changed dates stop following the job&apos;s start date.</p>
+      </ActionForm>
+    </details>
   );
 }
