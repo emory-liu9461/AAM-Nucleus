@@ -248,6 +248,10 @@ export const jobs = pgTable(
     // e.g. "J-APC-1001": set automatically by the database when the job is created (see migration 0025).
     number: text("number"),
     status: jobStatus("status").notNull().default("scheduled"),
+    // The manager's final check of the work (approve and complete).
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    reviewedById: uuid("reviewed_by_id").references(() => users.id, { onDelete: "set null" }),
+    reviewNote: text("review_note"),
     contractValue: integer("contract_value").notNull().default(0),
     estimatedCost: integer("estimated_cost").notNull().default(0),
     actualCost: integer("actual_cost").notNull().default(0),
@@ -302,6 +306,10 @@ export const jobChecklistItems = pgTable(
     endTime: text("end_time"),
     // Signed off by the crew: doneAt is when they say it was finished; photos show the finished work.
     photoIds: uuid("photo_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    // Sent back by the manager at the final check: what to fix.
+    returnedAt: timestamp("returned_at", { withTimezone: true }),
+    returnedNote: text("returned_note"),
+    returnedById: uuid("returned_by_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("job_checklist_job_idx").on(t.jobId, t.position)],

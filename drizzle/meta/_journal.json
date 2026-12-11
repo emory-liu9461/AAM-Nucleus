@@ -281,6 +281,13 @@
       "when": 1797622457525,
       "tag": "0039_job_costs",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797708857525,
+      "tag": "0040_job_review",
+      "breakpoints": true
     }
   ]
 }

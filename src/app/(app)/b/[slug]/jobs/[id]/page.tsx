@@ -17,6 +17,8 @@ import { setJobManager } from "@/app/staff-actions";
 import { JobWindowForm } from "@/components/JobWindowForm";
 import { managersOf } from "@/lib/field";
 import { syncActualCost } from "@/lib/job-costing";
+import { canApprove, reviewState } from "@/lib/job-review";
+import { JobReview } from "@/components/JobReview";
 import { JobCostCard } from "@/components/JobCostCard";
 
 export const metadata = { title: "Job plan" };
@@ -47,7 +49,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
   const perPerson = await crewHoursByPerson(job.id, tz);
   const replies = await crewReplies(job.id, tz);
   const window = jobWindow(job, list, today);
-  const tickers = [...new Set(list.map((i) => i.doneById).filter((x): x is string => Boolean(x)))];
+  const tickers = [...new Set([...list.flatMap((i) => [i.doneById, i.returnedById]), job.reviewedById].filter((x): x is string => Boolean(x)))];
   const people = new Map((tickers.length ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, tickers)) : []).map((u) => [u.id, u.name]));
   const progress = checklistProgress(list);
   const money = can(user, "view_financials");
@@ -117,9 +119,11 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
             {can(user, "manage_business") && <ActionForm action={saveAsTemplate.bind(null, job.id)} submit={`Use as default for new ${b.name} jobs`} pendingText="Saving…">{null}</ActionForm>}
           </div>
         </div>
+        <JobReview jobId={job.id} {...reviewState(job, list)} approver={canApprove(user, job)} managers={managers.map((m) => m.name)}
+          reviewed={{ by: job.reviewedById ? people.get(job.reviewedById) ?? null : null, at: job.reviewedAt, note: job.reviewNote, when: job.reviewedAt ? job.reviewedAt.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null }} />
         <JobWindowForm slug={b.slug} jobId={job.id} start={window.from} end={window.to} workHours={job.workHours} quoteHours={needed?.fromQuote ? needed.hours : null} />
         <PlanGantt list={list} staff={staff} today={today} from={window.from} to={window.to} />
-        <JobChecklist hours={needed ? { needed: needed.hours, booked, editHref: "#crew", fromQuote: needed.fromQuote } : null} perPerson={perPerson} jobCrew={jobCrew} jobId={job.id} list={list} canEdit people={people} staff={staff} replies={replies} slug={b.slug} tz={tz} />
+        <JobChecklist hours={needed ? { needed: needed.hours, booked, editHref: "#crew", fromQuote: needed.fromQuote } : null} perPerson={perPerson} jobCrew={jobCrew} jobId={job.id} list={list} canEdit people={people} staff={staff} replies={replies} slug={b.slug} tz={tz} reviewer={canApprove(user, job)} />
       </section>
 
       <section className="card min-w-0 space-y-3" id="costing">

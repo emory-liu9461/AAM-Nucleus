@@ -1,7 +1,7 @@
 import type { ChecklistItem, StaffMember } from "@/db/schema";
 import { ActionForm } from "@/components/ActionForm";
 import { SignOffForm } from "@/components/SignOffForm";
-import { addItems, fillHours, removeItem, saveList, toggleItem, updateItem } from "@/app/checklist-actions";
+import { addItems, fillHours, removeItem, saveList, sendBackItem, toggleItem, updateItem } from "@/app/checklist-actions";
 import { HALF_HOURS, SECTIONS, SECTION_COLORS, checklistProgress, crewOf, hm12, planOrder } from "@/lib/checklist";
 import { fmtYmd } from "@/lib/calendar";
 import { itemKind, type CrewReply } from "@/lib/checklist-bookings";
@@ -95,6 +95,7 @@ export function JobChecklist({
   replies,
   slug,
   tz = "America/Chicago",
+  reviewer = false,
 }: {
   jobId: string;
   list: ChecklistItem[];
@@ -108,6 +109,7 @@ export function JobChecklist({
   replies?: Map<string, CrewReply>; // how each person answered their upcoming days
   slug?: string; // for photo uploads when signing off
   tz?: string; // the business's time zone, for finish times
+  reviewer?: boolean; // can check the work: send items back, complete the job
 }) {
   const local = (d: Date) => {
     const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map((x) => [x.type, x.value]));
@@ -224,6 +226,17 @@ export function JobChecklist({
                           {i.doneAt && <span className="font-medium text-good" data-signed>✓ Signed off{i.doneById ? ` by ${people.get(i.doneById) ?? "someone"}` : ""} · finished {finished(i.doneAt)}</span>}
                           {i.note && <span className="italic">“{i.note}”</span>}
                         </div>
+                        {i.returnedAt && !i.doneAt && (
+                          <div className="mt-1 rounded-md border border-bad/40 bg-bad/5 px-2 py-1 text-xs text-bad" data-returned>↩️ Sent back{i.returnedById && people.get(i.returnedById) ? ` by ${people.get(i.returnedById)}` : ""}: {i.returnedNote}</div>
+                        )}
+                        {reviewer && i.doneAt && (
+                          <details className="mt-1 text-xs">
+                            <summary className="cursor-pointer font-medium text-bad">↩️ Send back</summary>
+                            <ActionForm action={sendBackItem.bind(null, jobId, i.id)} submit="Send back to the crew" pendingText="Sending…" className="mt-1 space-y-1">
+                              <input className="input w-full min-w-0" name="why" required maxLength={500} placeholder="What needs fixing? e.g. Paint drips under the window" aria-label="What needs fixing" />
+                            </ActionForm>
+                          </details>
+                        )}
                         {(i.photoIds ?? []).length > 0 && (
                           <div className="mt-1.5 flex flex-wrap gap-1.5">
                             {i.photoIds.map((p) => (

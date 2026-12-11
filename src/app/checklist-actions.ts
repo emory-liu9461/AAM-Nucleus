@@ -11,6 +11,7 @@ import { addDays as addDay, atLocal, businessTz, localDay } from "@/lib/calendar
 import { bookingNote, syncChecklistBookings, workedDays } from "@/lib/checklist-bookings";
 import { DEFAULT_PREP, usualTravel } from "@/lib/travel";
 import { postTeamNote } from "@/lib/team-chat";
+import { afterCompleted, canApprove, noteIfReady } from "@/lib/job-review";
 
 /*
  * Crew checklist and plan (the checklist is the crew's instructions). Anyone who can open the job
@@ -87,8 +88,9 @@ export async function toggleItem(jobId: string, itemId: string, form: FormData) 
   const note = String(form.get("note") ?? "").trim().slice(0, 500);
   await db
     .update(items)
-    .set(it.doneAt ? { doneAt: null, doneById: null } : { doneAt: new Date(), doneById: (await getSession())?.viewer ? null : w.user.id, ...(note ? { note } : {}) })
+    .set(it.doneAt ? { doneAt: null, doneById: null } : { doneAt: new Date(), doneById: (await getSession())?.viewer ? null : w.user.id, returnedAt: null, ...(note ? { note } : {}) })
     .where(eq(items.id, itemId));
+  if (!it.doneAt) await noteIfReady(w.business, w.job!, w.lead?.id ?? null);
   done(w);
 }
 
@@ -116,14 +118,66 @@ export async function signOffItem(jobId: string, itemId: string, input: { finish
   const viewer = (await getSession())?.viewer;
   await db
     .update(items)
-    .set({ doneAt: at, doneById: viewer ? null : w.user.id, note: note || it.note, photoIds: [...new Set([...(it.photoIds ?? []), ...photos])] })
+    .set({ doneAt: at, doneById: viewer ? null : w.user.id, note: note || it.note, photoIds: [...new Set([...(it.photoIds ?? []), ...photos])], returnedAt: null })
     .where(eq(items.id, itemId));
   const when = at.toLocaleString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   const pics = photos.length ? ` with ${photos.length} photo${photos.length === 1 ? "" : "s"}` : "";
   await postTeamNote(w.business.id, { jobId, leadId: w.lead?.id ?? null }, `✓ ${viewer ? "Someone" : w.user.name} signed off "${it.label}" (finished ${when})${pics}.${note ? ` Note: ${note}` : ""}`);
+  if (!it.doneAt) await noteIfReady(w.business, w.job!, w.lead?.id ?? null);
   done(w);
   revalidatePath("/chat");
   return { ok: `Signed off${pics}.` };
+}
+
+/* ---------- the manager's final check ---------- */
+
+async function approver(jobId: string) {
+  const w = await access(jobId);
+  if ((await getSession())?.viewer) throw new Error("You're previewing another role. Sign in as the manager to check the work.");
+  if (!canApprove(w.user, w.job!)) throw new Error("Only this job's managers (or an owner or manager) can check the work and complete the job.");
+  return w;
+}
+
+/** Send an item back to the crew: it's un-ticked, with what to fix. */
+export async function sendBackItem(jobId: string, itemId: string, _: FormState, form: FormData): Promise<FormState> {
+  const w = await approver(jobId);
+  const why = String(form.get("why") ?? "").trim().slice(0, 500);
+  if (!why) return { error: "Say what needs fixing." };
+  const [it] = await db.select().from(items).where(and(eq(items.id, itemId), eq(items.jobId, jobId)));
+  if (!it) return { error: "That item is gone. Refresh the page." };
+  await db.update(items).set({ doneAt: null, doneById: null, returnedAt: new Date(), returnedNote: why, returnedById: w.user.id }).where(eq(items.id, itemId));
+  if (w.job!.status === "completed") await db.update(schema.jobs).set({ status: "in_progress", reviewedAt: null }).where(eq(schema.jobs.id, jobId));
+  await postTeamNote(w.business.id, { jobId, leadId: w.lead?.id ?? null }, `↩️ ${w.user.name} sent back "${it.label}": ${why}`);
+  done(w);
+  revalidatePath("/chat");
+  return { ok: "Sent back to the crew." };
+}
+
+/** The manager approves the work and completes the job (the customer gets the completed message and review link). */
+export async function completeJob(jobId: string, _: FormState, form: FormData): Promise<FormState> {
+  const w = await approver(jobId);
+  const job = w.job!;
+  if (job.status === "completed") return { error: "This job is already complete." };
+  const list = await db.select({ doneAt: items.doneAt }).from(items).where(eq(items.jobId, jobId));
+  const open = list.filter((i) => !i.doneAt).length;
+  if (open && form.get("anyway") !== "on") return { error: `${open} checklist item${open === 1 ? " isn't" : "s aren't"} done. Send ${open === 1 ? "it" : "them"} back to the crew, or tick “Complete anyway”.` };
+  const note = String(form.get("note") ?? "").trim().slice(0, 1000) || null;
+  const today = localDay(new Date(), businessTz(w.business));
+  await db.update(schema.jobs).set({ status: "completed", endDate: today, reviewedAt: new Date(), reviewedById: w.user.id, reviewNote: note }).where(eq(schema.jobs.id, jobId));
+  await postTeamNote(w.business.id, { jobId, leadId: w.lead?.id ?? null }, `✅ ${w.user.name} checked the work and completed the job.${open ? ` (${open} item${open === 1 ? "" : "s"} not ticked.)` : ""}${note ? ` ${note}` : ""}`);
+  await afterCompleted(w.business, jobId, w.user.id);
+  done(w);
+  revalidatePath("/chat");
+  revalidatePath("/");
+  return { ok: "Job complete. The customer gets the completed message and review link (if those are on in Settings)." };
+}
+
+/** Undo a completion: back to In progress. */
+export async function reopenJob(jobId: string) {
+  const w = await approver(jobId);
+  await db.update(schema.jobs).set({ status: "in_progress", reviewedAt: null }).where(eq(schema.jobs.id, jobId));
+  await postTeamNote(w.business.id, { jobId, leadId: w.lead?.id ?? null }, `${w.user.name} reopened the job.`);
+  done(w);
 }
 
 /**

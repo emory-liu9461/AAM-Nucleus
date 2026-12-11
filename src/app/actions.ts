@@ -10,7 +10,7 @@ import { can, requireBusiness, requirePermission } from "@/lib/session";
 import { BRAND_LOGOS, SITE_THEMES, guaranteeDays, guaranteeLabel, guaranteeWithin, normalizeDomain, pageSections, presetWarranty, toLines } from "@/lib/site-defaults";
 import type { AlertSettings, AssistantSettings, EmailSettings, PhoneSettings, ReviewSettings, SiteContent, SiteSectionKey, SiteSectionText } from "@/db/schema";
 import { alertSettings, notify } from "@/lib/alerts";
-import { reviewSettings, sendReviewRequest } from "@/lib/reviews";
+import { sendReviewRequest } from "@/lib/reviews";
 import { phoneSettings, sendBusinessSms, smsConversation } from "@/lib/sms";
 import { emailConversation, sendBusinessEmail } from "@/lib/email";
 import { appBase, startTwilioCall, toE164, twilioConfigured } from "@/lib/twilio";
@@ -23,7 +23,8 @@ import { saveStats } from "@/lib/social-sync/store";
 import { isValidTimezone } from "@/lib/availability";
 import { cancelCrewInvites } from "@/lib/staff";
 import { syncJobDates } from "@/lib/jobs";
-import { sendCompleted, sendVisitCancelled, workflowSettings } from "@/lib/workflow";
+import { sendVisitCancelled } from "@/lib/workflow";
+import { afterCompleted } from "@/lib/job-review";
 import { winLead } from "@/lib/quotes";
 import { sendMetaReply } from "@/lib/meta-inbox";
 import { isGenericTitle, isPlaceholderTitle, realName, refreshJobNames } from "@/lib/names";
@@ -265,13 +266,7 @@ export async function updateJob(slug: string, jobId: string, form: FormData) {
   await redatePlan(jobId);
   // Just finished: the customer workflow's "completed" message (with the review link), or,
   // if that's turned off, the plain review request (Settings → Review requests).
-  if (status === "completed" && before?.status !== "completed") {
-    const done = workflowSettings(b).steps.completed.enabled ? await sendCompleted(b, jobId, { userId: user.id }).catch((e) => (console.error("completed message:", e), null)) : null;
-    if (!done && reviewSettings(b).enabled) {
-      const r = await sendReviewRequest(b, jobId);
-      if ("error" in r && r.error && !r.error.startsWith("A review request was already")) console.error("review request:", r.error);
-    }
-  }
+  if (status === "completed" && before?.status !== "completed") await afterCompleted(b, jobId, user.id);
   revalidatePath(`/b/${slug}`, "layout");
   revalidatePath("/");
 }
