@@ -41,17 +41,39 @@ export const ROLE_INFO: Record<Role, string> = {
 export const isCrew = (user: Pick<User, "role">) => user.role === "crew";
 export const CREW_PATHS = ["/field", "/chat", "/account"];
 
-export type Session = { user: User; businesses: Business[] };
+/**
+ * "View as": an owner can see the app exactly as one of their managers, staff or crew sees it.
+ * The cookie only names who to preview; it's honoured only for a signed-in owner, and the
+ * middleware refuses every change (anything but GET/HEAD) while it's set.
+ */
+export const VIEW_AS_COOKIE = "nucleus_view_as";
 
-/** Current signed-in user + the businesses they can see, or null. Cached per request. */
-export const getSession = cache(async (): Promise<Session | null> => {
-  const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  const claims = await verifySession(token);
+/** `viewer` is set while an owner previews someone else: it's the owner, and `user` is the person previewed. */
+export type Session = { user: User; businesses: Business[]; viewer?: User };
+
+/** The signed-in person themselves, ignoring any "View as" preview. */
+export const getRealUser = cache(async (): Promise<User | null> => {
+  const claims = await verifySession((await cookies()).get(SESSION_COOKIE)?.value);
   if (!claims) return null;
   const [user] = await db.select().from(users).where(eq(users.id, claims.userId));
   if (!user || !user.active || user.sessionVersion !== claims.version) return null;
-  const list =
-    user.role === "owner"
+  return user;
+});
+
+/** Current signed-in user + the businesses they can see, or null. Cached per request. */
+export const getSession = cache(async (): Promise<Session | null> => {
+  const real = await getRealUser();
+  if (!real) return null;
+  const asId = real.role === "owner" ? (await cookies()).get(VIEW_AS_COOKIE)?.value : undefined;
+  if (asId && /^[0-9a-f-]{36}$/i.test(asId)) {
+    const [target] = await db.select().from(users).where(eq(users.id, asId));
+    if (target && target.active && target.role !== "owner") return { user: target, businesses: await businessesFor(target), viewer: real };
+  }
+  return { user: real, businesses: await businessesFor(real) };
+});
+
+async function businessesFor(user: User): Promise<Business[]> {
+  return user.role === "owner"
       ? await db.select().from(businesses).where(eq(businesses.archived, false)).orderBy(asc(businesses.createdAt))
       : (
           await db
@@ -61,8 +83,7 @@ export const getSession = cache(async (): Promise<Session | null> => {
             .where(and(eq(userBusinesses.userId, user.id), eq(businesses.archived, false)))
             .orderBy(asc(businesses.createdAt))
         ).map((r) => r.b);
-  return { user, businesses: list };
-});
+}
 
 export async function requireSession(): Promise<Session> {
   const s = await getSession();

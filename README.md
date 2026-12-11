@@ -272,6 +272,9 @@ Approved change orders raise the job's contract value, appear on the quote page 
 - **Attribution:** leads, invoices, payments and appointments record who created them.
 - Permissions are enforced on the server in every action and page (`src/lib/session.ts`), not just hidden in the UI.
 
+
+**View as (owners).** Team → *See Nucleus as someone else* (or *View Nucleus as …* on a person) shows the app exactly as that manager, staff member or crew member sees it: their businesses, menus, jobs and badges. A yellow bar across the top lets you switch people or exit. Previews are read-only: every save, send or delete is refused, and opening their chats doesn't mark their messages as read. Only owners can use it.
+
 ## Running locally
 
 Requires Node 20+ and Postgres 14+.

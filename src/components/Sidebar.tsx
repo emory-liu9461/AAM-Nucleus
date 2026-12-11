@@ -6,7 +6,14 @@ import { label } from "@/lib/format";
 import { NavLink } from "./NavLink";
 import { Logo } from "./Logo";
 
-export function Sidebar({ businesses, user, unread = 0, chatUnread = 0, fieldWaiting = 0 }: { businesses: Business[]; user: User; unread?: number; chatUnread?: number; fieldWaiting?: number }) {
+export function Sidebar({ businesses, user, unread = 0, chatUnread = 0, fieldWaiting = 0, previewing = false }: { businesses: Business[]; user: User; unread?: number; chatUnread?: number; fieldWaiting?: number; previewing?: boolean }) {
+  // While an owner is previewing someone ("View as"), signing out is replaced by leaving the preview.
+  const exitPreview = (
+    <form action="/view-as" method="post">
+      <input type="hidden" name="user" value="exit" />
+      <button className="px-2.5 py-1.5 text-sm text-muted hover:text-ink">Exit preview</button>
+    </form>
+  );
   const financials = can(user, "view_financials");
   const linkFor = (b: Business) => (financials ? `/b/${b.slug}` : `/b/${b.slug}/leads`);
   const crew = isCrew(user);
@@ -36,9 +43,11 @@ export function Sidebar({ businesses, user, unread = 0, chatUnread = 0, fieldWai
             <span className="truncate">{user.name}</span>
             <span className="ml-auto text-xs text-muted">{label(user.role)}</span>
           </NavLink>
-          <form action={logout}>
-            <button className="px-2.5 py-1.5 text-sm text-muted hover:text-ink">Sign out</button>
-          </form>
+          {previewing ? exitPreview : (
+            <form action={logout}>
+              <button className="px-2.5 py-1.5 text-sm text-muted hover:text-ink">Sign out</button>
+            </form>
+          )}
         </div>
       </aside>
     );
@@ -83,9 +92,11 @@ export function Sidebar({ businesses, user, unread = 0, chatUnread = 0, fieldWai
           <span className="truncate">{user.name}</span>
           <span className="ml-auto text-xs text-muted">{label(user.role)}</span>
         </NavLink>
-        <form action={logout}>
-          <button className="px-2.5 py-1.5 text-sm text-muted hover:text-ink">Sign out</button>
-        </form>
+        {previewing ? exitPreview : (
+          <form action={logout}>
+            <button className="px-2.5 py-1.5 text-sm text-muted hover:text-ink">Sign out</button>
+          </form>
+        )}
       </div>
     </aside>
   );

@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Business, User } from "@/db/schema";
 import { crewWork, onWork } from "./field";
-import { isCrew } from "./session";
+import { getSession, isCrew } from "./session";
 
 const { teamMessages, teamReads, jobs, leads } = schema;
 
@@ -113,6 +113,8 @@ export async function threadMessages(businessId: string, w: { jobId: string | nu
 }
 
 export async function markThreadRead(userId: string, key: string) {
+  // An owner previewing someone ("View as") mustn't clear that person's unread messages.
+  if ((await getSession())?.viewer) return;
   await db.insert(teamReads).values({ userId, thread: key, readAt: new Date() }).onConflictDoUpdate({ target: [teamReads.userId, teamReads.thread], set: { readAt: new Date() } });
 }
 

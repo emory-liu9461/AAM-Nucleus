@@ -10,7 +10,7 @@ import { allow, clear, record } from "@/lib/rate-limit";
 import { clientIp } from "@/lib/intake";
 import { SESSION_COOKIE, SESSION_DAYS, safeEqual, signSession } from "@/lib/auth";
 import { DUMMY_HASH, MIN_PASSWORD, hashPassword, verifyPassword } from "@/lib/password";
-import { homeFor, requirePermission, requireSession } from "@/lib/session";
+import { VIEW_AS_COOKIE, homeFor, requirePermission, requireSession } from "@/lib/session";
 
 const { users, userBusinesses, businesses } = schema;
 
@@ -115,6 +115,7 @@ export async function setupOwner(_: FormState, form: FormData): Promise<FormStat
 
 export async function logout() {
   (await cookies()).delete(SESSION_COOKIE);
+  (await cookies()).delete(VIEW_AS_COOKIE);
   redirect("/login");
 }
 
