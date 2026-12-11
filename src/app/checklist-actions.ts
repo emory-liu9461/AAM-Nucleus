@@ -11,6 +11,7 @@ import { addDays as addDay, atLocal, businessTz, localDay } from "@/lib/calendar
 import { bookingNote, syncChecklistBookings, workedDays } from "@/lib/checklist-bookings";
 import { DEFAULT_PREP, usualTravel } from "@/lib/travel";
 import { postTeamNote } from "@/lib/team-chat";
+import { workStarted } from "@/lib/workflow";
 import { afterCompleted, canApprove, canCheck, canConfirm, confirmsBoth, noteIfReady } from "@/lib/job-review";
 
 /*
@@ -90,7 +91,10 @@ export async function toggleItem(jobId: string, itemId: string, form: FormData) 
     .update(items)
     .set(it.doneAt ? { doneAt: null, doneById: null } : { doneAt: new Date(), doneById: (await getSession())?.viewer ? null : w.user.id, returnedAt: null, ...(note ? { note } : {}) })
     .where(eq(items.id, itemId));
-  if (!it.doneAt) await noteIfReady(w.business, w.job!, w.lead?.id ?? null);
+  if (!it.doneAt) {
+    await workStarted(w.business, w.job!, w.user.id); // the first tick: In progress, and the customer gets the link to follow it
+    await noteIfReady(w.business, w.job!, w.lead?.id ?? null);
+  }
   // Un-ticking an item after the manager's check: the work needs checking again.
   else if (w.job!.reviewedAt && w.job!.status !== "completed") await db.update(schema.jobs).set(UNCHECKED).where(eq(schema.jobs.id, jobId));
   done(w);
@@ -125,6 +129,7 @@ export async function signOffItem(jobId: string, itemId: string, input: { finish
   const when = at.toLocaleString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   const pics = photos.length ? ` with ${photos.length} photo${photos.length === 1 ? "" : "s"}` : "";
   await postTeamNote(w.business.id, { jobId, leadId: w.lead?.id ?? null }, `✓ ${viewer ? "Someone" : w.user.name} signed off "${it.label}" (finished ${when})${pics}.${note ? ` Note: ${note}` : ""}`);
+  await workStarted(w.business, w.job!, w.user.id);
   if (!it.doneAt) await noteIfReady(w.business, w.job!, w.lead?.id ?? null);
   done(w);
   revalidatePath("/chat");

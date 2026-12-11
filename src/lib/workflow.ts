@@ -17,6 +17,7 @@ import { customerJobTitle, defaultJobName, greetingName, jobLabel } from "./name
  *   scheduled  – work is put on the schedule or moved: dates, arrival window, who's coming
  *   reminder   – the day before (daily job)
  *   on_the_way – button in Nucleus when the crew heads out
+ *   started    – work has started: one email or text (email first) with the link to follow progress
  *   progress   – an update with photos, posted from Nucleus
  *   completed  – job marked Completed: thank-you, photos, review link
  * Every message links to the customer's project page (/p/<token>).
@@ -27,6 +28,7 @@ import { customerJobTitle, defaultJobName, greetingName, jobLabel } from "./name
  *   - scheduled: the first time the job is scheduled, then only changes to work in the next 2 days
  *   - visit_cancelled: only work in the next 2 days
  *   - reminder: only before the first visit
+ *   - started: always, once, by email (or text if there's no email): the link to follow the job
  *   - progress: only if "Also text/email the customer" is ticked when posting
  * Anything not texted is still shown on the project page ("Updates").
  */
@@ -39,6 +41,7 @@ export const STEPS: { key: WorkflowStep; title: string; when: string; placeholde
   { key: "visit_cancelled", title: "Visit cancelled", when: "When scheduled work for the job is deleted (before it happens)", placeholders: "{name} {business} {job} {dates} {phone} {link}" },
   { key: "reminder", title: "Day-before reminder", when: "The day before the crew arrives (sent each morning)", placeholders: "{name} {business} {job} {dates} {arrival} {crew} {link}" },
   { key: "on_the_way", title: "On our way", when: "When you press “On our way” on a job", placeholders: "{name} {business} {crew} {eta} {link}" },
+  { key: "started", title: "Job started", when: "Once, when work starts: the first work day begins, the crew ticks off the first checklist item, or the job is set to In progress. Sent by email, or by text if there's no email.", placeholders: "{name} {business} {job} {link}" },
   { key: "progress", title: "Progress update", when: "When you post an update (with photos) on a job", placeholders: "{name} {business} {job} {update} {link}" },
   { key: "completed", title: "Job completed", when: "When the job is marked Completed", placeholders: "{name} {business} {job} {link} {review_link} {guarantee_line}" },
 ];
@@ -49,6 +52,7 @@ const DEFAULT_MESSAGES: Record<WorkflowStep, string> = {
   visit_cancelled: "Hi {name}, our visit for your {job} on {dates} has been cancelled. We'll be in touch to find a new time. Questions? Call us at {phone}. {link}",
   reminder: "Hi {name}, a reminder that {business} arrives tomorrow between {arrival}. Please make sure we can get in and the work areas are clear: {link}",
   on_the_way: "Hi {name}, {crew} from {business} {eta}. See you soon!",
+  started: "Hi {name}, we've started work on your {job}! Follow the progress, with photos and updates, on your project page: {link}",
   progress: "Update on your {job}: {update} Photos: {link}",
   completed: "Hi {name}, your {job} is complete! Thank you for choosing {business}.{guarantee_line} Photos and details: {link}{review_line}",
 };
@@ -149,13 +153,14 @@ async function context(b: Business, jobId: string): Promise<Ctx | null> {
 }
 
 /** Text and/or email the customer, log it on the job. Returns the channels used or an error. */
-async function deliver(ctx: Ctx, kind: WorkflowStep, text: string, opts: { eventId?: string | null; note?: string | null; userId?: string | null; force?: boolean } = {}) {
+async function deliver(ctx: Ctx, kind: WorkflowStep, text: string, opts: { eventId?: string | null; note?: string | null; userId?: string | null; force?: boolean; oneChannel?: boolean } = {}) {
   const { b, job, contact } = ctx;
   const step = workflowSettings(b).steps[kind];
   const used: string[] = [];
   const problems: string[] = [];
   const phone = toE164(contact.phone);
-  if (step.sms && phone) {
+  const bySms = async () => {
+    if (!step.sms || !phone) return;
     if (contact.smsOptOut) problems.push("customer opted out of texts");
     else if (!phoneSettings(b).number || !twilioConfigured()) problems.push("texting isn't set up");
     else {
@@ -163,8 +168,9 @@ async function deliver(ctx: Ctx, kind: WorkflowStep, text: string, opts: { event
       if ("error" in r && r.error) problems.push(r.error);
       else used.push("sms");
     }
-  }
-  if (step.email && contact.email) {
+  };
+  const byEmail = async () => {
+    if (!step.email || !contact.email) return;
     if (!emailSettings(b).fromAddress || !postmarkConfigured()) problems.push("email isn't set up");
     else {
       const title = STEPS.find((s) => s.key === kind)!.title;
@@ -172,6 +178,14 @@ async function deliver(ctx: Ctx, kind: WorkflowStep, text: string, opts: { event
       if ("error" in r && r.error) problems.push(r.error);
       else used.push("email");
     }
+  };
+  if (opts.oneChannel) {
+    // Email or text, not both: email first (it costs nothing), a text only if the email didn't go.
+    await byEmail();
+    if (!used.length) await bySms();
+  } else {
+    await bySms();
+    await byEmail();
   }
   if (!phone && !contact.email) problems.push("the customer has no phone or email");
   const error = used.length ? null : problems.join("; ") || "nothing to send";
@@ -249,6 +263,58 @@ export async function sendOnTheWay(b: Business, jobId: string, etaMinutes: numbe
   const eta = etaMinutes ? `is on the way and should arrive in about ${etaMinutes} minutes` : "is on the way";
   const verb = crew.length > 1 ? eta.replace(/^is /, "are ") : eta;
   return deliver(ctx, "on_the_way", fill(s.message, { ...base(ctx), crew: crew.length ? crewText(crew) : "our crew", eta: verb }), { eventId: todays?.id ?? null, userId });
+}
+
+/** Work on the job has started: once, the link to follow its progress (email, or a text if there's no email). */
+export async function sendStarted(b: Business, jobId: string, opts: { userId?: string | null } = {}) {
+  const s = workflowSettings(b).steps.started;
+  const ctx = await context(b, jobId);
+  if (!ctx || !s.enabled || ["completed", "cancelled"].includes(ctx.job.status) || (await already(jobId, "started"))) return null;
+  return deliver(ctx, "started", fill(s.message, base(ctx)), { userId: opts.userId ?? null, oneChannel: true });
+}
+
+/** The crew started on the job (ticked the first item, or it was set to In progress): In progress + the "started" message. */
+export async function workStarted(b: Business, job: Pick<Job, "id" | "status">, userId?: string | null) {
+  if (job.status === "scheduled") await db.update(jobs).set({ status: "in_progress" }).where(eq(jobs.id, job.id));
+  if (job.status === "completed" || job.status === "cancelled") return null;
+  return sendStarted(b, job.id, { userId }).catch((e) => (console.error("started message:", e), null));
+}
+
+/**
+ * Jobs whose work started in the last day (their first customer work began, or the first checklist
+ * item was ticked) and whose customer hasn't had the "started" message: send it. Older jobs are
+ * left alone, so turning this on never messages customers about work that started long ago.
+ */
+export async function sendStartedMessages(businessId?: string) {
+  const rows = await db
+    .select({ id: jobs.id, businessId: jobs.businessId })
+    .from(jobs)
+    .where(
+      and(
+        sql`${jobs.status} in ('scheduled','in_progress')`,
+        businessId ? eq(jobs.businessId, businessId) : sql`true`,
+        sql`not exists (select 1 from ${jobUpdates} u where u.job_id = ${jobs.id} and u.kind = 'started')`,
+        sql`(
+          (select min(e.starts_at) from ${scheduleEvents} e where e.job_id = ${jobs.id} and e.type not in (${sql.join(CREW_ONLY_TYPES.map((t) => sql`${t}`), sql`, `)})) between now() - interval '1 day' and now()
+          or (select min(i.done_at) from job_checklist_items i where i.job_id = ${jobs.id}) between now() - interval '1 day' and now()
+        )`,
+      ),
+    )
+    .limit(100);
+  const cache = new Map<string, Business>();
+  let sent = 0;
+  for (const r of rows) {
+    let b = cache.get(r.businessId);
+    if (!b) {
+      [b] = await db.select().from(businesses).where(eq(businesses.id, r.businessId));
+      if (!b) continue;
+      cache.set(b.id, b);
+    }
+    if (b.archived) continue;
+    const res = await sendStarted(b, r.id).catch((e) => (console.error("started message:", e), null));
+    if (res) sent++;
+  }
+  return { sent };
 }
 
 export async function sendProgress(b: Business, jobId: string, update: string, userId: string, notify: boolean) {

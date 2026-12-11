@@ -898,7 +898,7 @@ export const jobPhotos = pgTable(
   (t) => [index("job_photos_job_idx").on(t.jobId)],
 );
 
-export type WorkflowStep = "welcome" | "scheduled" | "visit_cancelled" | "reminder" | "on_the_way" | "progress" | "completed";
+export type WorkflowStep = "welcome" | "scheduled" | "visit_cancelled" | "reminder" | "on_the_way" | "started" | "progress" | "completed";
 export type WorkflowMessage = { enabled?: boolean; sms?: boolean; email?: boolean; message?: string };
 export type WorkflowSettings = {
   steps?: Partial<Record<WorkflowStep, WorkflowMessage>>;

@@ -2,7 +2,9 @@ import { and, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { NavLink } from "@/components/NavLink";
 import { can, requireBusiness, type Permission } from "@/lib/session";
+import { after } from "next/server";
 import { advanceStartedJobs } from "@/lib/jobs";
+import { sendStartedMessages } from "@/lib/workflow";
 
 const TABS: [string, string, Permission | null][] = [
   ["", "Dashboard", "view_financials"],
@@ -24,6 +26,8 @@ export default async function BusinessLayout({ children, params }: { children: R
   const { business: b, user } = await requireBusiness(slug);
   const base = `/b/${b.slug}`;
   await advanceStartedJobs(b.id); // jobs whose scheduled work has started -> In progress
+  // ...and their customers get the link to follow the job (after the page is sent, so it never slows it down).
+  after(() => sendStartedMessages(b.id).catch((e) => console.error("started messages:", e)));
   const [{ n }] = await db
     .select({ n: sql<number>`count(*)` })
     .from(schema.leads)

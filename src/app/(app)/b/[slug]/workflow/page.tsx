@@ -189,7 +189,7 @@ function Settings({ b }: { b: Business }) {
         <label className="flex items-start gap-2 font-semibold"><input type="checkbox" name="quiet" defaultChecked={w.quiet} className="mt-1 h-4 w-4" /> Quiet updates: keep the customer up to date on their project page, not by text</label>
         <p className="text-sm text-muted">Their project page shows the job live: the schedule, checklist progress, photos and updates. With this on, the customer gets a text only when it matters, which saves texts and doesn&apos;t spam them:</p>
         <ul className="list-disc space-y-0.5 pl-5 text-sm text-muted">
-          <li><b>Always:</b> job booked (with the project page link), on our way, and job completed.</li>
+          <li><b>Always:</b> job booked (with the project page link), on our way, job started (by email, or a text only if there&apos;s no email) and job completed.</li>
           <li><b>Work scheduled:</b> the first time only, then just changes to work in the next 2 days.</li>
           <li><b>Visit cancelled:</b> only work in the next 2 days.</li>
           <li><b>Reminder:</b> before the first visit only.</li>

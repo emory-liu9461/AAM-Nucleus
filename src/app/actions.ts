@@ -23,7 +23,7 @@ import { saveStats } from "@/lib/social-sync/store";
 import { isValidTimezone } from "@/lib/availability";
 import { cancelCrewInvites } from "@/lib/staff";
 import { syncJobDates } from "@/lib/jobs";
-import { sendVisitCancelled } from "@/lib/workflow";
+import { sendStarted, sendVisitCancelled } from "@/lib/workflow";
 import { afterCompleted } from "@/lib/job-review";
 import { winLead } from "@/lib/quotes";
 import { sendMetaReply } from "@/lib/meta-inbox";
@@ -273,6 +273,8 @@ export async function updateJob(slug: string, jobId: string, form: FormData) {
   // Just finished: the customer workflow's "completed" message (with the review link), or,
   // if that's turned off, the plain review request (Settings → Review requests).
   if (status === "completed" && before?.status !== "completed") await afterCompleted(b, jobId, user.id);
+  // Work started: the customer gets the link to follow the job's progress (once).
+  if (status === "in_progress" && before?.status !== "in_progress") await sendStarted(b, jobId, { userId: user.id }).catch((e) => console.error("started message:", e));
   revalidatePath(`/b/${slug}`, "layout");
   revalidatePath("/");
 }

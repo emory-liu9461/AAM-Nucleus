@@ -3,7 +3,7 @@ import { db, schema } from "@/db";
 import { safeEqual } from "@/lib/auth";
 import { sendReviewReminders } from "@/lib/reviews";
 import { syncBusinessSocial } from "@/lib/social-sync";
-import { sendReminders } from "@/lib/workflow";
+import { sendReminders, sendStartedMessages } from "@/lib/workflow";
 import { advanceStartedJobs } from "@/lib/jobs";
 import { publishDuePosts } from "@/lib/social-posts";
 import { appBase } from "@/lib/twilio";
@@ -22,6 +22,7 @@ export async function GET(req: Request) {
   const reviews = await sendReviewReminders();
   const customerReminders = await sendReminders();
   const jobsStarted = await advanceStartedJobs();
+  const startedMessages = await sendStartedMessages();
   const socialPosts = await publishDuePosts(appBase(req.headers));
-  return Response.json({ ok: true, social, reviews, customerReminders, jobsStarted, socialPosts });
+  return Response.json({ ok: true, social, reviews, customerReminders, jobsStarted, startedMessages, socialPosts });
 }
