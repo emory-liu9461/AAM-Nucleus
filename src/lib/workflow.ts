@@ -20,6 +20,15 @@ import { customerJobTitle, defaultJobName, greetingName, jobLabel } from "./name
  *   progress   – an update with photos, posted from Nucleus
  *   completed  – job marked Completed: thank-you, photos, review link
  * Every message links to the customer's project page (/p/<token>).
+ *
+ * Quiet updates (on by default) save texts and don't spam the customer: the project page shows the
+ * job's progress live (checklist, photos, schedule), so we text only when it matters:
+ *   - welcome (the link), on_the_way and completed: always
+ *   - scheduled: the first time the job is scheduled, then only changes to work in the next 2 days
+ *   - visit_cancelled: only work in the next 2 days
+ *   - reminder: only before the first visit
+ *   - progress: only if "Also text/email the customer" is ticked when posting
+ * Anything not texted is still shown on the project page ("Updates").
  */
 
 const { jobs, contacts, jobUpdates, scheduleEvents, reviewRequests, businesses } = schema;
@@ -35,7 +44,7 @@ export const STEPS: { key: WorkflowStep; title: string; when: string; placeholde
 ];
 
 const DEFAULT_MESSAGES: Record<WorkflowStep, string> = {
-  welcome: "Hi {name}, thanks for choosing {business}! Your project ({job}) is booked. Here's your project page, with how to get ready and when we'll be there: {link}",
+  welcome: "Hi {name}, thanks for choosing {business}! Your project ({job}) is booked. Follow it on your project page: when we'll be there, how to get ready, and progress with photos as we go: {link}",
   scheduled: "Hi {name}, your {job} is scheduled for {dates}. Our crew arrives between {arrival}: {crew}. Details and prep checklist: {link}",
   visit_cancelled: "Hi {name}, our visit for your {job} on {dates} has been cancelled. We'll be in touch to find a new time. Questions? Call us at {phone}. {link}",
   reminder: "Hi {name}, a reminder that {business} arrives tomorrow between {arrival}. Please make sure we can get in and the work areas are clear: {link}",
@@ -98,6 +107,7 @@ export function workflowSettings(b: Pick<Business, "workflowSettings" | "trade">
     prepGuide: w.prepGuide?.length ? w.prepGuide : defaultPrepGuide(b.trade),
     arrivalWindowMinutes: w.arrivalWindowMinutes ?? 30,
     reminderDaysBefore: w.reminderDaysBefore ?? 1,
+    quiet: w.quiet ?? true,
   };
 }
 
@@ -177,6 +187,21 @@ const already = async (jobId: string, kind: WorkflowStep, eventId?: string) => {
   return Boolean(r);
 };
 
+/** Did a message of this kind actually go out (text or email) for the job? */
+const sentBefore = async (jobId: string, kind: WorkflowStep) => {
+  const [r] = await db.select({ id: jobUpdates.id }).from(jobUpdates).where(and(eq(jobUpdates.jobId, jobId), eq(jobUpdates.kind, kind), sql`coalesce(${jobUpdates.channels}, '') <> ''`)).limit(1);
+  return Boolean(r);
+};
+const SOON_MS = 2 * 86400e3;
+/** Quiet updates: show it on the project page without texting or emailing the customer. */
+async function pageOnly(ctx: Ctx, kind: WorkflowStep, text: string, opts: { eventId?: string | null; userId?: string | null } = {}) {
+  const [row] = await db
+    .insert(jobUpdates)
+    .values({ businessId: ctx.b.id, jobId: ctx.job.id, eventId: opts.eventId ?? null, kind, note: null, message: text, channels: "", error: null, createdById: opts.userId ?? null })
+    .returning({ id: jobUpdates.id });
+  return { id: row.id, channels: [] as string[], error: null, pageOnly: true };
+}
+
 /* ---------- the steps ---------- */
 
 export async function sendWelcome(b: Business, jobId: string, opts: { userId?: string | null; force?: boolean } = {}) {
@@ -194,7 +219,10 @@ export async function sendScheduled(b: Business, eventId: string, opts: { userId
   const ctx = await context(b, e.jobId);
   if (!ctx || !s.enabled || ["completed", "cancelled"].includes(ctx.job.status)) return null;
   const text = fill(s.message, await eventVars(ctx, e));
-  return deliver(ctx, "scheduled", opts.changed ? `Schedule change: ${text}` : text, { eventId, userId: opts.userId });
+  const msg = opts.changed ? `Schedule change: ${text}` : text;
+  // Quiet updates: text the first schedule, and changes to work in the next 2 days; the rest is on the project page.
+  if (workflowSettings(b).quiet && e.startsAt.getTime() - Date.now() > SOON_MS && (await sentBefore(e.jobId, "scheduled"))) return pageOnly(ctx, "scheduled", msg, { eventId, userId: opts.userId });
+  return deliver(ctx, "scheduled", msg, { eventId, userId: opts.userId });
 }
 
 /** Scheduled work for the job is about to be deleted: tell the customer (only for visits still to come). */
@@ -204,7 +232,9 @@ export async function sendVisitCancelled(b: Business, eventId: string, opts: { u
   const s = workflowSettings(b).steps.visit_cancelled;
   const ctx = await context(b, e.jobId);
   if (!ctx || !s.enabled || ["completed", "cancelled"].includes(ctx.job.status)) return null;
-  return deliver(ctx, "visit_cancelled", fill(s.message, await eventVars(ctx, e)), { userId: opts.userId });
+  const text = fill(s.message, await eventVars(ctx, e));
+  if (workflowSettings(b).quiet && e.startsAt.getTime() - Date.now() > SOON_MS) return pageOnly(ctx, "visit_cancelled", text, { userId: opts.userId });
+  return deliver(ctx, "visit_cancelled", text, { userId: opts.userId });
 }
 
 export async function sendOnTheWay(b: Business, jobId: string, etaMinutes: number | null, userId: string) {
@@ -277,6 +307,8 @@ export async function sendReminders() {
       if (await already(e.jobId!, "reminder", e.id)) continue;
       const ctx = await context(b, e.jobId!);
       if (!ctx || ["completed", "cancelled"].includes(ctx.job.status)) continue;
+      // Quiet updates: remind before the first visit only (the project page has the rest).
+      if (w.quiet && (await sentBefore(e.jobId!, "reminder"))) continue;
       await deliver(ctx, "reminder", fill(w.steps.reminder.message, await eventVars(ctx, e)), { eventId: e.id });
       sent++;
     }

@@ -47,6 +47,7 @@ export async function saveWorkflowSettings(slug: string, _: FormState, form: For
     prepGuide: prepGuide.length ? prepGuide : undefined,
     arrivalWindowMinutes: Number.isFinite(window) && window >= 0 && window <= 240 ? Math.round(window) : 30,
     reminderDaysBefore: [1, 2, 3].includes(before) ? before : 1,
+    quiet: form.get("quiet") === "on",
   };
   await db.update(businesses).set({ workflowSettings: settings }).where(eq(businesses.id, b.id));
   refresh(slug);

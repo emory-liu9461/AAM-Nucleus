@@ -905,6 +905,9 @@ export type WorkflowSettings = {
   prepGuide?: string[]; // "before we arrive" rules shown to the customer
   arrivalWindowMinutes?: number; // crew arrives between start and start + this
   reminderDaysBefore?: number;
+  // Quiet updates (default on): progress, schedule changes and repeat reminders go on the customer's
+  // project page instead of a text. Texts only when it matters (see lib/workflow.ts).
+  quiet?: boolean;
 };
 
 /** Before/after and finished-project photos shown on the business website. */

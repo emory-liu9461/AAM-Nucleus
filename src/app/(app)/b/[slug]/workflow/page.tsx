@@ -81,12 +81,13 @@ async function JobsView({ b, owner }: { b: Business; owner: boolean }) {
                 {STEPS.map((s) => {
                   const hits = done.filter((d) => d.kind === s.key);
                   const okHit = hits.filter((h) => h.channels);
-                  const failed = hits.length > 0 && okHit.length === 0;
+                  const onPage = hits.filter((h) => !h.channels && !h.error);
+                  const failed = hits.length > 0 && okHit.length === 0 && onPage.length === 0;
                   const off = !w.steps[s.key].enabled;
                   return (
-                    <li key={s.key} title={failed ? hits[hits.length - 1].error ?? "" : okHit.length ? `Sent ${okHit[okHit.length - 1].createdAt.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} by ${okHit[okHit.length - 1].channels}` : off ? "Turned off in Messages & rules" : "Not sent yet"}
-                      className={`rounded-full border px-2 py-1 ${okHit.length ? "border-good/40 bg-good/10" : failed ? "border-bad/40 bg-bad/10" : "border-line text-muted"}`}>
-                      {okHit.length ? "✓" : failed ? "!" : off ? "–" : "○"} {s.title}{okHit.length > 1 ? ` ×${okHit.length}` : ""}
+                    <li key={s.key} data-step={s.key} title={failed ? hits[hits.length - 1].error ?? "" : okHit.length ? `Sent ${okHit[okHit.length - 1].createdAt.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} by ${okHit[okHit.length - 1].channels}${onPage.length ? `; ${onPage.length} more on the project page only (quiet updates)` : ""}` : onPage.length ? "On the project page only (quiet updates: no text)" : off ? "Turned off in Messages & rules" : "Not sent yet"}
+                      className={`rounded-full border px-2 py-1 ${okHit.length ? "border-good/40 bg-good/10" : failed ? "border-bad/40 bg-bad/10" : onPage.length ? "border-accent/40 bg-accent/10" : "border-line text-muted"}`}>
+                      {okHit.length ? "✓" : failed ? "!" : onPage.length ? "📄" : off ? "–" : "○"} {s.title}{okHit.length > 1 ? ` ×${okHit.length}` : ""}{onPage.length ? ` · ${onPage.length} on page` : ""}
                     </li>
                   );
                 })}
@@ -122,7 +123,7 @@ async function JobsView({ b, owner }: { b: Business; owner: boolean }) {
 
                 <div className="space-y-2">
                   <div className="text-sm font-medium">Post a progress update</div>
-                  <ProgressForm slug={b.slug} jobId={job.id} />
+                  <ProgressForm slug={b.slug} jobId={job.id} quiet={w.quiet} />
                 </div>
               </div>
 
@@ -184,6 +185,18 @@ function Settings({ b }: { b: Business }) {
   const review = reviewSettings(b);
   return (
     <ActionForm action={saveWorkflowSettings.bind(null, b.slug)} submit="Save messages & rules" className="space-y-4">
+      <div className="card space-y-2" id="quiet">
+        <label className="flex items-start gap-2 font-semibold"><input type="checkbox" name="quiet" defaultChecked={w.quiet} className="mt-1 h-4 w-4" /> Quiet updates: keep the customer up to date on their project page, not by text</label>
+        <p className="text-sm text-muted">Their project page shows the job live: the schedule, checklist progress, photos and updates. With this on, the customer gets a text only when it matters, which saves texts and doesn&apos;t spam them:</p>
+        <ul className="list-disc space-y-0.5 pl-5 text-sm text-muted">
+          <li><b>Always:</b> job booked (with the project page link), on our way, and job completed.</li>
+          <li><b>Work scheduled:</b> the first time only, then just changes to work in the next 2 days.</li>
+          <li><b>Visit cancelled:</b> only work in the next 2 days.</li>
+          <li><b>Reminder:</b> before the first visit only.</li>
+          <li><b>Progress updates:</b> on the page; tick &ldquo;Also text/email the customer&rdquo; when posting one to send it.</li>
+        </ul>
+        <p className="text-xs text-muted">Everything not texted still shows on the project page under Updates. Turn this off to text every step as it happens.</p>
+      </div>
       <div className="card space-y-3">
         <h2 className="font-semibold">Before we arrive: the customer&apos;s prep guide</h2>
         <p className="text-sm text-muted">Shown on every customer&apos;s project page as a checklist. One rule per line. Clear the box to go back to the {b.trade.toLowerCase()} defaults.</p>

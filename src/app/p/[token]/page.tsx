@@ -12,14 +12,27 @@ import { greetingName, jobLabel } from "@/lib/names";
 
 /*
  * The customer's private project page (/p/<token>), linked from every workflow message:
- * how to get ready, when the crew is coming, progress updates with photos, and the review link.
+ * how to get ready, when the crew is coming, the job's progress live (the crew's checklist ticks,
+ * updates with photos and schedule changes; sign-off photos stay with the team), invoices and the review link. With quiet updates (the default),
+ * this page is how the customer follows the job, instead of a text for every step.
  */
 
 export const metadata: Metadata = { title: "Your project", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
 const { jobs, contacts, businesses, jobUpdates, jobPhotos, scheduleEvents, reviewRequests } = schema;
-const STAGES = ["Booked", "Scheduled", "In progress", "Completed"];
+const STAGES = ["Booked", "Scheduled", "In progress", "Final check", "Completed"];
+// Customer-facing checklist sections: the work itself. Set-up, protection and materials only count toward progress.
+const SHOWN = ["Scope", "Finish", "Work"];
+const UPDATE_TITLES: Record<string, string> = { progress: "Update from the crew", scheduled: "Schedule update", visit_cancelled: "Visit cancelled" };
+
+/** A schedule message as it reads on this page: no greeting, no link back to this page. */
+function onPage(message: string | null) {
+  const t = (message ?? "")
+    .replace(/\s*(Details and prep checklist:|Questions\?.*?)?\s*(https?:\/\/[^\s/]+)?\/p\/[a-f0-9]{32}\S*\s*$/, "")
+    .replace(/^(Schedule change: )?Hi [^,]+, /, "$1");
+  return t.replace(/^(Schedule change: )?([a-z])/, (_, pre: string | undefined, c: string) => (pre ?? "") + c.toUpperCase());
+}
 
 export default async function ProjectPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
@@ -36,7 +49,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ token:
   const w = workflowSettings(b);
 
   const guarantee = guaranteeDays(b);
-  const [events, updates, photos, [review], bills] = await Promise.all([
+  const [events, updates, photos, [review], bills, checklist] = await Promise.all([
     db.select().from(scheduleEvents).where(and(eq(scheduleEvents.jobId, job.id), notInArray(scheduleEvents.type, [...CREW_ONLY_TYPES]))).orderBy(asc(scheduleEvents.startsAt)),
     db.select().from(jobUpdates).where(eq(jobUpdates.jobId, job.id)).orderBy(desc(jobUpdates.createdAt)),
     db.select({ id: jobPhotos.id, updateId: jobPhotos.updateId, width: jobPhotos.width, height: jobPhotos.height }).from(jobPhotos).where(eq(jobPhotos.jobId, job.id)).orderBy(asc(jobPhotos.createdAt)),
@@ -46,14 +59,25 @@ export default async function ProjectPage({ params }: { params: Promise<{ token:
       .from(schema.invoices)
       .where(and(eq(schema.invoices.jobId, job.id), sql`${schema.invoices.status} <> 'void'`))
       .orderBy(asc(schema.invoices.issuedAt)),
+    db
+      .select({ id: schema.jobChecklistItems.id, section: schema.jobChecklistItems.section, label: schema.jobChecklistItems.label, doneAt: schema.jobChecklistItems.doneAt, position: schema.jobChecklistItems.position })
+      .from(schema.jobChecklistItems)
+      .where(and(eq(schema.jobChecklistItems.jobId, job.id), sql`${schema.jobChecklistItems.position} >= 0`))
+      .orderBy(asc(schema.jobChecklistItems.position)),
   ]);
   const crews = await crewFor(events.map((e) => e.id));
   const now = new Date();
   const upcoming = events.filter((e) => e.endsAt > now);
   const started = events.some((e) => e.startsAt <= now);
-  const stage = job.status === "completed" ? 3 : job.status === "in_progress" || started ? 2 : events.length ? 1 : 0;
-  // Progress updates (with or without a message sent) and their photos; other steps are just notices.
-  const progress = updates.filter((u) => u.kind === "progress" && (u.note || photos.some((p) => p.updateId === u.id)));
+  const itemsDone = checklist.filter((i) => i.doneAt).length;
+  const allDone = checklist.length > 0 && itemsDone === checklist.length;
+  const stage = job.status === "completed" ? 4 : allDone || job.reviewedAt ? 3 : job.status === "in_progress" || started || itemsDone > 0 ? 2 : events.length ? 1 : 0;
+  const pct = checklist.length ? Math.round((itemsDone / checklist.length) * 100) : 0;
+  const shown = checklist.filter((i) => SHOWN.includes(i.section));
+  // Updates: progress posts (with their photos) and schedule changes, texted or not (quiet updates put them here instead).
+  const progress = updates.filter((u) => (u.kind === "progress" && (u.note || photos.some((p) => p.updateId === u.id))) || ((u.kind === "scheduled" || u.kind === "visit_cancelled") && u.message));
+  const lastChange = [...checklist.map((i) => i.doneAt), ...progress.map((u) => u.createdAt)].filter((d): d is Date => Boolean(d)).sort((a, b) => b.getTime() - a.getTime())[0];
+  const stamp = (d: Date) => d.toLocaleString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   const reviewHref = review ? `/r/${review.token}` : reviewSettings(b).link || null;
   const logo = logoFor(b);
   const today = localDay(now, tz);
@@ -77,9 +101,10 @@ export default async function ProjectPage({ params }: { params: Promise<{ token:
           <p className="text-sm text-muted">Hi {greetingName(contact)}, here&apos;s your project</p>
           <h1 className="text-2xl font-bold">{jobLabel(job.name, b.trade)}</h1>
           {job.address && <p className="text-sm text-muted">{job.address}</p>}
+          {lastChange && <p className="mt-1 text-xs text-muted" data-last-update>Last update {stamp(lastChange)}. This page updates as the crew works, so check back anytime.</p>}
         </div>
 
-        <ol className="grid grid-cols-4 gap-1.5" aria-label="Project status">
+        <ol className="grid grid-cols-5 gap-1.5" aria-label="Project status" data-stage={STAGES[stage]}>
           {STAGES.map((s, i) => (
             <li key={s} aria-current={i === stage ? "step" : undefined}>
               <span className="block h-1.5 rounded-full" style={{ background: i <= stage ? b.color : "var(--color-line, #e5e7eb)" }} />
@@ -132,15 +157,43 @@ export default async function ProjectPage({ params }: { params: Promise<{ token:
           </section>
         )}
 
-        <section className="card space-y-4">
-          <h2 className="font-semibold">Progress updates</h2>
-          {progress.length === 0 && <p className="text-sm text-muted">Updates and photos from the crew will appear here.</p>}
+        {checklist.length > 0 && (
+          <section className="card space-y-3" data-progress={pct}>
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="font-semibold">Work progress</h2>
+              <span className="text-sm font-semibold">{pct}%</span>
+            </div>
+            <div className="h-2.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Work progress">
+              <div className="h-full rounded-full" style={{ width: `${pct}%`, background: b.color }} />
+            </div>
+            <p className="text-sm text-muted">
+              {itemsDone} of {checklist.length} steps done
+              {job.status === "completed" ? "." : allDone ? ". The crew has finished: we're doing a final check of the work." : itemsDone ? ", including prep and clean-up." : ". The crew ticks off each step as they go."}
+            </p>
+            {shown.length > 0 && (
+              <ul className="space-y-2">
+                {shown.map((i) => (
+                  <li key={i.id} className="text-sm" data-item={i.doneAt ? "done" : "open"}>
+                    <div className="flex items-start gap-2">
+                      <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded text-[10px] font-bold text-white" style={{ background: i.doneAt ? b.color : "transparent", border: i.doneAt ? "none" : "2px solid var(--color-line, #e5e7eb)" }} aria-hidden>{i.doneAt ? "✓" : ""}</span>
+                      <span className={`min-w-0 flex-1 ${i.doneAt ? "" : "text-muted"}`}>{i.label}{i.doneAt && <span className="ml-1 text-xs text-muted">· done {i.doneAt.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric" })}</span>}</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+
+        <section className="card space-y-4" id="updates">
+          <h2 className="font-semibold">Updates</h2>
+          {progress.length === 0 && <p className="text-sm text-muted">Updates, photos and any schedule changes from the crew will appear here.</p>}
           {progress.map((u) => {
             const pics = photos.filter((p) => p.updateId === u.id);
             return (
-              <article key={u.id} className="space-y-2 border-b border-line pb-4 last:border-0 last:pb-0">
-                <div className="text-xs text-muted">{u.createdAt.toLocaleString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</div>
-                {u.note && <p className="whitespace-pre-line text-sm">{u.note}</p>}
+              <article key={u.id} className="space-y-2 border-b border-line pb-4 last:border-0 last:pb-0" data-update={u.kind}>
+                <div className="text-xs text-muted"><span className="font-medium text-ink">{UPDATE_TITLES[u.kind] ?? "Update"}</span> · {stamp(u.createdAt)}</div>
+                {u.kind === "progress" ? u.note && <p className="whitespace-pre-line text-sm">{u.note}</p> : <p className="whitespace-pre-line text-sm">{onPage(u.message)}</p>}
                 {pics.length > 0 && (
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                     {pics.map((p) => (

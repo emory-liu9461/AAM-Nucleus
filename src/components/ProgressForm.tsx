@@ -6,7 +6,7 @@ import { postProgress } from "@/app/workflow-actions";
 import { resize } from "./PhotoUploader";
 
 /** Post a progress update with photos to the customer's project page (and text/email them). */
-export function ProgressForm({ slug, jobId }: { slug: string; jobId: string }) {
+export function ProgressForm({ slug, jobId, quiet = false }: { slug: string; jobId: string; quiet?: boolean }) {
   const router = useRouter();
   const [state, setState] = useState<{ busy: boolean; msg?: string; ok?: string; error?: string }>({ busy: false });
 
@@ -48,7 +48,7 @@ export function ProgressForm({ slug, jobId }: { slug: string; jobId: string }) {
       <textarea className="input w-full" name="note" rows={2} placeholder="e.g. Prep and priming done on the front. Painting the trim tomorrow." maxLength={1000} />
       <div className="flex flex-wrap items-center gap-3">
         <input className="text-sm" type="file" name="files" accept="image/jpeg,image/png,image/webp,image/heic" multiple aria-label="Photos" />
-        <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" name="notify" defaultChecked /> Text/email the customer</label>
+        <label className="flex items-center gap-1.5 text-sm" title={quiet ? "Quiet updates: it's on their project page either way. Ticking this sends a text (costs a text)." : undefined}><input type="checkbox" name="notify" defaultChecked={!quiet} /> {quiet ? "Also text/email the customer" : "Text/email the customer"}</label>
         <button className="btn" disabled={state.busy}>{state.busy ? state.msg : "Post update"}</button>
       </div>
       {state.error && <p className="text-sm text-bad">{state.error}</p>}

@@ -20,6 +20,7 @@ import { fmtDateTime, label } from "@/lib/format";
 import { prettyPhone } from "@/lib/twilio";
 import { isCrew } from "@/lib/session";
 import { ActionForm } from "@/components/ActionForm";
+import { workflowSettings } from "@/lib/workflow";
 import { ProgressForm } from "@/components/ProgressForm";
 import { TeamThread } from "@/components/TeamThread";
 import { TeamChatForm } from "@/components/TeamChatForm";
@@ -261,7 +262,7 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
       {job && (
         <section className="card space-y-3 text-sm">
           <div className="card-title mb-0">Progress and photos</div>
-          <ProgressForm slug={b.slug} jobId={job.id} />
+          <ProgressForm slug={b.slug} jobId={job.id} quiet={workflowSettings(b).quiet} />
           {updates.length > 0 && (
             <ul className="space-y-2 border-t border-line pt-3">
               {updates.map((u) => (
