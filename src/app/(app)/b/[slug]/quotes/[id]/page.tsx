@@ -104,12 +104,15 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
             </div>
           </div>
         )}
-        {q.status === "accepted" && <p className="text-sm text-good">Accepted. The lead is Won and the job was created{q.jobId ? <> (<Link className="underline" href={`/b/${b.slug}/jobs`}>Jobs</Link>)</> : ""}.</p>}
+        {q.status === "accepted" && <p className="text-sm text-good">Accepted. The lead is Won and the job was created{q.jobId ? <> (<Link className="underline" href={`/b/${b.slug}/jobs/${q.jobId}`}>open the job</Link>)</> : ""}.</p>}
       </section>
 
       {q.status === "accepted" && (
         <section className="card space-y-2" id="billing">
-          <div className="card-title mb-0">Payments</div>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div className="card-title mb-0">Payments</div>
+            {(q.jobId || jobForLead) && <Link className="text-xs text-accent hover:underline" href={`/b/${b.slug}/jobs/${q.jobId ?? jobForLead!.id}#invoices`}>Invoices &amp; payments on the job →</Link>}
+          </div>
           <p className="text-xs text-muted">The payment schedule the customer accepted. Bill each payment when it&apos;s due: it makes an invoice on the job for that share of the price, with tax added, due on receipt.</p>
           <ul className="space-y-1.5 text-sm">
             {paymentSchedule(q.total, q.paymentPlan ?? s.paymentPlan).map((p, i) => {

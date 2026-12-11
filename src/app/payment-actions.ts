@@ -19,7 +19,7 @@ import { PAYMENT_METHODS, joinWays, needsConfirming, paymentLabel, paymentWays, 
 import { businessTz } from "@/lib/calendar";
 import { zonedToUtc } from "@/lib/availability";
 import { greetingName, takeName } from "@/lib/names";
-import { syncInvoiceJob } from "@/lib/job-paid";
+import { setJobPaid, syncInvoiceJob } from "@/lib/job-paid";
 
 const { businesses, invoices, payments, contacts } = schema;
 
@@ -195,4 +195,14 @@ export async function removePayment(slug: string, paymentId: string, _: FormStat
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Couldn't remove it." };
   }
+}
+
+/** Tick or untick Fully paid on a job (money taken outside Nucleus). A completed job that's fully paid closes. */
+export async function markJobPaid(slug: string, jobId: string, paid: boolean) {
+  const { business: b, user } = await requireBusiness(slug, "manage_invoices");
+  const [job] = await db.select({ id: schema.jobs.id }).from(schema.jobs).where(and(eq(schema.jobs.id, jobId), eq(schema.jobs.businessId, b.id)));
+  if (!job) throw new Error("Job not found.");
+  await setJobPaid(jobId, paid, user.id);
+  revalidatePath(`/b/${slug}`, "layout");
+  revalidatePath("/");
 }

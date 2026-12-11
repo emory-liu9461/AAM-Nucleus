@@ -20,6 +20,9 @@ import { syncActualCost } from "@/lib/job-costing";
 import { canApprove, canCheck, canConfirm, confirmsBoth, reviewState } from "@/lib/job-review";
 import { JobReview } from "@/components/JobReview";
 import { JobCostCard } from "@/components/JobCostCard";
+import { JobInvoices } from "@/components/JobInvoices";
+import { appBase } from "@/lib/twilio";
+import { headers } from "next/headers";
 
 export const metadata = { title: "Job plan" };
 
@@ -88,6 +91,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
         </div>
         <div className="flex flex-wrap gap-2 text-sm">
           {job.leadId && <Link className="btn-ghost" href={`/b/${b.slug}/leads/${job.leadId}`}>Request and quote</Link>}
+          {can(user, "manage_invoices") && <a className="btn-ghost" href="#invoices">Invoices &amp; payments</a>}
           <Link className="btn-ghost" href={`/field/${job.id}`}>What the crew sees</Link>
         </div>
       </div>
@@ -133,6 +137,8 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
         <PlanGantt list={list} staff={staff} today={today} from={window.from} to={window.to} />
         <JobChecklist hours={needed ? { needed: needed.hours, booked, editHref: "#crew", fromQuote: needed.fromQuote } : null} perPerson={perPerson} jobCrew={jobCrew} jobId={job.id} list={list} canEdit people={people} staff={staff} replies={replies} slug={b.slug} tz={tz} reviewer={canApprove(user, job)} />
       </section>
+
+      {can(user, "manage_invoices") && <JobInvoices b={b} user={user} job={job} base={appBase(await headers())} tz={tz} />}
 
       <section className="card min-w-0 space-y-3" id="costing">
         <div>

@@ -181,7 +181,7 @@ export default async function InvoicesPage({ params, searchParams }: { params: P
               return (
                 <tr key={inv.id}>
                   <td><div className="font-medium">{inv.number}</div><div className="text-xs text-muted">{inv.description}{by ? ` · by ${by}` : ""}</div></td>
-                  <td><div>{first} {last}</div><div className="text-xs text-muted">{job}</div></td>
+                  <td><div>{first} {last}</div>{inv.jobId ? <Link className="text-xs text-accent hover:underline" href={`/b/${b.slug}/jobs/${inv.jobId}#invoices`} data-job-link>{job} →</Link> : <div className="text-xs text-muted">{job}</div>}</td>
                   <td className="text-muted">{fmtDate(inv.issuedAt)}</td>
                   <td className={overdue ? "text-bad" : "text-muted"}>{fmtDate(inv.dueAt)}</td>
                   <td className="text-right">
