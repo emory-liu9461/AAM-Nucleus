@@ -2,7 +2,7 @@ import type { ChecklistItem, StaffMember } from "@/db/schema";
 import { ActionForm } from "@/components/ActionForm";
 import { SignOffForm } from "@/components/SignOffForm";
 import { addItems, fillHours, removeItem, saveList, sendBackItem, toggleItem, updateItem } from "@/app/checklist-actions";
-import { HALF_HOURS, SECTIONS, SECTION_COLORS, checklistProgress, crewOf, hm12, planOrder } from "@/lib/checklist";
+import { HALF_HOURS, SECTIONS, SECTION_COLORS, checklistProgress, hm12, itemCrew, planOrder } from "@/lib/checklist";
 import { fmtYmd } from "@/lib/calendar";
 import { itemKind, type CrewReply } from "@/lib/checklist-bookings";
 
@@ -72,7 +72,7 @@ function WhoPick({ name, value, staff, jobCrew, compact = false }: { name: strin
           <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">{others.map(box)}</div>
         </details>
       )}
-      {!compact && <p className="text-xs font-normal text-muted">{jobCrew.length ? "Crew on this job first. " : ""}Tick none for anyone on the job.</p>}
+      {!compact && <p className="text-xs font-normal text-muted">{jobCrew.length ? "Everyone on the job does every item: untick anyone who isn't part of this one." : "Book crew on the job and they're all ticked here by default."}</p>}
     </div>
   );
 }
@@ -90,6 +90,7 @@ export function JobChecklist({
   staff,
   meStaffIds = [],
   jobCrew = [],
+  workCrew = [],
   hours,
   perPerson = new Map(),
   replies,
@@ -104,6 +105,7 @@ export function JobChecklist({
   staff: Person[];
   meStaffIds?: string[];
   jobCrew?: string[]; // crew booked on the job, listed first when picking who
+  workCrew?: string[]; // crew on the job's work: they do every item unless a manager unticks them
   hours?: { needed: number; booked: number; editHref?: string; fromQuote?: boolean } | null; // crew hours estimated vs assigned
   perPerson?: Map<string, number>; // crew hours booked per person on this job
   replies?: Map<string, CrewReply>; // how each person answered their upcoming days
@@ -196,7 +198,8 @@ export function JobChecklist({
             <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{title(g)} · {these.filter((r) => r.i.doneAt).length}/{these.length}</div>
             <ul className="space-y-1.5">
               {these.map(({ i, n }) => {
-                const crew = crewOf(i);
+                const crew = itemCrew(i, workCrew);
+                const left = workCrew.filter((id) => !crew.includes(id));
                 const mine = crew.some((id) => meStaffIds.includes(id));
                 const when = whenText(i);
                 return (
@@ -219,7 +222,12 @@ export function JobChecklist({
                         {i.detail && <div className="mt-0.5 whitespace-pre-wrap rounded bg-amber-500/10 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-200">{i.detail}</div>}
                         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">
                           <span className="font-semibold">🕘 {when || "Any time"}</span>
-                          {crew.length ? <span className="flex flex-wrap gap-1">{crew.map((id) => <CrewTag key={id} p={who.get(id)} you={meStaffIds.includes(id)} />)}</span> : <span className="text-muted">👷 Anyone on the job</span>}
+                          {crew.length ? (
+                            <span className="flex flex-wrap items-center gap-1" data-crew={crew.length}>
+                              {crew.map((id) => <CrewTag key={id} p={who.get(id)} you={meStaffIds.includes(id)} />)}
+                              {left.length > 0 && <span className="text-xs text-muted" data-not-on>· not {left.map((id) => who.get(id)?.name ?? "someone").join(", ")}</span>}
+                            </span>
+                          ) : <span className="text-muted" data-crew={0}>👷 {workCrew.length ? "Nobody ticked" : "Anyone on the job"}</span>}
                         </div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted">
                           <span className="flex items-center gap-1"><span className={`h-2 w-2 rounded-sm ${SECTION_COLORS[i.section] ?? "bg-gray-500"}`} />{i.section}</span>
@@ -285,7 +293,7 @@ export function JobChecklist({
       })}
       {!list.length && <p className="text-sm text-muted">No checklist yet.</p>}
 
-      {canEdit && list.length > 0 && <ChecklistTable jobId={jobId} list={list} staff={staff} jobCrew={jobCrew} />}
+      {canEdit && list.length > 0 && <ChecklistTable jobId={jobId} list={list} staff={staff} jobCrew={jobCrew} workCrew={workCrew} />}
 
       {canEdit && (
         <details className="rounded-lg border border-dashed border-line p-3" open={!list.length}>
@@ -300,7 +308,7 @@ export function JobChecklist({
             <label className="field">Section
               <select name="section" className="input" defaultValue="Scope">{SECTIONS.map((x) => <option key={x}>{x}</option>)}</select>
             </label>
-            <div className="field sm:col-span-2">Who (pick any number)<WhoPick name="assigneeIds" value={[]} staff={staff} jobCrew={jobCrew} /></div>
+            <div className="field sm:col-span-2">Who<WhoPick name="assigneeIds" value={workCrew} staff={staff} jobCrew={jobCrew} /></div>
             <div className="field">From
               <div className="flex gap-1"><input type="date" name="startDate" className="input" aria-label="Start date" /><TimeSelect name="startTime" value={null} label="Start time" /></div>
             </div>
@@ -315,7 +323,7 @@ export function JobChecklist({
 }
 
 /** The whole checklist as one editable table: what, section, from (date + time), to (date + time), who. */
-function ChecklistTable({ jobId, list, staff, jobCrew }: { jobId: string; list: ChecklistItem[]; staff: Pick<StaffMember, "id" | "name">[]; jobCrew: string[] }) {
+function ChecklistTable({ jobId, list, staff, jobCrew, workCrew }: { jobId: string; list: ChecklistItem[]; staff: Pick<StaffMember, "id" | "name">[]; jobCrew: string[]; workCrew: string[] }) {
   const rows = planOrder(list);
   const blank = [0, 1, 2];
   const row = (p: string, i: Partial<ChecklistItem> | null, n: number | null) => (
@@ -327,7 +335,7 @@ function ChecklistTable({ jobId, list, staff, jobCrew }: { jobId: string; list: 
       </td>
       <td className="px-1 py-1"><div className="flex gap-1"><input type="date" name={p + "startDate"} className="input" defaultValue={i?.startDate ?? ""} aria-label="Start date" /><TimeSelect name={p + "startTime"} value={i?.startTime ?? null} label="Start time" /></div></td>
       <td className="px-1 py-1"><div className="flex gap-1"><input type="date" name={p + "dueDate"} className="input" defaultValue={i?.dueDate ?? ""} aria-label="End date" /><TimeSelect name={p + "endTime"} value={i?.endTime ?? null} label="End time" /></div></td>
-      <td className="px-1 py-1.5"><WhoPick name={p + "assigneeIds"} value={i ? crewOf(i as ChecklistItem) : []} staff={staff} jobCrew={jobCrew} compact /></td>
+      <td className="px-1 py-1.5"><WhoPick name={p + "assigneeIds"} value={i ? itemCrew(i as ChecklistItem, workCrew) : workCrew} staff={staff} jobCrew={jobCrew} compact /></td>
       <td className="px-1 py-1 text-center">{n ? <input type="checkbox" name={p + "remove"} aria-label="Remove" className="mt-2.5" /> : null}</td>
     </tr>
   );

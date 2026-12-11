@@ -4,7 +4,7 @@ import { db, schema } from "@/db";
 import { canPlan, fieldWork, greetName, managersOf, myStaffIds } from "@/lib/field";
 import { canApprove, canCheck, canConfirm, confirmsBoth, reviewState } from "@/lib/job-review";
 import { JobReview } from "@/components/JobReview";
-import { bookedCrewHours, jobCrewIds, jobWindow, workHoursNeeded } from "@/lib/checklist";
+import { bookedCrewHours, hm12, jobCrewIds, jobWindow, planOrder, workCrewIds, workHoursNeeded } from "@/lib/checklist";
 import { crewHoursByPerson, crewReplies } from "@/lib/checklist-bookings";
 import { JobWindowForm } from "@/components/JobWindowForm";
 import { syncActualCost } from "@/lib/job-costing";
@@ -55,6 +55,18 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
   // Grouped by day (a multi-day booking under its first day), so the crew answer once per day.
   const scheduleDays = [...upcoming.reduce((m, v) => m.set(localDay(v.startsAt, tz), [...(m.get(localDay(v.startsAt, tz)) ?? []), v]), new Map<string, typeof upcoming>())];
   const myCards = await myStaffIds(user, [b]);
+  /** The same task at the same time for several people is one card with all of them on it. */
+  const sameTasks = (evs: typeof upcoming) => {
+    const out = new Map<string, { v: (typeof upcoming)[number]; team: NonNullable<ReturnType<typeof crew.get>>; by: Set<string> }>();
+    for (const v of evs) {
+      const k = [v.type, v.startsAt.getTime(), v.endsAt.getTime(), v.title ?? "", v.notes ?? ""].join("|");
+      const g = out.get(k) ?? { v, team: [], by: new Set<string>() };
+      for (const r of crew.get(v.id) ?? []) if (!g.team.some((t) => t.staffId === r.staffId)) g.team.push(r);
+      if (v.createdById) g.by.add(v.createdById);
+      out.set(k, g);
+    }
+    return [...out.values()].map((g) => ({ ...g, team: [...g.team].sort((a, z) => a.name.localeCompare(z.name)) }));
+  };
   const assigners = [...new Set(upcoming.map((v) => v.createdById).filter((x): x is string => Boolean(x)))];
   const assignedBy = new Map((assigners.length ? await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, assigners)) : []).map((u) => [u.id, u.name]));
 
@@ -89,6 +101,7 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
   // The office's instructions and the crew checklist (jobs only).
   const checklist = job ? await checklistFor(job) : [];
   const jobCrew = job ? await jobCrewIds(job.id, checklist) : [];
+  const workCrew = job ? await workCrewIds(job.id) : [];
   const crewList = job ? await db.select({ id: schema.staffMembers.id, name: schema.staffMembers.name, color: schema.staffMembers.color }).from(schema.staffMembers).where(and(eq(schema.staffMembers.businessId, b.id), eq(schema.staffMembers.active, true))) : [];
   const tickers = [...new Set([...checklist.flatMap((i) => [i.doneById, i.returnedById]), job?.reviewedById, job?.confirmedById].filter((x): x is string => Boolean(x)))];
   const managerNames = job ? (await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, [...managersOf(job), "00000000-0000-0000-0000-000000000000"]))).map((u) => u.name) : [];
@@ -96,6 +109,11 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
   const meIds = job ? myCards : [];
   // A crew member who manages this job runs its plan from here (the office uses the job's plan page).
   const managing = Boolean(job && isCrew(user) && canPlan(user, job));
+  // Owners, managers and the job's own managers see each day's checklist and who ticked what off.
+  const overseeing = Boolean(job && (isCrew(user) ? canPlan(user, job) : user.role === "owner" || user.role === "manager"));
+  const tasksOn = (d: string) =>
+    planOrder(checklist).filter((i) => (i.startDate && i.startDate <= d && (i.dueDate ?? i.startDate) >= d) || (i.doneAt && localDay(i.doneAt, tz) === d));
+  const doneTime = (t: Date) => t.toLocaleString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }) + (localDay(t, tz) === localDay(new Date(), tz) ? "" : ` ${fmtYmd(localDay(t, tz), { month: "short", day: "numeric" })}`);
   const needed = job ? await workHoursNeeded(job) : null;
   const booked = job && needed ? await bookedCrewHours(b, job.id) : 0;
   const perPerson = job ? await crewHoursByPerson(job.id, tz) : new Map<string, number>();
@@ -181,13 +199,13 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
                 {answer === "yes" && <span className="rounded-full bg-good/15 px-2 py-0.5 text-xs font-medium text-good">✓ You confirmed</span>}
                 {answer === "no" && <span className="rounded-full bg-bad/15 px-2 py-0.5 text-xs font-medium text-bad">✗ You can&apos;t make it</span>}
               </div>
-              {evs.map((v) => (
-                <div key={v.id} className="rounded-lg border border-line p-2.5">
+              {sameTasks(evs).map(({ v, team, by }) => (
+                <div key={v.id} className="rounded-lg border border-line p-2.5" data-task={team.length}>
                   <div className="font-medium">{v.type === "site_visit" ? "Site visit" : v.type === "job_work" ? "Job work" : BLOCK_KINDS[v.type as keyof typeof BLOCK_KINDS] ?? label(v.type)} · {whenLabel(v, tz)}{v.type !== "site_visit" && v.type !== "job_work" && v.title ? ` · ${v.title}` : ""}</div>
                   <div className="text-xs text-muted">
                     Team:{" "}
-                    {(crew.get(v.id) ?? []).length === 0 && "nobody assigned"}
-                    {(crew.get(v.id) ?? []).map((r, k) => (
+                    {team.length === 0 && "nobody assigned"}
+                    {team.map((r, k) => (
                       <span key={r.staffId}>
                         {k > 0 && ", "}
                         {r.name}{r.role ? ` (${r.role})` : ""}
@@ -195,11 +213,36 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
                         {r.response === "no" && <span className="text-bad" title={r.responseNote ?? "Can't make it"}> ✗ can&apos;t make it{r.responseNote ? `: ${r.responseNote}` : ""}</span>}
                       </span>
                     ))}
-                    {v.createdById && assignedBy.get(v.createdById) ? ` · assigned by ${assignedBy.get(v.createdById)}` : ""}
+                    {[...by].some((u) => assignedBy.get(u)) ? ` · assigned by ${[...by].map((u) => assignedBy.get(u)).filter(Boolean).join(", ")}` : ""}
                   </div>
                   {v.notes && <p className="mt-1 whitespace-pre-wrap text-xs">{v.notes}</p>}
                 </div>
               ))}
+              {overseeing && tasksOn(d).length > 0 && (() => {
+                const ts = tasksOn(d);
+                const n = ts.filter((i) => i.doneAt).length;
+                return (
+                  <details className="rounded-lg border border-line bg-bg/40 p-2.5" data-day-tasks={d} open={n > 0}>
+                    <summary className="cursor-pointer text-xs font-semibold">
+                      ✅ Checklist for this day · <span data-day-done>{n} of {ts.length} checked off</span>
+                    </summary>
+                    <ul className="mt-1.5 space-y-1 text-xs">
+                      {ts.map((i) => (
+                        <li key={i.id} className="flex items-start gap-1.5" data-day-task={i.doneAt ? "done" : "open"}>
+                          <span className={i.doneAt ? "text-good" : "text-muted"}>{i.doneAt ? "✓" : "○"}</span>
+                          <span className="min-w-0">
+                            <span className={i.doneAt ? "" : "text-muted"}>{i.label}</span>
+                            {i.doneAt ? (
+                              <span className="text-good"> · {i.doneById ? tickedBy.get(i.doneById) ?? "someone" : "someone"}, {doneTime(i.doneAt)}</span>
+                            ) : i.startTime ? <span className="text-muted"> · due {hm12(i.endTime ?? i.startTime)}</span> : null}
+                            {i.returnedAt && !i.doneAt && <span className="text-bad"> · sent back</span>}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                );
+              })()}
               {answer !== undefined && !viewer && (
                 <div className="flex flex-wrap items-start gap-2">
                   {answer !== "yes" && (
@@ -244,8 +287,8 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
           </div>
           {review?.stage !== "ready" && review?.stage !== "checked" && reviewBox}
           {managing && window && <JobWindowForm slug={b.slug} jobId={job.id} start={window.from} end={window.to} workHours={job.workHours} quoteHours={needed?.fromQuote ? needed.hours : null} />}
-          {checklist.some((i) => i.startDate) && <PlanGantt list={checklist} staff={crewList} today={localDay(new Date(), tz)} from={window?.from} to={window?.to} />}
-          <JobChecklist perPerson={perPerson} hours={needed ? { needed: needed.hours, booked, editHref: managing ? "#crew" : undefined } : null} jobCrew={jobCrew} jobId={job.id} list={checklist} canEdit={managing} people={tickedBy} staff={crewList} meStaffIds={meIds} replies={replies} slug={b.slug} tz={tz} reviewer={!viewer && canApprove(user, job)} />
+          {checklist.some((i) => i.startDate) && <PlanGantt workCrew={workCrew} list={checklist} staff={crewList} today={localDay(new Date(), tz)} from={window?.from} to={window?.to} />}
+          <JobChecklist perPerson={perPerson} hours={needed ? { needed: needed.hours, booked, editHref: managing ? "#crew" : undefined } : null} jobCrew={jobCrew} workCrew={workCrew} jobId={job.id} list={checklist} canEdit={managing} people={tickedBy} staff={crewList} meStaffIds={meIds} replies={replies} slug={b.slug} tz={tz} reviewer={!viewer && canApprove(user, job)} />
         </section>
       )}
 

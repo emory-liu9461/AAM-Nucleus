@@ -2,14 +2,15 @@ import { and, eq, gt, inArray, lt, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { ChecklistItem } from "@/db/schema";
 import { addDays, atLocal, businessTz, localDay, localTime, occurrences } from "./calendar";
-import { crewOf } from "./checklist";
+import { crewOf, itemCrew, workCrewIds } from "./checklist";
 import { cancelCrewInvites, saveCrew } from "./staff";
 import { syncJobDates } from "./jobs";
 
 /*
- * The checklist is the crew's schedule: an item with a time (from and to) and crew members books
- * those people for that time, every day it covers. Overlapping items for the same person are booked
- * once. Prep and travel items with nobody ticked go to whoever works on the job that day.
+ * The checklist is the crew's schedule: an item with a time (from and to) books its crew (the people
+ * picked, or else everyone on the job's work except anyone unticked) for that time, every day it covers. Overlapping items for the same person are booked
+ * once. Prep and travel items with nobody picked by hand go to whoever works on the job that day,
+ * except anyone a manager unticked.
  * Bookings made here are marked fromChecklist and kept in step with the list.
  */
 
@@ -30,7 +31,7 @@ const hm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${Stri
 type Block = { staffId: string; kind: Kind; day: string; from: number; to: number; title: string; notes: string | null };
 
 /** The bookings the checklist asks for. */
-export function wantedBlocks(list: ChecklistItem[]): Block[] {
+export function wantedBlocks(list: ChecklistItem[], workCrew: string[] = []): Block[] {
   type Span = { from: number; to: number; title: string; notes: string | null };
   const per = new Map<string, Span[]>(); // staff|kind|day → spans
   const add = (staffId: string, kind: Kind, day: string, s: Span) => {
@@ -47,14 +48,15 @@ export function wantedBlocks(list: ChecklistItem[]): Block[] {
   const workers = new Map<string, Set<string>>(); // day → staff on site
   for (const i of timed.filter((x) => itemKind(x) === "job_work"))
     for (const d of days(i))
-      for (const s of crewOf(i)) {
+      for (const s of itemCrew(i, workCrew)) {
         add(s, "job_work", d, { from: mins(i.startTime!), to: mins(i.endTime!), title: i.label, notes: i.detail });
         workers.set(d, (workers.get(d) ?? new Set()).add(s));
       }
   for (const i of timed.filter((x) => itemKind(x) !== "job_work")) {
     const kind = itemKind(i);
     for (const d of days(i)) {
-      const crew = crewOf(i).length ? crewOf(i) : kind === "materials" ? [] : [...(workers.get(d) ?? [])];
+      const out = new Set(i.excludedIds ?? []);
+      const crew = crewOf(i).length ? crewOf(i) : kind === "materials" ? [] : [...(workers.get(d) ?? [])].filter((s) => !out.has(s));
       for (const s of crew) add(s, kind, d, { from: mins(i.startTime!), to: mins(i.endTime!), title: i.label, notes: i.detail });
     }
   }
@@ -87,7 +89,7 @@ export async function syncChecklistBookings(jobId: string, opts: { userId?: stri
   const tz = businessTz(b);
   const list = await db.select().from(items).where(eq(items.jobId, jobId));
   const staffOk = new Set((await db.select({ id: staffMembers.id }).from(staffMembers).where(eq(staffMembers.businessId, b.id))).map((r) => r.id));
-  const want = wantedBlocks(list).filter((w) => staffOk.has(w.staffId));
+  const want = wantedBlocks(list, await workCrewIds(jobId)).filter((w) => staffOk.has(w.staffId));
   const key = (staffId: string, kind: string, start: Date, end: Date) => `${staffId}|${kind}|${start.toISOString()}|${end.toISOString()}`;
   const wantKeys = new Map(want.map((w) => [key(w.staffId, w.kind, atLocal(w.day, hm(w.from), tz), atLocal(w.day, hm(w.to), tz)), w]));
 

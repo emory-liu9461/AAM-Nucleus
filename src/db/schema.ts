@@ -307,7 +307,9 @@ export const jobChecklistItems = pgTable(
     startDate: date("start_date"),
     dueDate: date("due_date"),
     assigneeId: uuid("assignee_id").references(() => staffMembers.id, { onDelete: "set null" }), // the first of assigneeIds
-    assigneeIds: uuid("assignee_ids").array().notNull().default(sql`'{}'::uuid[]`), // everyone on this item
+    assigneeIds: uuid("assignee_ids").array().notNull().default(sql`'{}'::uuid[]`), // everyone on this item, when picked by hand
+    // With nobody picked by hand, the whole job crew does the item, except these (unticked by a manager).
+    excludedIds: uuid("excluded_ids").array().notNull().default(sql`'{}'::uuid[]`),
     // Planned as days of the job (1 = the first day, 0 = the day before): the dates follow the job's start date.
     startDay: integer("start_day"),
     endDay: integer("end_day"),

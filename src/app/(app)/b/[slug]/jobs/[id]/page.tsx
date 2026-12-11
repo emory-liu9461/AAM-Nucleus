@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { and, asc, eq, inArray, or } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { can, requireBusinessPage } from "@/lib/session";
-import { bookedCrewHours, checklistFor, checklistProgress, jobCrewIds, jobWindow, planStart, workHoursNeeded } from "@/lib/checklist";
+import { bookedCrewHours, checklistFor, checklistProgress, jobCrewIds, jobWindow, workCrewIds, planStart, workHoursNeeded } from "@/lib/checklist";
 import { crewHoursByPerson, crewReplies } from "@/lib/checklist-bookings";
 import { businessTz, fmtYmd, localDay } from "@/lib/calendar";
 import { fullName } from "@/lib/names";
@@ -46,6 +46,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
 
   const list = await checklistFor(job);
   const jobCrew = await jobCrewIds(job.id, list);
+  const workCrew = await workCrewIds(job.id);
   const staff = await db.select({ id: staffMembers.id, name: staffMembers.name, color: staffMembers.color }).from(staffMembers).where(and(eq(staffMembers.businessId, b.id), eq(staffMembers.active, true))).orderBy(asc(staffMembers.name));
   const needed = await workHoursNeeded(job);
   const booked = await bookedCrewHours(b, job.id);
@@ -134,8 +135,8 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
         </div>
         {review.stage !== "ready" && review.stage !== "checked" && reviewBox}
         <JobWindowForm slug={b.slug} jobId={job.id} start={window.from} end={window.to} workHours={job.workHours} quoteHours={needed?.fromQuote ? needed.hours : null} />
-        <PlanGantt list={list} staff={staff} today={today} from={window.from} to={window.to} />
-        <JobChecklist hours={needed ? { needed: needed.hours, booked, editHref: "#crew", fromQuote: needed.fromQuote } : null} perPerson={perPerson} jobCrew={jobCrew} jobId={job.id} list={list} canEdit people={people} staff={staff} replies={replies} slug={b.slug} tz={tz} reviewer={canApprove(user, job)} />
+        <PlanGantt workCrew={workCrew} list={list} staff={staff} today={today} from={window.from} to={window.to} />
+        <JobChecklist hours={needed ? { needed: needed.hours, booked, editHref: "#crew", fromQuote: needed.fromQuote } : null} perPerson={perPerson} jobCrew={jobCrew} workCrew={workCrew} jobId={job.id} list={list} canEdit people={people} staff={staff} replies={replies} slug={b.slug} tz={tz} reviewer={canApprove(user, job)} />
       </section>
 
       {can(user, "manage_invoices") && <JobInvoices b={b} user={user} job={job} base={appBase(await headers())} tz={tz} />}

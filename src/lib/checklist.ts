@@ -207,6 +207,31 @@ export async function fillPlan(job: Pick<Job, "id" | "startDate" | "endDate" | "
 export const crewOf = (i: Pick<ChecklistItem, "assigneeId" | "assigneeIds">) => (i.assigneeIds?.length ? i.assigneeIds : i.assigneeId ? [i.assigneeId] : []);
 
 /**
+ * Who does an item: the people picked by hand, or else everyone on the job's work (`workCrew`)
+ * except those a manager unticked.
+ */
+export function itemCrew(i: Pick<ChecklistItem, "assigneeId" | "assigneeIds" | "excludedIds">, workCrew: string[]) {
+  const own = crewOf(i);
+  if (own.length) return own;
+  const out = new Set(i.excludedIds ?? []);
+  return workCrew.filter((id) => !out.has(id));
+}
+
+/**
+ * How to store the people ticked for an item. Everyone ticked is on the job's work: the item follows
+ * the job's crew, minus whoever was unticked (so people added to the job later do it too). Anyone
+ * ticked who isn't on the work: exactly the ticked people.
+ */
+export function crewToSave(ticked: string[], workCrew: string[]) {
+  const on = new Set(workCrew);
+  if (ticked.every((id) => on.has(id))) {
+    const keep = new Set(ticked);
+    return { assigneeIds: [] as string[], assigneeId: null, excludedIds: workCrew.filter((id) => !keep.has(id)) };
+  }
+  return { assigneeIds: ticked, assigneeId: ticked[0] ?? null, excludedIds: [] as string[] };
+}
+
+/**
  * The job's window: its start date (or the assumed one) to whichever is later, its end date or the
  * plan's last working day, so a job booked only on day 1 still shows the days its plan covers.
  */
@@ -227,6 +252,21 @@ export async function bookedCrewHours(b: Business, jobId: string) {
   let m = 0;
   for (const r of rows) for (const o of occurrences(r.e, tz)) m += (o.end.getTime() - o.start.getTime()) / 60000;
   return Math.round((m / 60) * 10) / 10;
+}
+
+/**
+ * The crew on the job's work: everyone booked on the job's schedule by hand (not the bookings the
+ * checklist makes itself). By default they do every checklist item.
+ */
+export async function workCrewIds(jobId: string) {
+  const rows = await db
+    .selectDistinct({ id: schema.eventStaff.staffId, name: schema.staffMembers.name })
+    .from(schema.eventStaff)
+    .innerJoin(schema.scheduleEvents, eq(schema.scheduleEvents.id, schema.eventStaff.eventId))
+    .innerJoin(schema.staffMembers, eq(schema.staffMembers.id, schema.eventStaff.staffId))
+    .where(and(eq(schema.scheduleEvents.jobId, jobId), eq(schema.scheduleEvents.fromChecklist, false), eq(schema.staffMembers.active, true)))
+    .orderBy(asc(schema.staffMembers.name));
+  return rows.map((r) => r.id);
 }
 
 /** Crew members on the job: booked on it (any kind of time) or already on one of its checklist items. */

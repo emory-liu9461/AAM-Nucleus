@@ -6,7 +6,7 @@ import { db, schema } from "@/db";
 import type { FormState } from "@/app/auth-actions";
 import { canPlan, fieldWork } from "@/lib/field";
 import { can, getSession } from "@/lib/session";
-import { SECTIONS, addSuggestedTimeline, bookedCrewHours, checklistFor, crewOf, fillPlan, jobWindow, planStart, workHoursNeeded } from "@/lib/checklist";
+import { SECTIONS, addSuggestedTimeline, bookedCrewHours, checklistFor, crewOf, crewToSave, fillPlan, jobWindow, planStart, workHoursNeeded, workCrewIds } from "@/lib/checklist";
 import { addDays as addDay, atLocal, businessTz, localDay } from "@/lib/calendar";
 import { bookingNote, syncChecklistBookings, workedDays } from "@/lib/checklist-bookings";
 import { DEFAULT_PREP, usualTravel } from "@/lib/travel";
@@ -73,13 +73,14 @@ function clock(t: string) {
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
-/** The picked crew members (form field `name`, several allowed) that belong to this business, in order. */
-async function crewPicked(businessId: string, form: FormData, name = "assigneeIds") {
+/**
+ * The crew ticked for an item (form field `name`, several allowed) that belong to this business,
+ * stored as "the job's crew minus the unticked" when they're all on the job's work.
+ */
+async function crewPicked(businessId: string, jobId: string, form: FormData, name = "assigneeIds") {
   const ids = [...new Set(form.getAll(name).map(String).filter((v) => /^[0-9a-f-]{36}$/.test(v)))].slice(0, 20);
-  if (!ids.length) return { assigneeIds: [] as string[], assigneeId: null };
-  const ok = new Set((await db.select({ id: schema.staffMembers.id }).from(schema.staffMembers).where(and(eq(schema.staffMembers.businessId, businessId), inArray(schema.staffMembers.id, ids)))).map((r) => r.id));
-  const assigneeIds = ids.filter((id) => ok.has(id));
-  return { assigneeIds, assigneeId: assigneeIds[0] ?? null };
+  const ok = ids.length ? new Set((await db.select({ id: schema.staffMembers.id }).from(schema.staffMembers).where(and(eq(schema.staffMembers.businessId, businessId), inArray(schema.staffMembers.id, ids)))).map((r) => r.id)) : new Set<string>();
+  return crewToSave(ids.filter((id) => ok.has(id)), await workCrewIds(jobId));
 }
 
 /** Tick or untick an item (with an optional note, e.g. "customer changed it to the east wall"). */
@@ -248,7 +249,7 @@ export async function addItems(jobId: string, _: FormState, form: FormData): Pro
   const detail = String(form.get("detail") ?? "").trim().slice(0, 1000) || null;
   const t = timing(form);
   if ("error" in t) return { error: t.error };
-  const crew = await crewPicked(w.business.id, form);
+  const crew = await crewPicked(w.business.id, jobId, form);
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 100);
   if (!lines.length) return { error: "Write what needs doing." };
   await checklistFor(w.job!); // make sure the default list exists first, so it isn't skipped later
@@ -300,7 +301,7 @@ export async function updateItem(jobId: string, itemId: string, _: FormState, fo
   const moved = !was || was.startDate !== start || was.dueDate !== due;
   await db
     .update(items)
-    .set({ ...(moved ? { startDay: null, endDay: null } : {}), label, detail: String(form.get("detail") ?? "").trim().slice(0, 1000) || null, ...t, ...(await crewPicked(w.business.id, form)), ...(section ? { section } : {}) })
+    .set({ ...(moved ? { startDay: null, endDay: null } : {}), label, detail: String(form.get("detail") ?? "").trim().slice(0, 1000) || null, ...t, ...(await crewPicked(w.business.id, jobId, form)), ...(section ? { section } : {}) })
     .where(and(eq(items.id, itemId), eq(items.jobId, jobId)));
   const note = await rebook(w);
   done(w);
@@ -322,10 +323,8 @@ export async function saveList(jobId: string, _: FormState, form: FormData): Pro
   const w = await access(jobId, true);
   const have = await db.select().from(items).where(eq(items.jobId, jobId));
   const staffIds = new Set((await db.select({ id: schema.staffMembers.id }).from(schema.staffMembers).where(eq(schema.staffMembers.businessId, w.business.id))).map((r) => r.id));
-  const who = (p: string) => {
-    const assigneeIds = [...new Set(form.getAll(p + "assigneeIds").map(String))].filter((id) => staffIds.has(id)).slice(0, 20);
-    return { assigneeIds, assigneeId: assigneeIds[0] ?? null };
-  };
+  const workCrew = await workCrewIds(jobId);
+  const who = (p: string) => crewToSave([...new Set(form.getAll(p + "assigneeIds").map(String))].filter((id) => staffIds.has(id)).slice(0, 20), workCrew);
   const sec = (v: FormDataEntryValue | null, was = "Scope") => ((SECTIONS as readonly string[]).includes(String(v)) ? String(v) : was);
   const updates: { id: string; set: Partial<typeof items.$inferInsert> }[] = [];
   const removes: string[] = [];

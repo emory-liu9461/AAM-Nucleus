@@ -1,6 +1,6 @@
 import type { ChecklistItem, StaffMember } from "@/db/schema";
 import { addDays, fmtYmd } from "@/lib/calendar";
-import { SECTION_COLORS, crewOf, hm12, planOrder } from "@/lib/checklist";
+import { SECTION_COLORS, hm12, itemCrew, planOrder } from "@/lib/checklist";
 
 const DAY_W = 252; // px per day (18 px an hour)
 const LABEL_W = 170;
@@ -22,8 +22,10 @@ export function PlanGantt({
   today,
   from,
   to,
+  workCrew = [],
 }: {
   list: ChecklistItem[];
+  workCrew?: string[]; // the job's crew: everyone does an item unless picked or unticked
   staff: Pick<StaffMember, "id" | "name">[];
   today: string;
   from?: string | null; // the job's first and last days, so the chart covers all of it
@@ -75,7 +77,7 @@ export function PlanGantt({
             const a = i.startDate ? idx(i.startDate) + frac(mins(i.startTime, DAY_FROM)) : 0;
             const z = i.startDate ? idx(i.dueDate ?? i.startDate) + frac(mins(i.endTime, i.startTime && !i.endTime ? mins(i.startTime, 0) + 60 : DAY_TO)) : 0;
             const when = i.startTime ? `${hm12(i.startTime)}${i.endTime ? `–${hm12(i.endTime)}` : ""}` : "";
-            const name = crewOf(i).map((id) => who.get(id)).filter(Boolean).join(", ");
+            const name = itemCrew(i, workCrew).map((id) => who.get(id)).filter(Boolean).join(", ");
             return (
               <div key={i.id} className="relative flex h-8 items-center border-b border-line/50 last:border-b-0">
                 <div className={`sticky left-0 z-10 flex h-full shrink-0 items-center gap-1.5 bg-panel px-2 ${i.doneAt ? "text-muted line-through" : ""}`} style={{ width: LABEL_W }} title={i.label}>
