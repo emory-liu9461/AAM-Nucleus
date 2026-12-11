@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { CREW_PATHS, isCrew, requireSession } from "@/lib/session";
 import { teamUnread } from "@/lib/team-chat";
+import { customerWaiting } from "@/lib/field-alerts";
 import { pendingMigrations } from "@/lib/db-health";
 import { unreadCount } from "@/lib/messages";
 
@@ -27,13 +28,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     const path = (await headers()).get("x-nucleus-path") ?? "/";
     if (!CREW_PATHS.some((p) => path === p || path.startsWith(p + "/"))) redirect("/field");
   }
-  const [unread, chatUnread] = await Promise.all([
+  const [unread, chatUnread, fieldWaiting] = await Promise.all([
     isCrew(user) ? 0 : unreadCount(user.id, businesses).catch(() => 0),
     teamUnread(user, businesses).catch(() => 0),
+    customerWaiting(user, businesses).then((x) => x.size).catch(() => 0),
   ]);
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
-      <Sidebar businesses={businesses} user={user} unread={unread} chatUnread={chatUnread} />
+      <Sidebar businesses={businesses} user={user} unread={unread} chatUnread={chatUnread} fieldWaiting={fieldWaiting} />
       <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>
     </div>
   );

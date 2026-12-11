@@ -15,7 +15,7 @@ import { TeamChatForm } from "@/components/TeamChatForm";
 import { ThreadSeen } from "@/components/ThreadSeen";
 import { AiPreviews } from "@/components/AiPreviews";
 import { visualsFor } from "@/lib/visuals";
-import { fieldMessageCustomer, fieldOnTheWay } from "@/app/field-actions";
+import { fieldCall, fieldMessageCustomer, fieldOnTheWay } from "@/app/field-actions";
 
 export const metadata = { title: "Job · Field app" };
 
@@ -45,6 +45,17 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
     .where(and(eq(schema.inboxMessages.businessId, b.id), eq(schema.inboxMessages.contactId, c.id), lead ? eq(schema.inboxMessages.leadId, lead.id) : sql`${schema.inboxMessages.createdAt} > now() - interval '30 days'`))
     .orderBy(desc(schema.inboxMessages.createdAt))
     .limit(30);
+  const senders = new Map((await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, [...new Set(inbox.map((m) => m.sentById).filter((x): x is string => Boolean(x)))].concat("00000000-0000-0000-0000-000000000000")))).map((u) => [u.id, u.name]));
+  // Has the customer written since our last reply and since I last looked? Then mark it seen.
+  const custKey = lead ? `cust:${lead.id}` : null;
+  const [seen] = custKey ? await db.select().from(schema.teamReads).where(and(eq(schema.teamReads.userId, user.id), eq(schema.teamReads.thread, custKey))) : [];
+  const lastIn = inbox.find((m) => m.direction === "in");
+  const lastOut = inbox.find((m) => m.direction === "out");
+  const customerWaiting = Boolean(lastIn && lastIn.createdAt > (lastOut?.createdAt ?? new Date(0)));
+  const unseen = Boolean(lastIn && customerWaiting && lastIn.createdAt > (seen?.readAt ?? new Date(0)));
+  if (custKey) await markThreadRead(user.id, custKey);
+  // The phone on my crew card, for calls from the main line.
+  const [me] = await db.select({ phone: schema.staffMembers.phone }).from(schema.staffMembers).where(and(eq(schema.staffMembers.businessId, b.id), sql`lower(${schema.staffMembers.email}) = ${user.email.toLowerCase()}`));
   const updates = job ? await db.select().from(schema.jobUpdates).where(eq(schema.jobUpdates.jobId, job.id)).orderBy(desc(schema.jobUpdates.createdAt)).limit(10) : [];
   const photos = updates.length ? await db.select({ id: schema.jobPhotos.id, updateId: schema.jobPhotos.updateId }).from(schema.jobPhotos).where(inArray(schema.jobPhotos.updateId, updates.map((u) => u.id))) : [];
 
@@ -78,11 +89,29 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
         {c.phone && <div>📞 {prettyPhone(c.phone)}</div>}
         <div className="flex flex-wrap gap-2 pt-1">
           {maps && <a className="btn" href={maps} target="_blank" rel="noreferrer">Directions</a>}
-          {c.phone && <a className="btn-ghost" href={`tel:${c.phone}`}>Call</a>}
           {c.phone && <a className="btn-ghost" href="#customer">Text</a>}
           <a className="btn-ghost" href="#team">Team chat</a>
         </div>
+        {c.phone && (
+          <details className="border-t border-line pt-2">
+            <summary className="cursor-pointer font-medium text-accent">📞 Call from the main line</summary>
+            <ActionForm action={fieldCall.bind(null, id)} submit="Call now" pendingText="Calling…" className="mt-2 flex flex-wrap items-end gap-2">
+              <label className="field min-w-0 flex-1">Ring my phone<input className="input" name="yourPhone" type="tel" defaultValue={me?.phone ? prettyPhone(me.phone) : ""} placeholder="Your cell" required /></label>
+            </ActionForm>
+            <p className="mt-1 text-xs text-muted">
+              Your phone rings first, then the customer sees {b.name}&apos;s number, and the call is logged.{" "}
+              <a className="underline" href={`tel:${c.phone}`}>Call from my own phone instead</a> (not logged).
+            </p>
+          </details>
+        )}
       </section>
+
+      {customerWaiting && (
+        <a href="#customer" className={`card block border-accent/50 text-sm ${unseen ? "bg-accent/10" : ""}`}>
+          <span className="font-semibold">💬 {[c.firstName, c.lastName].filter(Boolean).join(" ") && greetName(c) !== "there" ? c.firstName : "The customer"} replied</span> and is waiting for an answer:{" "}
+          <span className="italic">&ldquo;{lastIn!.body.slice(0, 140)}&rdquo;</span>
+        </a>
+      )}
 
       <section className="card space-y-2 text-sm">
         <div className="card-title mb-0">Schedule</div>
@@ -143,14 +172,14 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
       <section className="card flex flex-col p-0 text-sm" id="customer">
         <div className="border-b border-line p-3">
           <div className="card-title mb-0">Customer messages</div>
-          <p className="text-xs text-muted">Sent from {b.name}&apos;s number, so the office sees everything too.</p>
+          <p className="text-xs text-muted">Sent from {b.name}&apos;s main line. Everything is logged under this job, and the office sees it too.</p>
         </div>
         <div className="max-h-72 space-y-2 overflow-y-auto bg-bg p-3">
           {inbox.length === 0 && <p className="text-center text-xs text-muted">No messages about this job yet.</p>}
           {[...inbox].reverse().map((m) => (
             <div key={m.id} className={`flex flex-col ${m.direction === "out" ? "items-end" : "items-start"}`}>
               <div className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3 py-1.5 ${m.direction === "out" ? "bg-accent text-white" : "border border-line bg-panel"}`}>{m.body}</div>
-              <span className="mt-0.5 text-[11px] text-muted">{CH[m.channel] ?? m.channel} · {m.direction === "in" ? "Customer" : m.author === "assistant" ? "AI assistant" : "Team"} · {fmtDateTime(m.createdAt)}</span>
+              <span className="mt-0.5 text-[11px] text-muted">{CH[m.channel] ?? m.channel} · {m.direction === "in" ? "Customer" : m.author === "assistant" ? "AI assistant" : (m.sentById && senders.get(m.sentById)) || "Team"} · {fmtDateTime(m.createdAt)}</span>
             </div>
           ))}
         </div>

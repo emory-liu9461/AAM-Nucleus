@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireSession, isCrew } from "@/lib/session";
 import { fieldVisits, myStaffIds, type Visit } from "@/lib/field";
+import { customerWaiting } from "@/lib/field-alerts";
 import { addDays, atLocal, businessTz, fmtDay, fmtTime, fmtYmd, localDay } from "@/lib/calendar";
 import { label } from "@/lib/format";
 import { prettyPhone } from "@/lib/twilio";
@@ -18,6 +19,7 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
   const from = atLocal(today, "00:00", tz);
   const to = atLocal(addDays(today, 15), "00:00", tz);
   const visits = await fieldVisits(s, { mine: view === "mine", from, to });
+  const waiting = await customerWaiting(s.user, s.businesses);
   const todays = visits.filter((v) => v.day === today);
   const later = visits.filter((v) => v.day > today);
   const byDay = new Map<string, Visit[]>();
@@ -47,7 +49,7 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
 
       <section className="space-y-2">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">Today · {todays.length}</h2>
-        {todays.length === 0 ? <p className="card text-sm text-muted">Nothing scheduled today.</p> : todays.map((v) => <VisitCard key={v.eventId + v.day} v={v} tz={businessTz(v.business)} />)}
+        {todays.length === 0 ? <p className="card text-sm text-muted">Nothing scheduled today.</p> : todays.map((v) => <VisitCard key={v.eventId + v.day} v={v} tz={businessTz(v.business)} replied={waiting.has(v.work.id) || waiting.has(v.leadId ?? "")} />)}
       </section>
 
       <section className="space-y-4">
@@ -56,7 +58,7 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
         {[...byDay].map(([day, list]) => (
           <div key={day} className="space-y-2">
             <div className="text-sm font-semibold">{fmtDay(list[0].start, businessTz(list[0].business))}</div>
-            {list.map((v) => <VisitCard key={v.eventId + v.day} v={v} tz={businessTz(v.business)} />)}
+            {list.map((v) => <VisitCard key={v.eventId + v.day} v={v} tz={businessTz(v.business)} replied={waiting.has(v.work.id) || waiting.has(v.leadId ?? "")} />)}
           </div>
         ))}
       </section>
@@ -64,7 +66,7 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
   );
 }
 
-function VisitCard({ v, tz }: { v: Visit; tz: string }) {
+function VisitCard({ v, tz, replied }: { v: Visit; tz: string; replied: boolean }) {
   const where = v.work.address ?? v.customer.address;
   return (
     <Link href={`/field/${v.work.id}`} className="card block space-y-1.5 p-3 hover:border-accent">
@@ -82,6 +84,7 @@ function VisitCard({ v, tz }: { v: Visit; tz: string }) {
         {v.customer.phone && ` · ${prettyPhone(v.customer.phone)}`}
         {where && <div className="truncate">📍 {where}</div>}
       </div>
+      {replied && <div className="text-sm font-semibold text-accent">💬 Customer replied, waiting for an answer</div>}
       {v.crew.length > 0 && <div className="text-xs text-muted">Team: {v.crew.map((c) => (c.mine ? `${c.name} (you)` : c.name)).join(", ")}</div>}
     </Link>
   );

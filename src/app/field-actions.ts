@@ -6,9 +6,11 @@ import { db, schema } from "@/db";
 import type { FormState } from "@/app/auth-actions";
 import { fieldWork, greetName } from "@/lib/field";
 import { sendOnTheWay } from "@/lib/workflow";
-import { sendBusinessSms, smsConversation } from "@/lib/sms";
+import { phoneSettings, sendBusinessSms, smsConversation } from "@/lib/sms";
 import { emailConversation, sendBusinessEmail } from "@/lib/email";
-import { toE164 } from "@/lib/twilio";
+import { appBase, startTwilioCall, toE164, twilioConfigured } from "@/lib/twilio";
+import { headers } from "next/headers";
+import { allow } from "@/lib/rate-limit";
 import { requireSession } from "@/lib/session";
 import { visualFor } from "@/lib/visuals";
 
@@ -80,4 +82,34 @@ export async function deleteVisual(id: string) {
   await db.delete(schema.workVisuals).where(eq(schema.workVisuals.id, id));
   revalidatePath("/field", "layout");
   revalidatePath(`/b/${r.w.business.slug}`, "layout");
+}
+
+/**
+ * Call the customer from the main line: Twilio rings the worker's phone first, then connects the
+ * customer, who sees the business number. The call is logged with the job's customer.
+ */
+export async function fieldCall(id: string, _: FormState, form: FormData): Promise<FormState> {
+  const { business: b, user, contact: c } = await fieldWork(id);
+  const to = toE164(c.phone);
+  if (!to) return { error: "This customer has no valid phone number." };
+  const mine = toE164(String(form.get("yourPhone") ?? ""));
+  if (!mine) return { error: "Enter the phone you want to take the call on." };
+  const from = phoneSettings(b).number;
+  if (!from) return { error: "The business phone line isn't set up yet." };
+  if (!twilioConfigured()) return { error: "The phone line isn't connected yet. Call from your own phone instead." };
+  if (!(await allow(`field-call:${user.id}`, 20, 60))) return { error: "Too many calls in a row. Try again shortly." };
+  const [row] = await db
+    .insert(schema.calls)
+    .values({ businessId: b.id, contactId: c.id, callSid: `pending-${crypto.randomUUID()}`, fromNumber: from, toNumber: to, status: "ringing", direction: "out", userId: user.id })
+    .returning({ id: schema.calls.id });
+  const base = appBase(await headers());
+  try {
+    const sid = await startTwilioCall(from, mine, `${base}/api/twilio/voice/bridge?c=${row.id}`, `${base}/api/twilio/voice/bridge-done?c=${row.id}`);
+    if (sid) await db.update(schema.calls).set({ callSid: sid }).where(eq(schema.calls.id, row.id));
+  } catch (e) {
+    await db.delete(schema.calls).where(eq(schema.calls.id, row.id));
+    return { error: e instanceof Error ? e.message : "Couldn't start the call." };
+  }
+  revalidatePath(`/field/${id}`);
+  return { ok: "Calling your phone now. Answer it and you'll be connected to the customer from the main line." };
 }

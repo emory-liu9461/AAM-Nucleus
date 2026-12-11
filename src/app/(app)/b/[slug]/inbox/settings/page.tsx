@@ -58,6 +58,7 @@ export default async function InboxSettings({ params }: { params: Promise<{ slug
             <label className="flex items-center gap-2"><input type="checkbox" name="voicemail" defaultChecked={p.voicemail} /> Take a voicemail when nobody answers</label>
             <label className="flex items-center gap-2"><input type="checkbox" name="missedCallTextBack" defaultChecked={p.missedCallTextBack} /> Text missed callers automatically</label>
             <label className="flex items-center gap-2"><input type="checkbox" name="smsAssistant" defaultChecked={p.smsAssistant} /> AI replies to texts and WhatsApp messages (answers questions, books site visits)</label>
+            <label className="flex items-start gap-2"><input type="checkbox" name="crewReplyTexts" defaultChecked={Boolean(p.crewReplyTexts)} className="mt-1" /> <span>Text the crew on a job when its customer replies<span className="block text-xs text-muted">They always see it in the Field app for free. This also sends them a short text (each one is a billed Twilio text), at most one per job every 30 minutes.</span></span></label>
           </div>
           <fieldset className="space-y-2 rounded-lg border border-line p-3 text-sm sm:col-span-2">
             <legend className="px-1 font-medium">WhatsApp</legend>

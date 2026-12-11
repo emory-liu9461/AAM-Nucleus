@@ -4,6 +4,7 @@ import { db, schema } from "@/db";
 import type { Business, ChatConversation, Contact, PhoneSettings } from "@/db/schema";
 import { assistantConfigured, chatTurn } from "./assistant";
 import { threadLead } from "./thread-lead";
+import { alertFieldCrew } from "./field-alerts";
 import { OPT_IN, OPT_OUT, prettyPhone, sendTwilioSms, toE164, twilioConfigured } from "./twilio";
 import { notify } from "./alerts";
 
@@ -22,6 +23,7 @@ export const DEFAULT_PHONE: Required<Omit<PhoneSettings, "number" | "forwardTo" 
   missedCallTextBack: true,
   missedCallMessage: "Hi, this is {business}. Sorry we missed your call! How can we help? You can reply here to ask a question or book a free site visit.",
   smsAssistant: true,
+  crewReplyTexts: false, // each one is a billed text
 };
 
 export function phoneSettings(b: Pick<Business, "phoneSettings">) {
@@ -163,10 +165,11 @@ export async function handleInboundSms(b: Business, rawFrom: string, body: strin
   const leadId = lead.id;
   const conv = await smsConversation(b, phone, contact, leadId, channel);
   const p = phoneSettings(b);
+  const aboutLead = await threadLead(conv.id);
   await db.insert(inboxMessages).values({
     channel, businessId: b.id, conversationId: conv.id, contactId: contact.id, direction: "in", author: "customer",
     body: body.slice(0, 1600), fromAddr: phone, toAddr: (channel === "whatsapp" ? whatsappSender(b) : p.number) ?? "", externalId: sid, status: "received",
-    leadId: await threadLead(conv.id),
+    leadId: aboutLead,
   });
   await db.update(chatConversations).set({ updatedAt: new Date() }).where(eq(chatConversations.id, conv.id));
 
@@ -182,6 +185,7 @@ export async function handleInboundSms(b: Business, rawFrom: string, body: strin
   }
   if (channel === "sms" && contact.smsOptOut) return { replied: false, reason: "opted-out" };
   const who = /^[+(\d]/.test(contact.firstName) ? prettyPhone(phone) : `${contact.firstName} ${contact.lastName}`.trim();
+  if (!lead.created) await alertFieldCrew(b, aboutLead, who, body).catch((e) => console.error("crew alert:", e));
   const aiOff = !p.smsAssistant || conv.aiPaused || !assistantConfigured();
   if (lead.created) {
     await notify(b, "newLead", { title: `New ${channel === "whatsapp" ? "WhatsApp message" : "text"} from ${who}`, detail: `"${body.slice(0, 120)}"${aiOff ? "" : " · the AI is replying"}`, path: `/b/${b.slug}/inbox?c=${conv.id}` });

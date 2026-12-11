@@ -36,6 +36,7 @@ export type Visit = {
   notes: string | null;
   business: Business;
   work: { kind: "job" | "request"; id: string; number: string | null; name: string; status: string; address: string | null };
+  leadId: string | null; // the request (for a job: the one it was made from)
   customer: { first: string; last: string; phone: string | null; address: string | null };
   crew: { name: string; role: string | null; mine: boolean }[];
 };
@@ -82,6 +83,7 @@ export async function fieldVisits(s: Who, opts: { mine: boolean; from: Date; to:
       if (o.end < opts.from || o.start >= opts.to) continue;
       out.push({
         eventId: e.id, day: o.day, start: o.start, end: o.end, type: e.type, title: e.title, notes: e.notes, business: b, work, crew,
+        leadId: job?.leadId ?? lead?.id ?? null,
         customer: { first: c?.firstName ?? "", last: c?.lastName ?? "", phone: c?.phone ?? null, address: custAddress },
       });
     }

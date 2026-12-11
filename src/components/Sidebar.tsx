@@ -6,7 +6,7 @@ import { label } from "@/lib/format";
 import { NavLink } from "./NavLink";
 import { Logo } from "./Logo";
 
-export function Sidebar({ businesses, user, unread = 0, chatUnread = 0 }: { businesses: Business[]; user: User; unread?: number; chatUnread?: number }) {
+export function Sidebar({ businesses, user, unread = 0, chatUnread = 0, fieldWaiting = 0 }: { businesses: Business[]; user: User; unread?: number; chatUnread?: number; fieldWaiting?: number }) {
   const financials = can(user, "view_financials");
   const linkFor = (b: Business) => (financials ? `/b/${b.slug}` : `/b/${b.slug}/leads`);
   const crew = isCrew(user);
@@ -16,6 +16,7 @@ export function Sidebar({ businesses, user, unread = 0, chatUnread = 0 }: { busi
     <>
       <NavLink href="/field">
         <span className="w-2.5 text-center text-xs">⚒</span> Field app
+        {badge(fieldWaiting, `${fieldWaiting} of your jobs with a customer reply waiting`)}
       </NavLink>
       <NavLink href="/chat">
         <span className="w-2.5 text-center text-xs">💬</span> Team chat

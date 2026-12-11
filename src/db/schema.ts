@@ -629,6 +629,7 @@ export type PhoneSettings = {
   missedCallTextBack?: boolean;
   missedCallMessage?: string;
   smsAssistant?: boolean; // AI replies to texts (and WhatsApp messages)
+  crewReplyTexts?: boolean; // text the crew on a job when its customer replies (costs a text each; off by default)
   whatsapp?: boolean; // WhatsApp is turned on for this business in Twilio
   whatsappNumber?: string; // the WhatsApp sender, E.164, if it isn't the business number
 };

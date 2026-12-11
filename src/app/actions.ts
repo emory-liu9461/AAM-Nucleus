@@ -568,6 +568,7 @@ export async function updatePhoneSettings(slug: string, _: { error?: string; ok?
     missedCallTextBack: form.get("missedCallTextBack") === "on",
     missedCallMessage: (str(form, "missedCallMessage") ?? "").slice(0, 320) || undefined,
     smsAssistant: form.get("smsAssistant") === "on",
+    crewReplyTexts: form.get("crewReplyTexts") === "on" || undefined,
     whatsapp: form.get("whatsapp") === "on" || undefined,
     whatsappNumber: undefined,
   };

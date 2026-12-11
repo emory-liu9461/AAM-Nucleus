@@ -239,6 +239,8 @@ Workers get their own area for when they're out on a job: **Field app** and **Te
 - **Assigning someone opens the job's team chat** with a note saying who's going and when. The chat belongs to the job number, so it runs from the site visit through to the finished job. The customer never sees it. Each business also has a **General** chat.
 - **In the field app** a worker sees today's and the next two weeks' visits. On a job: directions, call, "I'm on my way" (texts the customer), progress updates with photos (sent to the customer's project page), texting the customer from the business number (filed under the job), and the job's team chat with photos.
 - Owners, managers and staff can use the field app too (*My jobs* / *All crews*).
+- **Workers answer customers on the main line.** Texts and emails from the field app go out from the business number/address and are logged under the job with the worker's name. *Call from the main line* rings the worker's phone, then connects the customer showing the business number, and logs the call (calling from their own phone isn't logged).
+- **When a customer replies** about a job, its crew see *Customer replied* in the field app (free). Optionally, Inbox → Settings → *Text the crew on a job when its customer replies* also texts them a one-segment heads-up, at most once per job every 30 minutes (off by default because each text is billed).
 
 ## AI previews of the finished work (Gemini)
 
