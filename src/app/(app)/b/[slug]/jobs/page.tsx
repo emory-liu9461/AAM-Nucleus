@@ -11,6 +11,8 @@ import { WorkForm } from "@/components/WorkForm";
 import { businessTz, whenLabel } from "@/lib/calendar";
 import { crewFor } from "@/lib/staff";
 import { progressFor } from "@/lib/checklist";
+import { canApprove } from "@/lib/job-review";
+import { completeJob } from "@/app/checklist-actions";
 
 const { jobs, contacts, invoices, payments, jobStatus, scheduleEvents, staffMembers } = schema;
 
@@ -22,6 +24,7 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
   const filter =
     view === "active" ? sql`${jobs.status} in ('scheduled','in_progress')` :
     view === "mine" ? sql`${jobs.status} in ('scheduled','in_progress') and ${user.id}::uuid = any(${jobs.managerIds})` :
+    view === "ready" ? sql`${jobs.status} in ('scheduled','in_progress') and exists (select 1 from job_checklist_items i where i.job_id = ${jobs.id}) and not exists (select 1 from job_checklist_items i where i.job_id = ${jobs.id} and i.done_at is null)` :
     view === "all" ? sql`true` : sql`${jobs.status} = ${view}`;
   const rows = await db
     .select({
@@ -49,14 +52,24 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
   const managers = new Map((managerIds.length ? await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, managerIds)) : []).map((u) => [u.id, u.name]));
   const openJobs = rows.filter((r) => ["scheduled", "in_progress"].includes(r.job.status)).map((r) => ({ id: r.job.id, name: r.job.name }));
   const now = new Date();
+  const isReady = (job: (typeof rows)[number]["job"]) => {
+    const p = progress.get(job.id);
+    return Boolean(p && p.total > 0 && p.done === p.total && ["scheduled", "in_progress"].includes(job.status));
+  };
+  const readyForMe = rows.filter((r) => isReady(r.job) && canApprove(user, r.job)).length;
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-1 text-sm">
-        {["active", "mine", "completed", "cancelled", "all"].map((v) => (
-          <a key={v} href={`?view=${v}`} className={`rounded-lg px-3 py-1 ${view === v ? "bg-panel font-semibold border border-line" : "text-muted"}`}>{v === "mine" ? "Managed by me" : label(v)}</a>
+      <div className="flex flex-wrap gap-1 text-sm">
+        {["active", "mine", "ready", "completed", "cancelled", "all"].map((v) => (
+          <a key={v} href={`?view=${v}`} className={`rounded-lg px-3 py-1 ${view === v ? "bg-panel font-semibold border border-line" : "text-muted"}`}>{v === "mine" ? "Managed by me" : v === "ready" ? "Ready to complete" : label(v)}</a>
         ))}
       </div>
+      {readyForMe > 0 && view !== "ready" && (
+        <a href="?view=ready" className="card block border-good/50 bg-good/10 text-sm" data-ready-count={readyForMe}>
+          <span className="font-semibold text-good">✅ {readyForMe} job{readyForMe === 1 ? " is" : "s are"} ready for your check</span>: the crew finished every checklist item. Check the work and complete {readyForMe === 1 ? "it" : "them"} →
+        </a>
+      )}
       <div className="space-y-3">
         {rows.length === 0 && <div className="card text-center text-sm text-muted">No jobs here. Jobs are created when a lead is marked Won.</div>}
         {rows.map(({ job, first, last, invoiced, paid, review }) => {
@@ -73,6 +86,17 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
                 {money && <span className="text-xs text-muted">Billed {fmtMoney(Number(invoiced))} · Paid {fmtMoney(Number(paid))} · Margin {pct(margin)}{job.actualCost ? "" : " (est.)"}</span>}
                 {!money && (job.startDate || job.endDate) && <span className="text-xs text-muted">{job.startDate ?? "?"} → {job.endDate ?? "?"}</span>}
                 <JobCrewSummary events={events.filter((e) => e.jobId === job.id)} crews={crews} now={now} tz={tz} />
+                {isReady(job) && (
+                  <div className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-good/50 bg-good/10 px-3 py-2 text-sm" data-ready={job.id}>
+                    <span className="min-w-0 flex-1 font-medium text-good">✅ Checklist complete: all {progress.get(job.id)!.total} items done{canApprove(user, job) ? "" : `. Waiting for ${managersOf(job).map((id) => managers.get(id)).filter(Boolean).join(" or ") || "a manager"} to check the work`}</span>
+                    {canApprove(user, job) && (
+                      <>
+                        <a className="text-xs text-accent hover:underline" href={`/b/${b.slug}/jobs/${job.id}#checklist`}>Check the work</a>
+                        <ActionForm action={completeJob.bind(null, job.id)} submit="✓ Job done: mark complete" pendingText="Completing…" confirm={`Confirm ${job.name} is done and move it to Completed? The customer gets the completed message and review link if they're on.`}>{null}</ActionForm>
+                      </>
+                    )}
+                  </div>
+                )}
               </summary>
               <form action={updateJob.bind(null, b.slug, job.id)} className="mt-4 grid gap-3 sm:grid-cols-3 lg:grid-cols-7">
                 <label className="field">Status

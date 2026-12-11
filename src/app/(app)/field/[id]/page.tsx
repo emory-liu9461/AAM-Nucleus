@@ -107,6 +107,12 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
   const maps = address ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}` : null;
   const replyVia: [string, string][] = [...(c.phone ? [["sms", "Text"] as [string, string]] : []), ...(c.email ? [["email", "Email"] as [string, string]] : [])];
 
+  const review = job ? reviewState(job, checklist) : null;
+  const reviewBox = job && review ? (
+    <JobReview jobId={job.id} {...review} approver={!viewer && canApprove(user, job)} managers={managerNames}
+            reviewed={{ by: job.reviewedById ? tickedBy.get(job.reviewedById) ?? null : null, at: job.reviewedAt, note: job.reviewNote, when: job.reviewedAt ? job.reviewedAt.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null }} />
+  ) : null;
+
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <div>
@@ -150,6 +156,8 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
           <p className="text-xs text-muted">Keep the checklist up to date: it&apos;s the crew&apos;s instructions and schedule. An item with a time and crew books those people.</p>
         </section>
       )}
+
+      {review?.stage === "ready" && <section className="card" id="review">{reviewBox}</section>}
 
       {customerWaiting && (
         <a href="#customer" className={`card block border-accent/50 text-sm ${unseen ? "bg-accent/10" : ""}`}>
@@ -232,8 +240,7 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
             </div>
             {!isCrew(user) && <Link className="shrink-0 text-xs text-accent hover:underline" href={`/b/${b.slug}/jobs/${job.id}`}>Edit the plan →</Link>}
           </div>
-          <JobReview jobId={job.id} {...reviewState(job, checklist)} approver={!viewer && canApprove(user, job)} managers={managerNames}
-            reviewed={{ by: job.reviewedById ? tickedBy.get(job.reviewedById) ?? null : null, at: job.reviewedAt, note: job.reviewNote, when: job.reviewedAt ? job.reviewedAt.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null }} />
+          {review?.stage !== "ready" && reviewBox}
           {managing && window && <JobWindowForm slug={b.slug} jobId={job.id} start={window.from} end={window.to} workHours={job.workHours} quoteHours={needed?.fromQuote ? needed.hours : null} />}
           {checklist.some((i) => i.startDate) && <PlanGantt list={checklist} staff={crewList} today={localDay(new Date(), tz)} from={window?.from} to={window?.to} />}
           <JobChecklist perPerson={perPerson} hours={needed ? { needed: needed.hours, booked, editHref: managing ? "#crew" : undefined } : null} jobCrew={jobCrew} jobId={job.id} list={checklist} canEdit={managing} people={tickedBy} staff={crewList} meStaffIds={meIds} replies={replies} slug={b.slug} tz={tz} reviewer={!viewer && canApprove(user, job)} />

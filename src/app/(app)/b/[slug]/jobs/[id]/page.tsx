@@ -66,6 +66,12 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
   const managers = managersOf(job).map((id) => team.find((t) => t.id === id)).filter((t): t is (typeof team)[number] => Boolean(t));
   const undated = list.filter((i) => !i.startDate && !i.doneAt && i.position >= 0).length;
 
+  const review = reviewState(job, list);
+  const reviewBox = (
+    <JobReview jobId={job.id} {...review} approver={canApprove(user, job)} managers={managers.map((m) => m.name)}
+          reviewed={{ by: job.reviewedById ? people.get(job.reviewedById) ?? null : null, at: job.reviewedAt, note: job.reviewNote, when: job.reviewedAt ? job.reviewedAt.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null }} />
+  );
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -84,6 +90,8 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
           <Link className="btn-ghost" href={`/field/${job.id}`}>What the crew sees</Link>
         </div>
       </div>
+
+      {review.stage === "ready" && <section className="card" id="review">{reviewBox}</section>}
 
       <section className="card space-y-2" id="manager">
         <div>
@@ -119,8 +127,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
             {can(user, "manage_business") && <ActionForm action={saveAsTemplate.bind(null, job.id)} submit={`Use as default for new ${b.name} jobs`} pendingText="Saving…">{null}</ActionForm>}
           </div>
         </div>
-        <JobReview jobId={job.id} {...reviewState(job, list)} approver={canApprove(user, job)} managers={managers.map((m) => m.name)}
-          reviewed={{ by: job.reviewedById ? people.get(job.reviewedById) ?? null : null, at: job.reviewedAt, note: job.reviewNote, when: job.reviewedAt ? job.reviewedAt.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null }} />
+        {review.stage !== "ready" && reviewBox}
         <JobWindowForm slug={b.slug} jobId={job.id} start={window.from} end={window.to} workHours={job.workHours} quoteHours={needed?.fromQuote ? needed.hours : null} />
         <PlanGantt list={list} staff={staff} today={today} from={window.from} to={window.to} />
         <JobChecklist hours={needed ? { needed: needed.hours, booked, editHref: "#crew", fromQuote: needed.fromQuote } : null} perPerson={perPerson} jobCrew={jobCrew} jobId={job.id} list={list} canEdit people={people} staff={staff} replies={replies} slug={b.slug} tz={tz} reviewer={canApprove(user, job)} />
