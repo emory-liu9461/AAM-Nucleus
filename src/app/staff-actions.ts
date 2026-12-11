@@ -6,7 +6,7 @@ import { and, eq, gt, gte, inArray, lt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { FormState } from "@/app/auth-actions";
 import { requireBusiness } from "@/lib/session";
-import { addDays, atLocal, BLOCK_KINDS, businessTz, fmtTime, occurrences } from "@/lib/calendar";
+import { addDays, atLocal, BLOCK_KINDS, businessTz, fmtTime, localDay, localTime, occurrences } from "@/lib/calendar";
 import { cancelCrewInvites, crewFor, crewFromForm, feedPath, saveCrew } from "@/lib/staff";
 import { emailSettings, postmarkConfigured, postmarkSend } from "@/lib/email";
 import { appBase } from "@/lib/twilio";
@@ -249,7 +249,7 @@ type BlockKind = keyof typeof BLOCK_KINDS;
 const halfHour = (v: string | null) => (v && /^([01]\d|2[0-3]):(00|30)$/.test(v) ? v : null);
 
 /** Who's already booked between two times (any job), so nobody is in two places at once. */
-async function clashes(b: { id: string }, tz: string, staffIds: string[], startsAt: Date, endsAt: Date) {
+async function clashes(b: { id: string }, tz: string, staffIds: string[], startsAt: Date, endsAt: Date, except: string[] = []) {
   if (!staffIds.length) return [];
   const rows = await db
     .select({ e: scheduleEvents, staffId: eventStaff.staffId, name: staffMembers.name })
@@ -258,7 +258,7 @@ async function clashes(b: { id: string }, tz: string, staffIds: string[], starts
     .innerJoin(staffMembers, eq(staffMembers.id, eventStaff.staffId))
     .where(and(eq(scheduleEvents.businessId, b.id), inArray(eventStaff.staffId, staffIds), lt(scheduleEvents.startsAt, endsAt), gt(scheduleEvents.endsAt, startsAt)));
   // Multi-day work repeats the same hours each day: check the actual day's hours.
-  return rows.filter(({ e }) => occurrences(e, tz).some((o) => o.start < endsAt && o.end > startsAt)).map((r) => `${r.name} (${r.e.title}, ${fmtTime(occurrences(r.e, tz).find((o) => o.start < endsAt && o.end > startsAt)!.start, tz)})`);
+  return rows.filter(({ e }) => !except.includes(e.id)).filter(({ e }) => occurrences(e, tz).some((o) => o.start < endsAt && o.end > startsAt)).map((r) => `${r.name} (${r.e.title}, ${fmtTime(occurrences(r.e, tz).find((o) => o.start < endsAt && o.end > startsAt)!.start, tz)})`);
 }
 
 /**
@@ -428,4 +428,101 @@ export async function setJobManager(slug: string, jobId: string, _: FormState, f
   revalidatePath(`/b/${slug}/jobs/${jobId}`);
   revalidatePath("/field");
   return { ok: managerId ? "Saved. They can now run this job's schedule and checklist." : "No manager for this job." };
+}
+
+/**
+ * The job's hours grid: each person's hours on site for each day, in 30-minute steps, set by
+ * whoever runs the job. A changed cell replaces that person's on-site, prep and travel time on
+ * the job that day; prep and travel before it are added again automatically (if ticked). Nothing
+ * changes unless every cell can be booked.
+ */
+export async function saveHoursGrid(slug: string, jobId: string, _: FormState, form: FormData): Promise<FormState> {
+  const { business: b, user, job } = await requirePlanner(slug, jobId);
+  const tz = businessTz(b);
+  const cells = new Map<string, { staffId: string; day: string; from: string; to: string }>();
+  for (const [k, v] of form.entries()) {
+    const m = k.match(/^h_([0-9a-f-]{36})_(\d{4}-\d{2}-\d{2})_(from|to)$/);
+    if (!m) continue;
+    const key = `${m[1]}_${m[2]}`;
+    const c = cells.get(key) ?? { staffId: m[1], day: m[2], from: "", to: "" };
+    c[m[3] as "from" | "to"] = String(v);
+    cells.set(key, c);
+  }
+  if (!cells.size) return { error: "Nothing to save." };
+  const staffIds = [...new Set([...cells.values()].map((c) => c.staffId))];
+  const crew = await db.select({ id: staffMembers.id, name: staffMembers.name }).from(staffMembers).where(and(eq(staffMembers.businessId, b.id), inArray(staffMembers.id, staffIds)));
+  const nameOf = new Map(crew.map((m) => [m.id, m.name]));
+  if (crew.length !== staffIds.length) return { error: "Pick people from this business's crew." };
+  const auto = form.get("autoTravel") === "on";
+  const usual = auto ? await usualTravel(b.id, jobId) : null;
+  const where = job.address ? ` to ${job.address}` : "";
+  const hhmm = (d: Date) => fmtTime(d, tz);
+
+  // This job's on-site, prep and travel time per person per day, as it is now.
+  const days = [...new Set([...cells.values()].map((c) => c.day))].sort();
+  const existing = await db
+    .select({ e: scheduleEvents, staffId: eventStaff.staffId })
+    .from(eventStaff)
+    .innerJoin(scheduleEvents, eq(scheduleEvents.id, eventStaff.eventId))
+    .where(and(eq(scheduleEvents.jobId, jobId), inArray(eventStaff.staffId, staffIds), inArray(scheduleEvents.type, ["job_work", "prep", "travel"]), eq(scheduleEvents.days, 1), gte(scheduleEvents.startsAt, atLocal(days[0], "00:00", tz)), lt(scheduleEvents.startsAt, atLocal(addDays(days[days.length - 1], 1), "00:00", tz))));
+
+  type Block = { staffId: string; type: "job_work" | "prep" | "travel"; startsAt: Date; endsAt: Date; title: string; notes: string | null };
+  const remove: string[] = [];
+  const add: Block[] = [];
+  const errors: string[] = [];
+  let changed = 0;
+  for (const c of cells.values()) {
+    const who = nameOf.get(c.staffId)!;
+    const from = halfHour(c.from);
+    const to = halfHour(c.to);
+    if ((c.from && !from) || (c.to && !to)) { errors.push(`${who}, ${c.day}: times go in 30-minute steps`); continue; }
+    if (!!from !== !!to) { errors.push(`${who}, ${c.day}: pick both a start and an end`); continue; }
+    const mine = existing.filter((x) => x.staffId === c.staffId && localDay(x.e.startsAt, tz) === c.day);
+    const work = mine.filter((x) => x.e.type === "job_work");
+    const now = work.length ? [localTime(work.reduce((a, x) => (x.e.startsAt < a ? x.e.startsAt : a), work[0].e.startsAt), tz), localTime(work.reduce((a, x) => (x.e.endsAt > a ? x.e.endsAt : a), work[0].e.endsAt), tz)] : null;
+    if ((!from && !now) || (from && now && now[0] === from && now[1] === to && work.length === 1)) continue; // unchanged
+    changed++;
+    remove.push(...mine.map((x) => x.e.id));
+    if (!from) continue;
+    const startsAt = atLocal(c.day, from, tz);
+    const endsAt = atLocal(c.day, to!, tz);
+    if (endsAt <= startsAt) { errors.push(`${who}, ${c.day}: the end is before the start`); continue; }
+    add.push({ staffId: c.staffId, type: "job_work", startsAt, endsAt, title: job.name, notes: null });
+    if (usual) {
+      const lead = await leadTime(b.id, jobId, c.staffId, startsAt, atLocal(c.day, "00:00", tz), DEFAULT_PREP, usual);
+      const arrive = new Date(startsAt.getTime() - lead.travel * 60000);
+      const prepFrom = new Date(arrive.getTime() - lead.prep * 60000);
+      if (lead.gapStart && lead.gapStart > (lead.prep ? prepFrom : arrive) && form.get("allowOverlap") !== "on")
+        errors.push(`${who}, ${c.day}: finishes another job at ${hhmm(lead.gapStart)} and needs ${lead.travel} min to get here`);
+      if (lead.prep) add.push({ staffId: c.staffId, type: "prep", startsAt: prepFrom, endsAt: arrive, title: `Prep / load up (${job.name})`, notes: "Load the truck: materials, tools, drop cloths." });
+      if (lead.travel) add.push({ staffId: c.staffId, type: "travel", startsAt: arrive, endsAt: startsAt, title: `Travel${where}`, notes: null });
+    }
+  }
+  if (!changed && !errors.length) return { ok: "No changes." };
+  if (form.get("allowOverlap") !== "on") {
+    for (const a of add) {
+      const busy = await clashes(b, tz, [a.staffId], a.startsAt, a.endsAt, remove);
+      if (busy.length) errors.push(`${nameOf.get(a.staffId)}, ${localDay(a.startsAt, tz)}: already booked (${busy.map((x) => x.replace(/^[^(]*\(/, "").replace(/\)$/, "")).join("; ")})`);
+    }
+  }
+  if (errors.length) return { error: `Nothing saved. ${[...new Set(errors)].join(". ")}.` };
+
+  for (const id of [...new Set(remove)]) {
+    await cancelCrewInvites(b, id);
+    await db.delete(scheduleEvents).where(eq(scheduleEvents.id, id));
+  }
+  let sent = 0;
+  for (const a of add) {
+    const [ev] = await db
+      .insert(scheduleEvents)
+      .values({ businessId: b.id, jobId, contactId: job.contactId, title: a.title.slice(0, 200), type: a.type, startsAt: a.startsAt, endsAt: a.endsAt, days: 1, notes: a.notes, createdById: user.id })
+      .returning({ id: scheduleEvents.id });
+    sent += (await saveCrew(b, ev.id, [{ staffId: a.staffId, role: null }])).sent;
+  }
+  await syncJobDates(b, jobId);
+  await advanceStartedJobs(b.id);
+  refresh(slug);
+  revalidatePath(`/b/${slug}/jobs/${jobId}`);
+  revalidatePath(`/field/${jobId}`);
+  return { ok: `Saved ${changed} change${changed === 1 ? "" : "s"}.${sent ? ` ${sent} calendar update${sent === 1 ? "" : "s"} sent.` : ""}` };
 }

@@ -2,7 +2,8 @@ import Link from "next/link";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { canPlan, fieldWork, greetName, myStaffIds } from "@/lib/field";
-import { plannerDay } from "@/lib/checklist";
+import { hoursGrid, plannerDay } from "@/lib/checklist";
+import { HoursGrid } from "@/components/HoursGrid";
 import { CrewDayPlanner } from "@/components/CrewDayPlanner";
 import { saveInstructions } from "@/app/checklist-actions";
 import { usualTravel } from "@/lib/travel";
@@ -32,9 +33,9 @@ export const metadata = { title: "Job · Field app" };
 
 const CH: Record<string, string> = { sms: "Text", whatsapp: "WhatsApp", messenger: "Facebook", instagram: "Instagram", email: "Email" };
 
-export default async function FieldJob({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ day?: string }> }) {
+export default async function FieldJob({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ day?: string; more?: string }> }) {
   const { id } = await params;
-  const { day: dayParam } = await searchParams;
+  const { day: dayParam, more } = await searchParams;
   const w = await fieldWork(id);
   const { business: b, contact: c, job, lead, user } = w;
   const tz = businessTz(b);
@@ -49,6 +50,8 @@ export default async function FieldJob({ params, searchParams }: { params: Promi
     .orderBy(schema.scheduleEvents.startsAt);
   const crew = await crewFor(visits.map((v) => v.id));
   const upcoming = visits.filter((v) => v.endsAt >= new Date(Date.now() - 12 * 3600e3));
+  const assigners = [...new Set(upcoming.map((v) => v.createdById).filter((x): x is string => Boolean(x)))];
+  const assignedBy = new Map((assigners.length ? await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, assigners)) : []).map((u) => [u.id, u.name]));
 
   // Messages with the customer about this job (or, with no request to file them under, recent ones).
   const inbox = await db
@@ -87,6 +90,8 @@ export default async function FieldJob({ params, searchParams }: { params: Promi
   // A crew member who manages this job runs its plan from here (the office uses the job's plan page).
   const managing = Boolean(job && isCrew(user) && canPlan(user, job));
   const plan = managing && job ? await plannerDay(b, job, dayParam) : null;
+  const extra = Math.min(30, Math.max(0, Number(more) || 0));
+  const hours = managing && job ? await hoursGrid(b, job, checklist, extra) : null;
 
   const maps = address ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}` : null;
   const replyVia: [string, string][] = [...(c.phone ? [["sms", "Text"] as [string, string]] : []), ...(c.email ? [["email", "Email"] as [string, string]] : [])];
@@ -157,7 +162,7 @@ export default async function FieldJob({ params, searchParams }: { params: Promi
         {upcoming.map((v) => (
           <div key={v.id} className="rounded-lg border border-line p-2.5">
             <div className="font-medium">{v.type === "site_visit" ? "Site visit" : v.type === "job_work" ? "Job work" : BLOCK_KINDS[v.type as keyof typeof BLOCK_KINDS] ?? label(v.type)} · {whenLabel(v, tz)}{v.type !== "site_visit" && v.type !== "job_work" && v.title ? ` · ${v.title}` : ""}</div>
-            <div className="text-xs text-muted">Team: {(crew.get(v.id) ?? []).map((r) => `${r.name}${r.role ? ` (${r.role})` : ""}`).join(", ") || "nobody assigned"}</div>
+            <div className="text-xs text-muted">Team: {(crew.get(v.id) ?? []).map((r) => `${r.name}${r.role ? ` (${r.role})` : ""}`).join(", ") || "nobody assigned"}{v.createdById && assignedBy.get(v.createdById) ? ` · assigned by ${assignedBy.get(v.createdById)}` : ""}</div>
             {v.notes && <p className="mt-1 whitespace-pre-wrap text-xs">{v.notes}</p>}
           </div>
         ))}
@@ -190,6 +195,19 @@ export default async function FieldJob({ params, searchParams }: { params: Promi
               <div className="mt-2"><PlanGantt list={checklist} staff={crewList} today={localDay(new Date(), tz)} /></div>
             </details>
           )}
+        </section>
+      )}
+
+      {hours && plan && job && (
+        <section className="card space-y-3 text-sm" id="hours">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="card-title mb-0">Crew hours</div>
+              <p className="text-xs text-muted">Each person&apos;s hours on site per day, in 30-minute steps.</p>
+            </div>
+            <a className="btn-ghost shrink-0 text-xs" href={`?more=${extra + 7}#hours`}>+ 7 days</a>
+          </div>
+          <HoursGrid slug={b.slug} jobId={job.id} days={hours.days} staff={plan.staff} cells={hours.cells} today={localDay(new Date(), tz)} />
         </section>
       )}
 

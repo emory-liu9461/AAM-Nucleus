@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
-import { addDays, atLocal, businessTz, localDay, occurrences } from "./calendar";
+import { addDays, atLocal, businessTz, localDay, localTime, occurrences } from "./calendar";
 import { db, schema } from "@/db";
 import type { Business, ChecklistItem, ChecklistTemplate, Job } from "@/db/schema";
 
@@ -226,4 +226,41 @@ export async function plannerDay(b: Business, job: Pick<Job, "id" | "startDate">
       .map((o) => ({ eventId: e.id, staffId, type: e.type, title: e.title, from: Math.max(0, mins(o.start)), to: Math.min(24 * 60, mins(o.end)), thisJob: e.jobId === job.id })),
   );
   return { day, planDays, staff, blocks };
+}
+
+/* ---------- hours grid: each person's hours on site per day ---------- */
+
+export type HoursCell = { from: string; to: string; parts: number; by: string | null };
+
+/**
+ * The job's working days (start date through the timeline's last day or the last booked day,
+ * plus `extra`) and each person's hours on site on each, with who assigned them.
+ */
+export async function hoursGrid(b: Business, job: Pick<Job, "id" | "startDate" | "endDate">, list: ChecklistItem[], extra = 0) {
+  const { scheduleEvents, eventStaff, users } = schema;
+  const tz = businessTz(b);
+  const today = localDay(new Date(), tz);
+  const work = await db
+    .select({ e: scheduleEvents, staffId: eventStaff.staffId, by: users.name })
+    .from(eventStaff)
+    .innerJoin(scheduleEvents, eq(scheduleEvents.id, eventStaff.eventId))
+    .leftJoin(users, eq(users.id, scheduleEvents.createdById))
+    .where(and(eq(scheduleEvents.jobId, job.id), eq(scheduleEvents.type, "job_work")));
+  const workDays = work.flatMap((w) => occurrences(w.e, tz).map((o) => o.day));
+  const start = [job.startDate ?? planStart(job, today), ...workDays].sort()[0];
+  const ends = [start, job.endDate ?? start, ...workDays, ...list.filter((i) => (i.startDay ?? 1) >= 1 && i.dueDate).map((i) => i.dueDate!)].sort();
+  let end = ends[ends.length - 1];
+  for (let k = 0; k < extra; k++) end = addDays(end, 1);
+  const days: string[] = [];
+  for (let d = start; d <= end && days.length < 45; d = addDays(d, 1)) days.push(d);
+  const cells = new Map<string, HoursCell>();
+  for (const w of work)
+    for (const o of occurrences(w.e, tz)) {
+      const key = `${w.staffId}_${o.day}`;
+      const from = localTime(o.start, tz);
+      const to = localTime(o.end, tz);
+      const c = cells.get(key);
+      cells.set(key, c ? { from: from < c.from ? from : c.from, to: to > c.to ? to : c.to, parts: c.parts + 1, by: c.by ?? w.by } : { from, to, parts: 1, by: w.by });
+    }
+  return { days, cells };
 }

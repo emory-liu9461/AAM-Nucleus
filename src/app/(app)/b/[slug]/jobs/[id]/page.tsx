@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { and, asc, eq, inArray, or } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { can, requireBusinessPage } from "@/lib/session";
-import { checklistFor, checklistProgress, planStart, plannerDay } from "@/lib/checklist";
+import { checklistFor, checklistProgress, hoursGrid, planStart, plannerDay } from "@/lib/checklist";
+import { HoursGrid } from "@/components/HoursGrid";
 import { businessTz, fmtYmd, localDay } from "@/lib/calendar";
 import { fullName } from "@/lib/names";
 import { label } from "@/lib/format";
@@ -25,8 +26,8 @@ const { jobs, contacts, users, userBusinesses } = schema;
  * protection, materials, the exact scope, finish) with dates and who, a Gantt chart, and each
  * person's day in 30-minute steps including travel, prep and material pickups.
  */
-export default async function JobPlan({ params, searchParams }: { params: Promise<{ slug: string; id: string }>; searchParams: Promise<{ day?: string }> }) {
-  const [{ slug, id }, { day: dayParam }] = await Promise.all([params, searchParams]);
+export default async function JobPlan({ params, searchParams }: { params: Promise<{ slug: string; id: string }>; searchParams: Promise<{ day?: string; more?: string }> }) {
+  const [{ slug, id }, { day: dayParam, more }] = await Promise.all([params, searchParams]);
   const { business: b, user } = await requireBusinessPage(slug);
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const [row] = await db.select({ job: jobs, c: contacts }).from(jobs).innerJoin(contacts, eq(contacts.id, jobs.contactId)).where(and(eq(jobs.id, id), eq(jobs.businessId, b.id)));
@@ -37,6 +38,8 @@ export default async function JobPlan({ params, searchParams }: { params: Promis
 
   const list = await checklistFor(job);
   const plan = await plannerDay(b, job, dayParam);
+  const extra = Math.min(30, Math.max(0, Number(more) || 0));
+  const hours = await hoursGrid(b, job, list, extra);
   const tickers = [...new Set(list.map((i) => i.doneById).filter((x): x is string => Boolean(x)))];
   const people = new Map((tickers.length ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, tickers)) : []).map((u) => [u.id, u.name]));
   const progress = checklistProgress(list);
@@ -122,10 +125,21 @@ export default async function JobPlan({ params, searchParams }: { params: Promis
         <JobChecklist jobId={job.id} list={list} canEdit people={people} staff={plan.staff} />
       </section>
 
+      <section className="card space-y-3" id="hours">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <div className="card-title mb-0">Crew hours</div>
+            <p className="text-xs text-muted">Set each person&apos;s hours on site for each day, in 30-minute steps. {manager ? `${manager.name} runs this job.` : "Pick a job manager above to run this."}</p>
+          </div>
+          <a className="btn-ghost text-xs" href={`?more=${extra + 7}#hours`}>+ 7 more days</a>
+        </div>
+        <HoursGrid slug={b.slug} jobId={job.id} days={hours.days} staff={plan.staff} cells={hours.cells} today={today} />
+      </section>
+
       <section className="card space-y-3" id="planner">
         <div>
-          <div className="card-title mb-0">Crew schedule</div>
-          <p className="text-xs text-muted">Book each person&apos;s time on this job in 30-minute steps. Prep and travel are added automatically before time on site. Grey bars are their bookings on other jobs.</p>
+          <div className="card-title mb-0">Day view</div>
+          <p className="text-xs text-muted">One day at a time: on site, prep, travel, material pickups and breaks for each person. Grey bars are their bookings on other jobs.</p>
         </div>
         <CrewDayPlanner slug={b.slug} jobId={job.id} day={plan.day} staff={plan.staff} blocks={plan.blocks} tasks={list.filter((i) => !i.doneAt).map((i) => ({ id: i.id, label: i.label }))} planDays={plan.planDays} usual={await usualTravel(b.id, job.id)} />
       </section>

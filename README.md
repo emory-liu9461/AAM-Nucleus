@@ -267,6 +267,7 @@ Someone who texts or calls in is saved with only their number until you learn th
 Every job has a plan page (Jobs → "Plan & checklist", or "Job plan & checklist" on the request). The crew sees it in the Field app.
 
 - **Job manager.** Each job has a manager who runs its schedule, timing and checklist. By default it's whoever won the job or wrote the accepted quote. Change it at the top of the plan page; anyone on the team with access to the business can be picked. A Crew-role manager (e.g. a crew lead) gets the crew schedule, checklist editing and instructions in the Field app, plus a "Jobs you manage" list. Jobs → "Managed by me" lists yours.
+- **Crew hours.** The plan page's **Crew hours** grid has one row per crew member and one column per day, plus totals. Each cell has a start and end time in 30-minute steps. The job's manager (also from the Field app) or the office fills it in and presses **Save hours**. Each changed cell replaces that person's on-site, prep and travel blocks for that day. Prep and travel are added before work automatically unless turned off. Double-booking and too-tight gaps are refused unless overlap is allowed. Every block records who assigned it, and the crew see "assigned by …" on their schedule. Use **+ 7 more days** to plan further out.
 - **Suggested timeline.** New jobs get a timeline from their quote:
   - pick up materials the day before (listing the quote's materials);
   - prep / load the truck, then travel and set-up, on day 1;
