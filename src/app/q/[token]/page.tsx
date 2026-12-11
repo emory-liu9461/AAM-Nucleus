@@ -8,6 +8,7 @@ import { logoUrl } from "@/lib/site-defaults";
 import { quoteSettings } from "@/lib/quotes";
 import { fmtDate, moneyExact } from "@/lib/format";
 import { QuoteDocument } from "@/components/QuoteDocument";
+import { paymentSchedule } from "@/lib/quote-math";
 import { changeOrdersForJob } from "@/lib/change-orders";
 
 /* The customer's quote (/q/<token>): what's included, the price with tax, and Accept / Decline. */
@@ -37,6 +38,7 @@ export default async function CustomerQuote({ params, searchParams }: { params: 
   const expired = Boolean(q.validUntil && q.validUntil < today && (q.status === "sent" || q.status === "approved"));
   const open = q.status === "sent" && !expired;
   const s = quoteSettings(b);
+  const [firstPay] = paymentSchedule(q.total, q.paymentPlan ?? s.paymentPlan);
   const logo = logoUrl(b);
   // Change orders on the job (sent or decided), with the project's revised total.
   const cos = q.jobId ? (await changeOrdersForJob(q.jobId)).filter((x) => x.status === "accepted" || x.status === "sent") : [];
@@ -61,7 +63,12 @@ export default async function CustomerQuote({ params, searchParams }: { params: 
         </div>
       </header>
       <main className="mx-auto max-w-2xl space-y-4 px-4 py-6">
-        {q.status === "accepted" && <div className="card border-good/40 bg-good/10 text-sm font-medium">Thank you! You accepted this quote. We&apos;ll be in touch shortly to schedule the work.</div>}
+        {q.status === "accepted" && (
+          <div className="card border-good/40 bg-good/10 text-sm font-medium" data-accepted>
+            Thank you! You accepted this quote. We&apos;ll be in touch shortly to schedule the work.
+            {firstPay && <span className="mt-1 block font-normal">First payment: <b>{firstPay.label} of {moneyExact(firstPay.amount)}</b>, {firstPay.when.charAt(0).toLowerCase() + firstPay.when.slice(1)}. You&apos;ll get an invoice with how to pay.</span>}
+          </div>
+        )}
         {q.status === "declined" && <div className="card text-sm">This quote was declined. Questions? Contact {b.name}{b.phone ? ` at ${b.phone}` : ""}.</div>}
         {(expired || sp.expired) && q.status !== "accepted" && <div className="card border-bad/40 bg-bad/10 text-sm">This quote expired on {fmtDate(q.validUntil!)}. Contact {b.name} for an updated price.</div>}
 

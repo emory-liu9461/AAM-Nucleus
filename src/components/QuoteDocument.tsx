@@ -1,5 +1,8 @@
 import type { Business, Contact, Quote } from "@/db/schema";
-import { LABOUR_KINDS, kindOf, quoteTotals } from "@/lib/quote-math";
+import { LABOUR_KINDS, kindOf, paymentSchedule, quoteTotals } from "@/lib/quote-math";
+import { quoteSettings } from "@/lib/quotes";
+import { joinWays, paymentWays } from "@/lib/payments";
+import { cardPaymentsOn } from "@/lib/stripe";
 import { fmtDate, moneyExact } from "@/lib/format";
 import { fullName, shownTitle } from "@/lib/names";
 
@@ -16,6 +19,28 @@ export function QuoteDocument({ q, b, c, variant, logo, terms }: { q: Quote; b: 
   const address = [c.address, c.city, c.zip].filter(Boolean).join(", ");
   const t = quoteTotals(q.items, { marginType: q.marginType, marginValue: q.marginValue, discountType: q.discountType, discountValue: q.discountValue, includeTax: false, taxRate: 0 }); // costs, profit and discount; tax comes from the saved quote
   const materials = q.items.materials.filter((m) => m.name || m.qty);
+  const plan = q.paymentPlan ?? quoteSettings(b).paymentPlan;
+  const pays = paymentSchedule(q.total, plan);
+  const ways = joinWays(paymentWays(b, cardPaymentsOn(b)));
+  const payment = (
+    <section data-payment-schedule>
+      <h2 className="mb-1 font-semibold">Payment schedule</h2>
+      <table className="w-full text-left">
+        <tbody>
+          {pays.map((p, i) => (
+            <tr key={i} className="border-b border-line/60">
+              <td className="py-1 pr-2 font-medium">{p.label} <span className="font-normal text-muted">({Math.round(p.percent * 100) / 100}%)</span></td>
+              <td className="py-1 pr-2 text-muted">{p.when}</td>
+              <td className="py-1 text-right font-semibold">{moneyExact(p.amount)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {q.taxAmount > 0 && <p className="mt-1 text-xs text-muted">Amounts include {q.taxLabel ?? "tax"}.</p>}
+      {ways && <p className="mt-1 text-xs">Ways to pay: {ways}.</p>}
+      {plan.note && <p className="mt-1 text-xs">{plan.note}</p>}
+    </section>
+  );
 
   return (
     <article className="quote-doc space-y-5 rounded-xl border border-line bg-white p-6 text-sm text-ink print:border-0 print:p-0">
@@ -100,6 +125,7 @@ export function QuoteDocument({ q, b, c, variant, logo, terms }: { q: Quote; b: 
             {q.taxAmount > 0 && <Sum k={q.taxLabel ?? "Tax"} v={moneyExact(q.taxAmount)} />}
             <Sum k={q.taxAmount ? "Customer pays (incl. tax)" : "Customer pays"} v={moneyExact(q.total)} big />
           </section>
+          {payment}
         </>
       ) : (
         <>
@@ -118,6 +144,7 @@ export function QuoteDocument({ q, b, c, variant, logo, terms }: { q: Quote; b: 
             {q.taxAmount > 0 && <Sum k={q.taxLabel ?? "Tax"} v={moneyExact(q.taxAmount)} />}
             {q.taxAmount > 0 && <Sum k="Total incl. tax" v={moneyExact(q.total)} big />}
           </section>
+          {payment}
           {terms && <p className="whitespace-pre-line border-t border-line pt-3 text-xs text-muted">{terms}</p>}
         </>
       )}

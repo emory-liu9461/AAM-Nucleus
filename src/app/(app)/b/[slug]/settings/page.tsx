@@ -10,6 +10,7 @@ import { disconnectStripe, savePaymentSettings } from "@/app/payment-actions";
 import { CopyField } from "@/components/CopyField";
 import { stripeKey, stripeWebhookSecret } from "@/lib/stripe";
 import { saveQuoteSettings } from "@/app/quote-actions";
+import { PAYMENT_PRESETS } from "@/lib/quote-math";
 import { quoteSettings } from "@/lib/quotes";
 import { connectMetaPage, disconnectMeta, forgetMetaToken, saveMetaToken } from "@/app/meta-actions";
 import { listPages, metaSettings, metaUserToken, type PageOption } from "@/lib/meta";
@@ -115,6 +116,12 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
           <label className="field">Worker cost per hour ($)<input className="input" name="hourlyCost" type="number" min={0} step={0.5} defaultValue={qs.hourlyCost} /><span className="font-normal">What an hour of a worker costs you (wage + burden).</span></label>
           <label className="field">Vehicle cost per km ($)<input className="input" name="perKm" type="number" min={0} step={0.01} defaultValue={qs.perKm} /><span className="font-normal">Fuel, wear and insurance per km driven to and from a job.</span></label>
           <label className="field">Usual drive to a job (minutes each way)<input className="input" name="travelMinutes" type="number" min={0} step={5} defaultValue={qs.travelMinutes} /><span className="font-normal">Starting point for a quote&apos;s travel.</span></label>
+          <label className="field">Payment schedule for new quotes
+            <select className="input" name="paymentPreset" defaultValue={PAYMENT_PRESETS.find(([, p]) => JSON.stringify(p.stages.map((x) => [x.percent, x.when])) === JSON.stringify(qs.paymentPlan.stages.map((x) => [x.percent, x.when])))?.[0]}>
+              {PAYMENT_PRESETS.map(([name]) => <option key={name}>{name}</option>)}
+            </select>
+            <span className="font-normal">Each quote can change it. Customers see each payment and the ways to pay (Settings → Payments).</span>
+          </label>
           <label className="field">Default profit margin (%)<input className="input" name="marginPercent" type="number" min={0} max={90} step={1} defaultValue={qs.marginPercent} /><span className="font-normal">Share of the price that&apos;s profit.</span></label>
           <label className="field">Quotes valid for (days)<input className="input" name="validDays" type="number" min={1} max={365} defaultValue={qs.validDays} /></label>
           <label className="field sm:col-span-3">Materials price list: one per line, <span className="font-mono">Item | unit | cost per unit</span>

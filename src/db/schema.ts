@@ -638,6 +638,7 @@ export const quotes = pgTable(
     title: text("title").notNull(),
     scope: text("scope"), // what's included, shown to the customer
     items: jsonb("items").$type<QuoteItems>().notNull(),
+    paymentPlan: jsonb("payment_plan").$type<QuotePaymentPlan>(), // deposit, progress payments, balance
     marginType: text("margin_type").$type<"percent" | "amount">().notNull().default("percent"),
     marginValue: text("margin_value").notNull().default("30"), // % of the price, or dollars
     cost: integer("cost").notNull().default(0), // cents: labour + materials + other
@@ -677,7 +678,10 @@ export type QuoteItems = {
   other: { description: string; amount: number }[]; // dollars
   travel?: QuoteTravel | null; // getting the crew to the job and back: their time plus the vehicle
 };
+/** Payments for a quote, each a share of the total incl. tax; the last one is the balance (whatever is left). */
+export type QuotePaymentPlan = { stages: { label: string; percent: number; when: string; invoiceId?: string | null }[]; note?: string };
 export type QuoteSettings = {
+  paymentPlan?: QuotePaymentPlan; // the default for new quotes
   hourlyCost?: number; // default cost per worker-hour, dollars
   perKm?: number; // vehicle cost per km, dollars
   travelMinutes?: number; // usual drive to a job, each way

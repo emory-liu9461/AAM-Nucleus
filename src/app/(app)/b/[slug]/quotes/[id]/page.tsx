@@ -1,19 +1,22 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { approveQuote, deleteQuote, markQuoteSent, reopenQuote, saveQuote, sendQuote } from "@/app/quote-actions";
+import { approveQuote, deleteQuote, invoicePayment, markQuoteSent, reopenQuote, saveQuote, sendQuote } from "@/app/quote-actions";
 import { ActionForm } from "@/components/ActionForm";
 import { Badge } from "@/components/Badge";
 import { CopyField } from "@/components/CopyField";
 import { QuoteBuilder } from "@/components/QuoteBuilder";
 import { QuoteDocument } from "@/components/QuoteDocument";
+import { joinWays, paymentWays } from "@/lib/payments";
+import { cardPaymentsOn } from "@/lib/stripe";
 import { ChangeOrders } from "@/components/ChangeOrders";
 import { canSendChangeOrders, changeOrdersForJob, revisedTotal } from "@/lib/change-orders";
 import { logoUrl } from "@/lib/site-defaults";
 import { fmtDate, fmtDateTime, moneyExact } from "@/lib/format";
-import { requireBusinessPage } from "@/lib/session";
+import { can, requireBusinessPage } from "@/lib/session";
+import { paymentSchedule } from "@/lib/quote-math";
 import { quoteSettings } from "@/lib/quotes";
 import { appBase } from "@/lib/twilio";
 import { AskName } from "@/components/AskName";
@@ -36,6 +39,9 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   const link = `${appBase(await headers())}/q/${q.token}`;
   const editable = q.status === "draft" || q.status === "approved";
   const name = `${c.firstName} ${c.lastName}`.trim();
+  const billIds = (q.paymentPlan?.stages ?? []).map((x) => x.invoiceId).filter((x): x is string => Boolean(x));
+  const billed = new Map((billIds.length ? await db.select({ id: schema.invoices.id, number: schema.invoices.number, status: schema.invoices.status }).from(schema.invoices).where(inArray(schema.invoices.id, billIds)) : []).map((x) => [x.id, x]));
+  const jobForLead = q.status === "accepted" && !q.jobId && q.leadId ? (await db.select({ id: schema.jobs.id }).from(schema.jobs).where(eq(schema.jobs.leadId, q.leadId)).limit(1))[0] : undefined;
 
   return (
     <div className="space-y-5">
@@ -101,6 +107,28 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
         {q.status === "accepted" && <p className="text-sm text-good">Accepted. The lead is Won and the job was created{q.jobId ? <> (<Link className="underline" href={`/b/${b.slug}/jobs`}>Jobs</Link>)</> : ""}.</p>}
       </section>
 
+      {q.status === "accepted" && (
+        <section className="card space-y-2" id="billing">
+          <div className="card-title mb-0">Payments</div>
+          <p className="text-xs text-muted">The payment schedule the customer accepted. Bill each payment when it&apos;s due: it makes an invoice on the job for that share of the price, with tax added, due on receipt.</p>
+          <ul className="space-y-1.5 text-sm">
+            {paymentSchedule(q.total, q.paymentPlan ?? s.paymentPlan).map((p, i) => {
+              const inv = p.invoiceId ? billed.get(p.invoiceId) : undefined;
+              return (
+                <li key={i} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line p-2" data-bill>
+                  <span><b>{p.label}</b> ({Math.round(p.percent * 100) / 100}%) · {moneyExact(p.amount)} · <span className="text-muted">{p.when}</span></span>
+                  {inv && inv.status !== "void" ? (
+                    <Link className="text-xs text-good hover:underline" href={`/b/${b.slug}/invoices`}>✓ Invoice {inv.number} · {inv.status}</Link>
+                  ) : can(user, "manage_invoices") && (q.jobId || jobForLead) ? (
+                    <form action={invoicePayment.bind(null, b.slug, q.id, i)}><button className="btn-ghost text-xs">Create invoice</button></form>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
       {q.jobId && (
         <section className="card space-y-2">
           <div className="card-title mb-0">Change orders</div>
@@ -124,7 +152,9 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
         initial={{
           title: q.title, scope: q.scope ?? "", items: q.items, marginType: q.marginType, marginValue: q.marginValue,
           discountType: q.discountType, discountValue: q.discountValue, includeTax: q.includeTax, validUntil: q.validUntil ?? "",
+          paymentPlan: q.paymentPlan ?? s.paymentPlan,
         }}
+        payWays={joinWays(paymentWays(b, cardPaymentsOn(b)))}
         hourlyCost={s.hourlyCost}
         travelDefaults={{ perKm: s.perKm, minutes: s.travelMinutes }}
         priceList={s.materials ?? []}

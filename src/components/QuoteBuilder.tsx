@@ -2,8 +2,8 @@
 
 import { useActionState, useMemo, useState } from "react";
 import type { FormState } from "@/app/auth-actions";
-import type { LabourKind, QuoteItems, QuoteTravel } from "@/db/schema";
-import { LABOUR_KINDS, kindOf, quoteTotals, travelTotals } from "@/lib/quote-math";
+import type { LabourKind, QuoteItems, QuotePaymentPlan, QuoteTravel } from "@/db/schema";
+import { LABOUR_KINDS, PAYMENT_PRESETS, PAY_WHEN, kindOf, paymentSchedule, quoteTotals, travelTotals } from "@/lib/quote-math";
 
 /* Build a quote from labour and materials; totals update as you type. The server recomputes on save. */
 
@@ -20,7 +20,9 @@ type Props = {
     discountValue: string;
     includeTax: boolean;
     validUntil: string;
+    paymentPlan: QuotePaymentPlan;
   };
+  payWays?: string; // how customers can pay, e.g. "card, e-Transfer or cheque"
   hourlyCost: number;
   travelDefaults: { perKm: number; minutes: number };
   priceList: { name: string; unit: string; unitCost: number }[];
@@ -31,7 +33,7 @@ type Props = {
 const fmt = (c: number) => new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(c / 100);
 const lineFmt = (d: number) => new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(d);
 
-export function QuoteBuilder({ action, editable, initial, hourlyCost, travelDefaults, priceList, taxRate, taxLabel }: Props) {
+export function QuoteBuilder({ action, editable, initial, hourlyCost, travelDefaults, priceList, taxRate, taxLabel, payWays }: Props) {
   const [state, formAction, pending] = useActionState(action, null);
   const [title, setTitle] = useState(initial.title);
   const [scope, setScope] = useState(initial.scope);
@@ -45,6 +47,7 @@ export function QuoteBuilder({ action, editable, initial, hourlyCost, travelDefa
   const [discountValue, setDiscountValue] = useState(initial.discountValue);
   const [includeTax, setIncludeTax] = useState(initial.includeTax);
   const [validUntil, setValidUntil] = useState(initial.validUntil);
+  const [plan, setPlan] = useState<QuotePaymentPlan>(initial.paymentPlan);
 
   const items = { labour, materials, other, travel };
   const t = useMemo(
@@ -58,6 +61,9 @@ export function QuoteBuilder({ action, editable, initial, hourlyCost, travelDefa
     const crew = Math.max(1, ...labour.map((l) => l.workers || 1));
     setTravel({ trips: Math.max(1, Math.ceil(t.onSiteHours / (crew * 8))), workers: crew, minutes: travelDefaults.minutes, km: 15, perKm: travelDefaults.perKm, rate: hourlyCost });
   };
+  const pays = paymentSchedule(t.total, plan);
+  const setStage = (i: number, patch: Partial<QuotePaymentPlan["stages"][number]>) => setPlan({ ...plan, stages: plan.stages.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+  const beforeBalance = plan.stages.slice(0, -1).reduce((sum, x) => sum + (Number(x.percent) || 0), 0);
   const hrs = (h: number) => `${Math.round(h * 10) / 10} h`;
   const set = <T,>(list: T[], setList: (v: T[]) => void, i: number, patch: Partial<T>) => setList(list.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const ro = !editable;
@@ -65,6 +71,7 @@ export function QuoteBuilder({ action, editable, initial, hourlyCost, travelDefa
   return (
     <form action={formAction} className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
       <input type="hidden" name="items" value={JSON.stringify(items)} />
+      <input type="hidden" name="paymentPlan" value={JSON.stringify(plan)} />
       <div className="min-w-0 space-y-5">
         <section className="card space-y-3">
           <label className="field">Quote title (the customer sees this)<input className="input" name="title" value={title} onChange={(e) => setTitle(e.target.value)} disabled={ro} /></label>
@@ -142,6 +149,43 @@ export function QuoteBuilder({ action, editable, initial, hourlyCost, travelDefa
           <p className="text-xs text-muted">Pick from your price list (Settings → Quotes) to fill in the unit and cost, or type your own.</p>
         </section>
 
+        <section className="card space-y-3" id="payments">
+          <div>
+            <div className="card-title mb-0">Payment schedule</div>
+            <p className="text-xs text-muted">How the customer pays: shown on their quote with the amount of each payment. The last payment is the balance (whatever is left).{payWays ? ` Ways to pay (from Settings → Payments): ${payWays}.` : ""}</p>
+          </div>
+          {editable && (
+            <div className="flex flex-wrap gap-1.5">
+              {PAYMENT_PRESETS.map(([name, p]) => (
+                <button key={name} type="button" className="rounded-full border border-line px-2.5 py-1 text-xs hover:border-accent" onClick={() => setPlan({ ...p, note: plan.note })}>{name}</button>
+              ))}
+            </div>
+          )}
+          <datalist id="pay-when">{PAY_WHEN.map((w) => <option key={w} value={w} />)}</datalist>
+          <div className="space-y-2">
+            {pays.map((p, i) => (
+              <div key={i} className="grid grid-cols-2 gap-2 sm:grid-cols-[150px_90px_minmax(0,1fr)_100px_28px] sm:items-center" data-pay>
+                <input className="input col-span-2 sm:col-span-1" aria-label="Payment" value={plan.stages[i].label} onChange={(e) => setStage(i, { label: e.target.value })} disabled={ro} />
+                {p.last ? (
+                  <span className="text-sm text-muted" title="The balance is whatever is left">{Math.round(p.percent * 100) / 100}% (rest)</span>
+                ) : (
+                  <span className="flex items-center gap-1"><input className="input" aria-label="Percent of the total" type="number" min={1} max={99} step={1} value={plan.stages[i].percent} onChange={(e) => setStage(i, { percent: Number(e.target.value) })} disabled={ro} />%</span>
+                )}
+                <input className="input col-span-2 sm:col-span-1" aria-label="When it's due" list="pay-when" value={plan.stages[i].when} onChange={(e) => setStage(i, { when: e.target.value })} disabled={ro} placeholder="When it's due" />
+                <span className="text-right text-sm font-medium">{fmt(p.amount)}</span>
+                {editable && plan.stages.length > 1 ? <button type="button" className="text-muted hover:text-bad" aria-label="Remove payment" onClick={() => setPlan({ ...plan, stages: plan.stages.filter((_, j) => j !== i) })}>×</button> : <span />}
+              </div>
+            ))}
+          </div>
+          {beforeBalance >= 100 && <p className="text-xs text-bad" role="alert">The payments before the balance add up to {beforeBalance}%. Leave something for the balance.</p>}
+          {editable && plan.stages.length < 6 && (
+            <button type="button" className="btn-ghost text-sm" onClick={() => setPlan({ ...plan, stages: [...plan.stages.slice(0, -1), { label: "Progress payment", percent: 20, when: PAY_WHEN[3] }, plan.stages[plan.stages.length - 1]] })}>+ Add a payment</button>
+          )}
+          <label className="field">Payment note (optional, shown to the customer)
+            <input className="input" maxLength={500} value={plan.note ?? ""} onChange={(e) => setPlan({ ...plan, note: e.target.value })} disabled={ro} placeholder="e.g. The deposit holds your start date. Card payments: a link comes with each invoice." />
+          </label>
+        </section>
+
         <section className="card space-y-3">
           <div className="card-title mb-0">Other costs</div>
           {other.map((o, i) => (
@@ -203,6 +247,11 @@ export function QuoteBuilder({ action, editable, initial, hourlyCost, travelDefa
           <Row k="Price" v={fmt(t.price)} strong />
           {t.tax > 0 && <Row k={`${taxLabel} ${t.taxRate}%`} v={fmt(t.tax)} />}
           <div className="flex items-baseline justify-between pt-1 text-lg font-bold"><span>{t.tax > 0 ? "Total incl. tax" : "Total"}</span><span>{fmt(t.total)}</span></div>
+          {pays.length > 1 && (
+            <div className="mt-2 space-y-0.5 border-t border-line pt-2 text-xs" data-pay-summary>
+              {pays.map((p, i) => <Row key={i} k={`${p.label} (${Math.round(p.percent * 100) / 100}%)`} v={fmt(p.amount)} />)}
+            </div>
+          )}
           {t.profit < 0 && <p className="text-xs text-bad">The price is below your cost.</p>}
         </section>
 

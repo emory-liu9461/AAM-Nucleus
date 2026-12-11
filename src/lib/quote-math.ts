@@ -1,4 +1,4 @@
-import type { LabourKind, QuoteItems, QuoteTravel } from "@/db/schema";
+import type { LabourKind, QuoteItems, QuotePaymentPlan, QuoteTravel } from "@/db/schema";
 
 /*
  * Quote pricing (no database code: the builder uses this live in the browser, and the server
@@ -99,4 +99,54 @@ export function cleanItems(raw: unknown): QuoteItems {
       ? { trips: Math.round(num(r.travel.trips, 365)), workers: Math.max(1, Math.round(num(r.travel.workers, 100)) || 1), minutes: num(r.travel.minutes, 600), km: num(r.travel.km, 2000), perKm: num(r.travel.perKm, 20), rate: num(r.travel.rate, 1000) }
       : null,
   };
+}
+
+/* ---------- payment schedule ---------- */
+
+export const PAY_WHEN = [
+  "When you accept the quote",
+  "Before work starts",
+  "When materials are delivered",
+  "Halfway through the work",
+  "When the work is done",
+  "Within 15 days of completion",
+];
+
+export const PAYMENT_PRESETS: [string, QuotePaymentPlan][] = [
+  ["30% deposit, balance when done", { stages: [{ label: "Deposit", percent: 30, when: PAY_WHEN[0] }, { label: "Balance", percent: 70, when: PAY_WHEN[4] }] }],
+  ["50% deposit, 50% when done", { stages: [{ label: "Deposit", percent: 50, when: PAY_WHEN[0] }, { label: "Balance", percent: 50, when: PAY_WHEN[4] }] }],
+  ["Deposit, progress payment, balance", { stages: [{ label: "Deposit", percent: 30, when: PAY_WHEN[0] }, { label: "Progress payment", percent: 40, when: PAY_WHEN[3] }, { label: "Balance", percent: 30, when: PAY_WHEN[4] }] }],
+  ["Full payment when done", { stages: [{ label: "Full payment", percent: 100, when: PAY_WHEN[4] }] }],
+];
+export const DEFAULT_PAYMENT_PLAN = PAYMENT_PRESETS[0][1];
+
+/**
+ * Each payment's share and amount (cents) of a total. Every payment but the last is its percent
+ * (rounded to the cent); the last is the balance, so the amounts always add up to the total.
+ */
+export function paymentSchedule(total: number, plan: QuotePaymentPlan | null | undefined) {
+  const stages = plan?.stages?.length ? plan.stages : DEFAULT_PAYMENT_PLAN.stages;
+  let used = 0;
+  let usedPct = 0;
+  return stages.map((st, i) => {
+    const last = i === stages.length - 1;
+    const percent = last ? Math.max(0, 100 - usedPct) : n(st.percent);
+    const amount = last ? total - used : Math.round((total * percent) / 100);
+    used += amount;
+    usedPct += percent;
+    return { ...st, percent, amount, last };
+  });
+}
+
+/** Keep a sane plan from what the builder sent: up to 6 payments, the ones before the balance adding up to under 100%. */
+export function cleanPaymentPlan(raw: unknown): QuotePaymentPlan | { error: string } {
+  const r = (raw ?? {}) as Partial<QuotePaymentPlan>;
+  const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+  const stages = (Array.isArray(r.stages) ? r.stages : []).slice(0, 6).map((st) => ({ label: str(st.label, 60) || "Payment", percent: Math.round(Math.min(100, n(st.percent)) * 100) / 100, when: str(st.when, 120), invoiceId: typeof st.invoiceId === "string" && /^[0-9a-f-]{36}$/.test(st.invoiceId) ? st.invoiceId : null }));
+  if (!stages.length) return DEFAULT_PAYMENT_PLAN;
+  const before = stages.slice(0, -1).reduce((s, st) => s + st.percent, 0);
+  if (stages.slice(0, -1).some((st) => st.percent <= 0)) return { error: "Each payment before the balance needs a percentage." };
+  if (before >= 100) return { error: "The payments before the balance add up to 100% or more. Leave something for the balance, or remove a payment." };
+  stages[stages.length - 1].percent = Math.round((100 - before) * 100) / 100;
+  return { stages, note: str(r.note, 500) || undefined };
 }

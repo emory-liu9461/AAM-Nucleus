@@ -6,6 +6,7 @@ import { sendWelcome } from "./workflow";
 import { notify } from "./alerts";
 import { moneyExact } from "./format";
 import { defaultJobName, isPlaceholderTitle, realName } from "./names";
+import { DEFAULT_PAYMENT_PLAN } from "./quote-math";
 
 /*
  * Quotes: defaults, numbering, and winning the lead when a customer accepts.
@@ -57,6 +58,7 @@ export function quoteSettings(b: Pick<Business, "quoteSettings" | "trade">) {
   return {
     hourlyCost: q.hourlyCost ?? 35,
     perKm: q.perKm ?? 0.7,
+    paymentPlan: q.paymentPlan?.stages?.length ? q.paymentPlan : DEFAULT_PAYMENT_PLAN,
     travelMinutes: q.travelMinutes ?? 30,
     marginPercent: q.marginPercent ?? 30,
     materials: q.materials?.length ? q.materials : defaultMaterials(b.trade),

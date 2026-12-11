@@ -8,7 +8,7 @@ import { db, schema } from "@/db";
 import type { FormState } from "@/app/auth-actions";
 import type { QuoteSettings } from "@/db/schema";
 import { requireBusiness } from "@/lib/session";
-import { cleanItems, quoteTotals } from "@/lib/quote-math";
+import { PAYMENT_PRESETS, cleanItems, cleanPaymentPlan, paymentSchedule, quoteTotals } from "@/lib/quote-math";
 import { acceptQuote, nextQuoteNumber, quoteSettings } from "@/lib/quotes";
 import { appBase, toE164, twilioConfigured } from "@/lib/twilio";
 import { phoneSettings, sendBusinessSms, smsConversation } from "@/lib/sms";
@@ -33,7 +33,7 @@ export async function createQuote(slug: string, leadId: string) {
     .insert(quotes)
     .values({
       businessId: b.id, leadId: lead.id, contactId: lead.contactId, number: await nextQuoteNumber(b), title: lead.title,
-      scope: lead.notes, items, marginType: "percent", marginValue: String(s.marginPercent),
+      scope: lead.notes, items, paymentPlan: s.paymentPlan, marginType: "percent", marginValue: String(s.marginPercent),
       cost: t.cost, listPrice: t.listPrice, price: t.price, taxLabel: b.taxRate ? `${b.taxLabel || "Tax"} ${Number(b.taxRate)}%` : null, taxAmount: t.tax, total: t.total,
       validUntil: valid, createdById: user.id,
     })
@@ -55,6 +55,14 @@ export async function saveQuote(slug: string, quoteId: string, _: FormState, for
     return { error: "Couldn't read the quote lines." };
   }
   const items = cleanItems(raw);
+  let rawPlan: unknown = null;
+  try {
+    rawPlan = JSON.parse(String(form.get("paymentPlan") ?? "null"));
+  } catch {
+    return { error: "Couldn't read the payment schedule." };
+  }
+  const paymentPlan = cleanPaymentPlan(rawPlan);
+  if ("error" in paymentPlan) return { error: paymentPlan.error };
   const marginType = form.get("marginType") === "amount" ? "amount" : "percent";
   const marginValue = String(Math.max(0, Number(form.get("marginValue")) || 0));
   if (marginType === "percent" && Number(marginValue) >= 95) return { error: "A profit margin has to be under 95% of the price." };
@@ -68,7 +76,7 @@ export async function saveQuote(slug: string, quoteId: string, _: FormState, for
   await db
     .update(quotes)
     .set({
-      title, scope: String(form.get("scope") ?? "").trim().slice(0, 5000) || null, items, marginType, marginValue,
+      title, scope: String(form.get("scope") ?? "").trim().slice(0, 5000) || null, items, paymentPlan, marginType, marginValue,
       discountType, discountValue, discount: t.discount, includeTax,
       cost: t.cost, listPrice: t.listPrice, price: t.price, taxLabel: includeTax && b.taxRate ? `${b.taxLabel || "Tax"} ${Number(b.taxRate)}%` : null, taxAmount: t.tax, total: t.total,
       validUntil, status: "draft", approvedAt: null, approvedById: null, updatedAt: new Date(),
@@ -190,6 +198,7 @@ export async function saveQuoteSettings(slug: string, _: FormState, form: FormDa
   const s: QuoteSettings = {
     hourlyCost: num("hourlyCost", 1000),
     perKm: num("perKm", 20),
+    paymentPlan: PAYMENT_PRESETS.find(([name]) => name === String(form.get("paymentPreset")))?.[1],
     travelMinutes: num("travelMinutes", 600),
     marginPercent: num("marginPercent", 90),
     materials: materials.length ? materials : undefined,
@@ -199,4 +208,44 @@ export async function saveQuoteSettings(slug: string, _: FormState, form: FormDa
   await db.update(businesses).set({ quoteSettings: s }).where(eq(businesses.id, b.id));
   refresh(slug);
   return { ok: "Saved. New quotes use these defaults." };
+}
+
+/**
+ * Bill one payment of an accepted quote's schedule (e.g. the deposit) on its job: an invoice for
+ * that share of the price, with tax added as usual, due on receipt.
+ */
+export async function invoicePayment(slug: string, quoteId: string, index: number) {
+  const { business: b, user } = await requireBusiness(slug, "manage_invoices");
+  const [q] = await db.select().from(quotes).where(and(eq(quotes.id, quoteId), eq(quotes.businessId, b.id)));
+  if (!q || q.status !== "accepted") throw new Error("Only an accepted quote's payments can be invoiced.");
+  const jobId = q.jobId ?? (q.leadId ? (await db.select({ id: schema.jobs.id }).from(schema.jobs).where(eq(schema.jobs.leadId, q.leadId)).limit(1))[0]?.id : undefined);
+  if (!jobId) throw new Error("This quote has no job yet.");
+  const [job] = await db.select().from(schema.jobs).where(eq(schema.jobs.id, jobId));
+  const plan = q.paymentPlan ?? quoteSettings(b).paymentPlan;
+  // The same shares of the price before tax; the invoice adds the tax.
+  const rows = paymentSchedule(q.price, plan);
+  const st = rows[index];
+  if (!st) throw new Error("No such payment.");
+  if (st.invoiceId) {
+    const [inv] = await db.select({ status: schema.invoices.status }).from(schema.invoices).where(eq(schema.invoices.id, st.invoiceId));
+    if (inv && inv.status !== "void") throw new Error("That payment is already invoiced.");
+  }
+  const [{ count }] = await db.select({ count: sql<number>`count(*)` }).from(schema.invoices).where(eq(schema.invoices.businessId, b.id));
+  const prefix = b.slug.split("-").map((p) => p[0]).join("").toUpperCase().slice(0, 3);
+  const rate = q.includeTax ? Number(b.taxRate ?? 0) : 0;
+  const taxAmount = rate > 0 ? Math.round((st.amount * rate) / 100) : 0;
+  const today = new Date().toISOString().slice(0, 10);
+  const [inv] = await db
+    .insert(schema.invoices)
+    .values({
+      businessId: b.id, contactId: job.contactId, jobId: job.id, number: `${prefix}-${2000 + Number(count)}`,
+      description: `${st.label} (${st.percent}%) · quote ${q.number}`,
+      subtotal: st.amount, taxAmount, taxLabel: rate > 0 ? `${b.taxLabel || "Tax"} ${rate}%` : null, amount: st.amount + taxAmount,
+      status: "sent", issuedAt: today, dueAt: today, createdById: user.id,
+    })
+    .returning({ id: schema.invoices.id });
+  const stages = (plan.stages ?? []).map((x, i) => (i === index ? { ...x, invoiceId: inv.id } : x));
+  await db.update(quotes).set({ paymentPlan: { ...plan, stages } }).where(eq(quotes.id, q.id));
+  refresh(slug);
+  revalidatePath("/");
 }
