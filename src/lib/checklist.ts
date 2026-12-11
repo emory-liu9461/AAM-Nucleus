@@ -107,7 +107,13 @@ export const dayToDate = (start: string, day: number) => addDays(start, day - 1)
  * A first timeline for a new job, from its quote: pick up materials the day before, prep and
  * travel on day 1, the work over as many days as the quoted labour takes, then finish.
  */
-export async function suggestedTimeline(job: Pick<Job, "id" | "leadId" | "name">) {
+/** How many days the job is booked for (start to end date, inclusive), when it has both. */
+export function jobSpan(job: Pick<Job, "startDate" | "endDate">) {
+  if (!job.startDate || !job.endDate || job.endDate < job.startDate) return null;
+  return Math.min(60, Math.round((Date.parse(job.endDate) - Date.parse(job.startDate)) / 864e5) + 1);
+}
+
+export async function suggestedTimeline(job: Pick<Job, "id" | "leadId" | "name"> & Partial<Pick<Job, "startDate" | "endDate">>) {
   const [q] = await db
     .select()
     .from(schema.quotes)
@@ -117,7 +123,9 @@ export async function suggestedTimeline(job: Pick<Job, "id" | "leadId" | "name">
   const labour = q?.items.labour ?? [];
   const personHours = labour.reduce((s, l) => s + (Number(l.workers) || 1) * (Number(l.hours) || 0), 0);
   const crew = Math.max(1, ...labour.map((l) => Number(l.workers) || 1));
-  const days = personHours ? Math.min(30, Math.max(1, Math.ceil(personHours / (crew * 8)))) : 1;
+  const estimate = personHours ? Math.min(30, Math.max(1, Math.ceil(personHours / (crew * 8)))) : 1;
+  // The job's booked dates win; the quote's labour is only the estimate for a job not booked yet.
+  const days = jobSpan({ startDate: job.startDate ?? null, endDate: job.endDate ?? null }) ?? estimate;
   const mats = (q?.items.materials ?? []).filter((m) => m.name).slice(0, 10).map((m) => `${m.qty ? `${m.qty} ${m.unit ?? ""} ` : ""}${m.name}`.replace(/\s+/g, " ").trim());
   const what = job.name.split(" – ")[0];
   const rows: (ChecklistTemplate[number] & Slot)[] = [
@@ -127,7 +135,7 @@ export async function suggestedTimeline(job: Pick<Job, "id" | "leadId" | "name">
     {
       section: "Scope",
       label: `Work: ${what}`,
-      detail: personHours ? `About ${days} day${days === 1 ? "" : "s"} for a crew of ${crew} (${Math.round(personHours)} hours of labour on the quote)` : undefined,
+      detail: personHours ? `The quote has ${Math.round(personHours)} hours of labour: about ${estimate} day${estimate === 1 ? "" : "s"} for a crew of ${crew}` : undefined,
       ...slotFor("Scope", days),
     },
     { section: "Finish", label: "Final touch-ups, clean up and walkthrough with the customer", ...slotFor("Finish", days) },
@@ -153,9 +161,9 @@ export function slotFor(section: string, days: number): Slot {
 const planDays = (list: Pick<ChecklistItem, "startDay" | "endDay">[]) => Math.max(1, ...list.map((i) => i.endDay ?? i.startDay ?? 1));
 
 /** Put the job's undated, not-done items on the timeline by section (Set-up first morning, Finish last afternoon…). */
-export async function fillPlan(job: Pick<Job, "id" | "startDate">, today: string) {
+export async function fillPlan(job: Pick<Job, "id" | "startDate" | "endDate">, today: string) {
   const list = await db.select().from(items).where(eq(items.jobId, job.id));
-  const days = planDays(list);
+  const days = jobSpan(job) ?? planDays(list);
   const start = planStart(job, today);
   const todo = list.filter((i) => !i.startDate && !i.doneAt && i.position >= 0);
   for (const i of todo) {
@@ -195,16 +203,34 @@ export function planOrder<T extends Pick<ChecklistItem, "startDate" | "startTime
   );
 }
 
-/** Re-date the planned days (not done yet) after the job's start date changes. */
+/**
+ * Keep the planned days (not done yet) in step with the job's dates: they follow the start date,
+ * and when the job is booked for a different number of days, the work stretches to the last day
+ * and Finish moves to it. Items with dates picked by hand stay put. Returns how many changed.
+ */
 export async function redatePlan(jobId: string) {
-  const [job] = await db.select({ startDate: schema.jobs.startDate }).from(schema.jobs).where(eq(schema.jobs.id, jobId));
-  if (!job?.startDate) return;
-  const rows = await db.select().from(items).where(and(eq(items.jobId, jobId), isNotNull(items.startDay), isNull(items.doneAt)));
-  for (const r of rows) {
-    const startDate = dayToDate(job.startDate, r.startDay!);
-    const dueDate = dayToDate(job.startDate, r.endDay ?? r.startDay!);
-    if (startDate !== r.startDate || dueDate !== r.dueDate) await db.update(items).set({ startDate, dueDate }).where(eq(items.id, r.id));
+  const [job] = await db.select({ startDate: schema.jobs.startDate, endDate: schema.jobs.endDate }).from(schema.jobs).where(eq(schema.jobs.id, jobId));
+  if (!job?.startDate) return 0;
+  const planned = await db.select().from(items).where(and(eq(items.jobId, jobId), isNotNull(items.startDay)));
+  const oldN = Math.max(1, ...planned.map((r) => r.endDay ?? r.startDay ?? 1));
+  const n = jobSpan(job) ?? oldN;
+  let changed = 0;
+  for (const r of planned) {
+    if (r.doneAt) continue;
+    let a = r.startDay!;
+    let z = r.endDay ?? a;
+    if (n !== oldN) {
+      if (r.section === "Finish" && a === oldN && z === oldN) a = z = n; // finish on the last day
+      else if (z === oldN && a >= 1 && (r.section === "Scope" || a < z)) z = Math.max(a, n); // the work runs to the last day
+    }
+    const startDate = dayToDate(job.startDate, a);
+    const dueDate = dayToDate(job.startDate, z);
+    if (startDate !== r.startDate || dueDate !== r.dueDate || a !== r.startDay || z !== r.endDay) {
+      await db.update(items).set({ startDay: a, endDay: z, startDate, dueDate }).where(eq(items.id, r.id));
+      changed++;
+    }
   }
+  return changed;
 }
 
 /** Add the suggested timeline to a job (new jobs get it automatically). */
@@ -221,7 +247,11 @@ export async function addSuggestedTimeline(job: Pick<Job, "id" | "leadId" | "nam
 /** The job's checklist, created from the template and quote the first time it's needed. */
 export async function checklistFor(job: Pick<Job, "id" | "leadId" | "businessId">): Promise<ChecklistItem[]> {
   const have = await db.select().from(items).where(eq(items.jobId, job.id)).orderBy(asc(items.position), asc(items.createdAt));
-  if (have.length) return planOrder(have);
+  if (have.length) {
+    // Catch up with the job's dates (e.g. booked for more days since the plan was made).
+    if (await redatePlan(job.id)) return planOrder(await db.select().from(items).where(eq(items.jobId, job.id)));
+    return planOrder(have);
+  }
   const [b] = await db.select().from(schema.businesses).where(eq(schema.businesses.id, job.businessId));
   if (!b) return [];
   const tpl = templateFor(b);
