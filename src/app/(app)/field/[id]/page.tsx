@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { fieldWork, greetName, myStaffIds } from "@/lib/field";
+import { canPlan, fieldWork, greetName, myStaffIds } from "@/lib/field";
+import { plannerDay } from "@/lib/checklist";
+import { CrewDayPlanner } from "@/components/CrewDayPlanner";
+import { saveInstructions } from "@/app/checklist-actions";
+import { usualTravel } from "@/lib/travel";
 import { checklistFor } from "@/lib/checklist";
 import { JobChecklist } from "@/components/JobChecklist";
 import { PlanGantt } from "@/components/PlanGantt";
@@ -28,8 +32,9 @@ export const metadata = { title: "Job · Field app" };
 
 const CH: Record<string, string> = { sms: "Text", whatsapp: "WhatsApp", messenger: "Facebook", instagram: "Instagram", email: "Email" };
 
-export default async function FieldJob({ params }: { params: Promise<{ id: string }> }) {
+export default async function FieldJob({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ day?: string }> }) {
   const { id } = await params;
+  const { day: dayParam } = await searchParams;
   const w = await fieldWork(id);
   const { business: b, contact: c, job, lead, user } = w;
   const tz = businessTz(b);
@@ -79,6 +84,9 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
   const tickers = [...new Set(checklist.map((i) => i.doneById).filter((x): x is string => Boolean(x)))];
   const tickedBy = new Map((tickers.length ? await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, tickers)) : []).map((u) => [u.id, u.name]));
   const meIds = job ? await myStaffIds(user, [b]) : [];
+  // A crew member who manages this job runs its plan from here (the office uses the job's plan page).
+  const managing = Boolean(job && isCrew(user) && canPlan(user, job));
+  const plan = managing && job ? await plannerDay(b, job, dayParam) : null;
 
   const maps = address ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}` : null;
   const replyVia: [string, string][] = [...(c.phone ? [["sms", "Text"] as [string, string]] : []), ...(c.email ? [["email", "Email"] as [string, string]] : [])];
@@ -120,7 +128,16 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
         )}
       </section>
 
-      {job?.crewInstructions && (
+      {managing && job && (
+        <section className="card space-y-2 border-accent/50 bg-accent/5 text-sm" id="instructions">
+          <div className="card-title mb-0">📋 You manage this job</div>
+          <p className="text-xs text-muted">Book the crew&apos;s time, keep the checklist up to date, and write instructions for the crew.</p>
+          <ActionForm action={saveInstructions.bind(null, job.id)} submit="Save instructions" className="space-y-2">
+            <textarea name="instructions" className="input" rows={3} maxLength={5000} defaultValue={job.crewInstructions ?? ""} placeholder="Instructions for the crew" />
+          </ActionForm>
+        </section>
+      )}
+      {!managing && job?.crewInstructions && (
         <section className="card space-y-1 border-amber-400/60 bg-amber-500/10 text-sm" id="instructions">
           <div className="card-title mb-0">📋 Instructions from the office</div>
           <p className="whitespace-pre-wrap font-medium">{job.crewInstructions}</p>
@@ -166,13 +183,20 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
             </div>
             {!isCrew(user) && <Link className="shrink-0 text-xs text-accent hover:underline" href={`/b/${b.slug}/jobs/${job.id}`}>Edit the plan →</Link>}
           </div>
-          <JobChecklist jobId={job.id} list={checklist} canEdit={false} people={tickedBy} staff={crewList} meStaffIds={meIds} />
+          <JobChecklist jobId={job.id} list={checklist} canEdit={managing} people={tickedBy} staff={crewList} meStaffIds={meIds} />
           {checklist.some((i) => i.startDate) && (
             <details className="border-t border-line pt-2">
               <summary className="cursor-pointer text-xs font-semibold">Timeline</summary>
               <div className="mt-2"><PlanGantt list={checklist} staff={crewList} today={localDay(new Date(), tz)} /></div>
             </details>
           )}
+        </section>
+      )}
+
+      {plan && job && (
+        <section className="card space-y-3 text-sm" id="planner">
+          <div className="card-title mb-0">Crew schedule</div>
+          <CrewDayPlanner slug={b.slug} jobId={job.id} day={plan.day} staff={plan.staff} blocks={plan.blocks} tasks={checklist.filter((i) => !i.doneAt).map((i) => ({ id: i.id, label: i.label }))} planDays={plan.planDays} usual={await usualTravel(b.id, job.id)} />
         </section>
       )}
 

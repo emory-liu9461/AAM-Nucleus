@@ -1,29 +1,29 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, asc, eq, gt, inArray, lt } from "drizzle-orm";
+import { and, asc, eq, inArray, or } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { requireBusinessPage } from "@/lib/session";
-import { checklistFor, checklistProgress } from "@/lib/checklist";
-import { atLocal, addDays, businessTz, localDay, occurrences } from "@/lib/calendar";
+import { can, requireBusinessPage } from "@/lib/session";
+import { checklistFor, checklistProgress, planStart, plannerDay } from "@/lib/checklist";
+import { businessTz, fmtYmd, localDay } from "@/lib/calendar";
 import { fullName } from "@/lib/names";
 import { label } from "@/lib/format";
+import { usualTravel } from "@/lib/travel";
 import { Badge } from "@/components/Badge";
 import { ActionForm } from "@/components/ActionForm";
 import { JobChecklist } from "@/components/JobChecklist";
 import { PlanGantt } from "@/components/PlanGantt";
-import { CrewDayPlanner, type DayBlock } from "@/components/CrewDayPlanner";
-import { saveAsTemplate, saveInstructions } from "@/app/checklist-actions";
-import { can } from "@/lib/session";
-import { usualTravel } from "@/lib/travel";
+import { CrewDayPlanner } from "@/components/CrewDayPlanner";
+import { addTimeline, saveAsTemplate, saveInstructions } from "@/app/checklist-actions";
+import { setJobManager } from "@/app/staff-actions";
 
 export const metadata = { title: "Job plan" };
 
-const { jobs, contacts, scheduleEvents, eventStaff, staffMembers, users } = schema;
+const { jobs, contacts, users, userBusinesses } = schema;
 
 /**
- * The office's plan for a job: direct instructions for the crew, the checklist (set-up, protection,
- * materials, the exact scope, finish) with dates and who, a Gantt chart, and each person's day in
- * 30-minute steps including travel and material pickups.
+ * The plan for a job: who runs it, direct instructions for the crew, the checklist (set-up,
+ * protection, materials, the exact scope, finish) with dates and who, a Gantt chart, and each
+ * person's day in 30-minute steps including travel, prep and material pickups.
  */
 export default async function JobPlan({ params, searchParams }: { params: Promise<{ slug: string; id: string }>; searchParams: Promise<{ day?: string }> }) {
   const [{ slug, id }, { day: dayParam }] = await Promise.all([params, searchParams]);
@@ -36,28 +36,18 @@ export default async function JobPlan({ params, searchParams }: { params: Promis
   const today = localDay(new Date(), tz);
 
   const list = await checklistFor(job);
-  const staff = await db.select().from(staffMembers).where(and(eq(staffMembers.businessId, b.id), eq(staffMembers.active, true))).orderBy(asc(staffMembers.name));
+  const plan = await plannerDay(b, job, dayParam);
   const tickers = [...new Set(list.map((i) => i.doneById).filter((x): x is string => Boolean(x)))];
   const people = new Map((tickers.length ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, tickers)) : []).map((u) => [u.id, u.name]));
   const progress = checklistProgress(list);
-
-  // Days with time booked on this job, and the chosen day (default: today if booked, else the next booked day, else the job's start).
-  const jobEvents = await db.select().from(scheduleEvents).where(eq(scheduleEvents.jobId, job.id)).orderBy(asc(scheduleEvents.startsAt));
-  const planDays = [...new Set(jobEvents.flatMap((e) => occurrences(e, tz).map((o) => o.day)))].sort();
-  const day = dayParam && /^\d{4}-\d{2}-\d{2}$/.test(dayParam) ? dayParam : planDays.includes(today) ? today : planDays.find((d) => d > today) ?? job.startDate ?? today;
-  const dayStart = atLocal(day, "00:00", tz);
-  const dayEnd = atLocal(addDays(day, 1), "00:00", tz);
-  const booked = await db
-    .select({ e: scheduleEvents, staffId: eventStaff.staffId })
-    .from(eventStaff)
-    .innerJoin(scheduleEvents, eq(scheduleEvents.id, eventStaff.eventId))
-    .where(and(eq(scheduleEvents.businessId, b.id), lt(scheduleEvents.startsAt, dayEnd), gt(scheduleEvents.endsAt, dayStart)));
-  const mins = (d: Date) => Math.round((d.getTime() - dayStart.getTime()) / 60000);
-  const blocks: DayBlock[] = booked.flatMap(({ e, staffId }) =>
-    occurrences(e, tz)
-      .filter((o) => o.day === day)
-      .map((o) => ({ eventId: e.id, staffId, type: e.type, title: e.title, from: Math.max(0, mins(o.start)), to: Math.min(24 * 60, mins(o.end)), thisJob: e.jobId === job.id })),
-  );
+  // Anyone on the team with access to this business can run the job.
+  const team = await db
+    .selectDistinct({ id: users.id, name: users.name, role: users.role })
+    .from(users)
+    .leftJoin(userBusinesses, and(eq(userBusinesses.userId, users.id), eq(userBusinesses.businessId, b.id)))
+    .where(and(eq(users.active, true), or(eq(users.role, "owner"), eq(userBusinesses.businessId, b.id))))
+    .orderBy(asc(users.name));
+  const manager = team.find((t) => t.id === job.managerId);
 
   return (
     <div className="space-y-5">
@@ -78,6 +68,22 @@ export default async function JobPlan({ params, searchParams }: { params: Promis
         </div>
       </div>
 
+      <section className="card flex flex-wrap items-end justify-between gap-3" id="manager">
+        <div>
+          <div className="card-title mb-0">Job manager</div>
+          <p className="text-xs text-muted">Runs this job: books the crew&apos;s time, keeps the timeline and checklist on track. A crew lead picked here can do this from the Field app.</p>
+        </div>
+        <ActionForm action={setJobManager.bind(null, b.slug, job.id)} submit="Save" className="flex items-end gap-2">
+          <label className="field">Managed by
+            <select name="managerId" className="input w-56" defaultValue={job.managerId ?? ""}>
+              <option value="">Nobody yet</option>
+              {team.map((t) => <option key={t.id} value={t.id}>{t.name} ({label(t.role)})</option>)}
+            </select>
+          </label>
+        </ActionForm>
+        {!manager && <p className="w-full text-xs text-bad">No one is managing this job yet.</p>}
+      </section>
+
       <section className="card space-y-2">
         <div>
           <div className="card-title mb-0">Instructions for the crew</div>
@@ -87,6 +93,20 @@ export default async function JobPlan({ params, searchParams }: { params: Promis
           <textarea name="instructions" className="input text-sm" rows={5} maxLength={5000} defaultValue={job.crewInstructions ?? ""}
             placeholder={/paint/i.test(b.trade) ? "Living room: north wall only (behind the couch), 2 coats Benjamin Moore Hale Navy HC-154, eggshell. Ceiling and trim are NOT included. Customer's dog is in the back yard; use the side door." : "Exactly what to do, where, with which materials, and anything to avoid."} />
         </ActionForm>
+      </section>
+
+      <section className="card space-y-3" id="timeline">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <div className="card-title mb-0">Timeline</div>
+            <p className="text-xs text-muted">
+              Suggested when the job was created from the quote: materials the day before, prep and travel on day 1, the work over the quoted labour, then finish. Planned days move with the job&apos;s start date.
+              {!job.startDate && <> No work booked yet, so it assumes the job starts <b>{fmtYmd(planStart(job, today), { weekday: "short", month: "short", day: "numeric" })}</b>.</>}
+            </p>
+          </div>
+          {!list.some((i) => i.startDate) && <ActionForm action={addTimeline.bind(null, job.id)} submit="Suggest a timeline" pendingText="Adding…">{null}</ActionForm>}
+        </div>
+        <PlanGantt list={list} staff={plan.staff} today={today} />
       </section>
 
       <section className="card space-y-3" id="checklist">
@@ -99,23 +119,15 @@ export default async function JobPlan({ params, searchParams }: { params: Promis
             <ActionForm action={saveAsTemplate.bind(null, job.id)} submit={`Use as default for new ${b.name} jobs`} pendingText="Saving…" className="text-xs">{null}</ActionForm>
           )}
         </div>
-        <JobChecklist jobId={job.id} list={list} canEdit people={people} staff={staff} />
-      </section>
-
-      <section className="card space-y-3" id="timeline">
-        <div>
-          <div className="card-title mb-0">Timeline</div>
-          <p className="text-xs text-muted">The checklist items that have dates, as a Gantt chart.</p>
-        </div>
-        <PlanGantt list={list} staff={staff} today={today} />
+        <JobChecklist jobId={job.id} list={list} canEdit people={people} staff={plan.staff} />
       </section>
 
       <section className="card space-y-3" id="planner">
         <div>
           <div className="card-title mb-0">Crew schedule</div>
-          <p className="text-xs text-muted">Book each person&apos;s time on this job in 30-minute steps, including travel and material pickups. Grey bars are their bookings on other jobs.</p>
+          <p className="text-xs text-muted">Book each person&apos;s time on this job in 30-minute steps. Prep and travel are added automatically before time on site. Grey bars are their bookings on other jobs.</p>
         </div>
-        <CrewDayPlanner slug={b.slug} jobId={job.id} day={day} staff={staff} blocks={blocks} tasks={list.filter((i) => !i.doneAt).map((i) => ({ id: i.id, label: i.label }))} planDays={planDays} usual={await usualTravel(b.id, job.id)} />
+        <CrewDayPlanner slug={b.slug} jobId={job.id} day={plan.day} staff={plan.staff} blocks={plan.blocks} tasks={list.filter((i) => !i.doneAt).map((i) => ({ id: i.id, label: i.label }))} planDays={plan.planDays} usual={await usualTravel(b.id, job.id)} />
       </section>
       <p className="text-xs text-muted">Status: {label(job.status)}. Change it on the Jobs page.</p>
     </div>

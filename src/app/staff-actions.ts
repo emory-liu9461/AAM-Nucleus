@@ -13,6 +13,7 @@ import { appBase } from "@/lib/twilio";
 import { sendScheduled, sendVisitCancelled } from "@/lib/workflow";
 import { advanceStartedJobs, syncJobDates } from "@/lib/jobs";
 import { DEFAULT_PREP, leadTime, usualTravel } from "@/lib/travel";
+import { requirePlanner } from "@/lib/field";
 
 const { staffMembers, eventStaff, scheduleEvents, jobs } = schema;
 
@@ -267,9 +268,7 @@ async function clashes(b: { id: string }, tz: string, staffIds: string[], starts
  * see lib/travel. Everything except time on site is crew-only: the customer isn't texted about it.
  */
 export async function addCrewBlocks(slug: string, jobId: string, _: FormState, form: FormData): Promise<FormState> {
-  const { business: b, user } = await requireBusiness(slug);
-  const [job] = await db.select().from(jobs).where(and(eq(jobs.id, jobId), eq(jobs.businessId, b.id)));
-  if (!job) return { error: "Job not found." };
+  const { business: b, user, job } = await requirePlanner(slug, jobId);
   const tz = businessTz(b);
   const date = str(form, "date");
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: "Choose a day." };
@@ -366,7 +365,7 @@ export async function addCrewBlocks(slug: string, jobId: string, _: FormState, f
 
 /** Copy one day's plan for this job (everyone's blocks) to another day. */
 export async function copyCrewDay(slug: string, jobId: string, _: FormState, form: FormData): Promise<FormState> {
-  const { business: b, user } = await requireBusiness(slug);
+  const { business: b, user } = await requirePlanner(slug, jobId);
   const tz = businessTz(b);
   const from = str(form, "from");
   const to = str(form, "to");
@@ -393,4 +392,40 @@ export async function copyCrewDay(slug: string, jobId: string, _: FormState, for
   refresh(slug);
   revalidatePath(`/b/${slug}/jobs/${jobId}`);
   return { ok: `Copied ${src.length} block${src.length === 1 ? "" : "s"}.${sent ? ` ${sent} invite${sent === 1 ? "" : "s"} sent.` : ""}` };
+}
+
+/** Remove one person's block of time from a job's crew schedule (they get a cancellation). */
+export async function removeCrewBlock(slug: string, jobId: string, eventId: string) {
+  const { business: b, user } = await requirePlanner(slug, jobId);
+  const [e] = await db.select().from(scheduleEvents).where(and(eq(scheduleEvents.id, eventId), eq(scheduleEvents.jobId, jobId), eq(scheduleEvents.businessId, b.id)));
+  if (!e) return;
+  await sendVisitCancelled(b, eventId, { userId: user.id }).catch((err) => console.error("visit cancelled message:", err));
+  await cancelCrewInvites(b, eventId);
+  await db.delete(scheduleEvents).where(eq(scheduleEvents.id, eventId));
+  await syncJobDates(b, jobId);
+  refresh(slug);
+  revalidatePath(`/b/${slug}/jobs/${jobId}`);
+  revalidatePath(`/field/${jobId}`);
+}
+
+/** Pick who runs a job: its schedule, timing and checklist (office only). */
+export async function setJobManager(slug: string, jobId: string, _: FormState, form: FormData): Promise<FormState> {
+  const { business: b } = await requireBusiness(slug);
+  const id = String(form.get("managerId") ?? "");
+  let managerId: string | null = null;
+  if (id) {
+    const [u] = await db.select({ id: schema.users.id, role: schema.users.role }).from(schema.users).where(and(eq(schema.users.id, id), eq(schema.users.active, true)));
+    if (!u) return { error: "Pick someone on the team." };
+    if (u.role !== "owner") {
+      const [m] = await db.select().from(schema.userBusinesses).where(and(eq(schema.userBusinesses.userId, id), eq(schema.userBusinesses.businessId, b.id)));
+      if (!m) return { error: "They don't have access to this business (Team page)." };
+    }
+    managerId = u.id;
+  }
+  const [j] = await db.update(jobs).set({ managerId }).where(and(eq(jobs.id, jobId), eq(jobs.businessId, b.id))).returning({ id: jobs.id });
+  if (!j) return { error: "Job not found." };
+  refresh(slug);
+  revalidatePath(`/b/${slug}/jobs/${jobId}`);
+  revalidatePath("/field");
+  return { ok: managerId ? "Saved. They can now run this job's schedule and checklist." : "No manager for this job." };
 }

@@ -266,6 +266,13 @@ Someone who texts or calls in is saved with only their number until you learn th
 
 Every job has a plan page (Jobs → "Plan & checklist", or "Job plan & checklist" on the request). The crew sees it in the Field app.
 
+- **Job manager.** Each job has a manager who runs its schedule, timing and checklist. By default it's whoever won the job or wrote the accepted quote. Change it at the top of the plan page; anyone on the team with access to the business can be picked. A Crew-role manager (e.g. a crew lead) gets the crew schedule, checklist editing and instructions in the Field app, plus a "Jobs you manage" list. Jobs → "Managed by me" lists yours.
+- **Suggested timeline.** New jobs get a timeline from their quote:
+  - pick up materials the day before (listing the quote's materials);
+  - prep / load the truck, then travel and set-up, on day 1;
+  - the work over as many days as the quoted labour takes for the crew size;
+  - final touch-ups, clean-up and walkthrough on the last day.
+  Planned days follow the job's start date when work is booked or the date changes. Until then it assumes the next weekday. Older jobs have a "Suggest a timeline" button.
 - **Instructions for the crew.** Free text shown at the top of the job in the Field app: which walls, colours, access, what not to touch.
 - **Checklist.** Each new job starts with a list for its trade: painting covers set-up, tarps, masking, checking every can against the colour spec, scope, finish and clean-up; there are also lists for cleaning and general jobs. The scope lines come from the accepted quote (one line each) and approved change orders. Items can carry specifics, such as "Benjamin Moore Hale Navy HC-154, eggshell – north wall only", plus a person and dates. The crew ticks items off and Nucleus records who and when. "Use as default" saves a job's list as the starting list for that business.
 - **Write out the plan.** Paste many lines at once. Lines like "Day 2-3: Cut in and roll the north wall" are dated from the job's start date.

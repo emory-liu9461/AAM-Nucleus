@@ -5,6 +5,9 @@ import { customerWaiting } from "@/lib/field-alerts";
 import { addDays, atLocal, businessTz, fmtDay, fmtTime, fmtYmd, localDay, BLOCK_KINDS } from "@/lib/calendar";
 import { label } from "@/lib/format";
 import { prettyPhone } from "@/lib/twilio";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { progressFor } from "@/lib/checklist";
 
 export const metadata = { title: "Field app" };
 
@@ -23,6 +26,15 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
   const waiting = await customerWaiting(s.user, s.businesses);
   const todays = visits.filter((v) => v.day === today);
   const later = visits.filter((v) => v.day > today);
+  // Jobs this person runs (schedule, timing, checklist).
+  const managed = s.businesses.length
+    ? await db
+        .select({ id: schema.jobs.id, name: schema.jobs.name, number: schema.jobs.number, status: schema.jobs.status, startDate: schema.jobs.startDate, businessId: schema.jobs.businessId })
+        .from(schema.jobs)
+        .where(and(eq(schema.jobs.managerId, s.user.id), inArray(schema.jobs.businessId, s.businesses.map((b) => b.id)), inArray(schema.jobs.status, ["scheduled", "in_progress"])))
+        .orderBy(asc(schema.jobs.startDate))
+    : [];
+  const progress = await progressFor(managed.map((m) => m.id));
   const byDay = new Map<string, Visit[]>();
   for (const v of later) (byDay.get(v.day) ?? byDay.set(v.day, []).get(v.day)!).push(v);
 
@@ -41,6 +53,22 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
           </div>
         )}
       </div>
+
+      {managed.length > 0 && (
+        <section className="card space-y-2 text-sm">
+          <div className="card-title mb-0">Jobs you manage</div>
+          <ul className="divide-y divide-line">
+            {managed.map((m) => (
+              <li key={m.id}>
+                <Link href={`/field/${m.id}`} className="flex items-center justify-between gap-2 py-2 hover:text-accent">
+                  <span className="min-w-0 truncate">{m.number && <span className="mr-1.5 rounded bg-bg px-1.5 font-mono text-xs font-semibold">{m.number}</span>}{m.name}</span>
+                  <span className="shrink-0 text-xs text-muted">{m.startDate ? fmtYmd(m.startDate, { month: "short", day: "numeric" }) : "Not booked"}{progress.get(m.id) ? ` · ✓ ${progress.get(m.id)!.done}/${progress.get(m.id)!.total}` : ""}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {view === "mine" && !linked && (
         <p className="card text-sm text-muted">

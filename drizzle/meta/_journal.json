@@ -232,6 +232,13 @@
       "when": 1797017657525,
       "tag": "0032_job_checklists",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797104057525,
+      "tag": "0033_job_managers",
+      "breakpoints": true
     }
   ]
 }

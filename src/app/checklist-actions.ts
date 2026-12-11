@@ -4,9 +4,9 @@ import { revalidatePath } from "next/cache";
 import { and, eq, max, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { FormState } from "@/app/auth-actions";
-import { fieldWork } from "@/lib/field";
+import { canPlan, fieldWork } from "@/lib/field";
 import { can, getSession, isCrew } from "@/lib/session";
-import { SECTIONS, checklistFor } from "@/lib/checklist";
+import { SECTIONS, addSuggestedTimeline, checklistFor, planStart } from "@/lib/checklist";
 import { localDay } from "@/lib/calendar";
 import { businessTz } from "@/lib/calendar";
 
@@ -20,7 +20,7 @@ const { jobChecklistItems: items, jobs } = schema;
 async function access(jobId: string, edit = false) {
   const w = await fieldWork(jobId);
   if (!w.job || w.job.id !== jobId) throw new Error("Not found.");
-  if (edit && isCrew(w.user)) throw new Error("Only the office can change the plan.");
+  if (edit && !canPlan(w.user, w.job)) throw new Error("Only the office or this job's manager can change the plan.");
   return w;
 }
 
@@ -67,7 +67,7 @@ export async function addItems(jobId: string, _: FormState, form: FormData): Pro
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 100);
   if (!lines.length) return { error: "Write what needs doing." };
   await checklistFor(w.job!); // make sure the default list exists first, so it isn't skipped later
-  const base = w.job!.startDate ?? localDay(new Date(), businessTz(w.business));
+  const base = planStart(w.job!, localDay(new Date(), businessTz(w.business)));
   const [{ top }] = await db.select({ top: max(items.position) }).from(items).where(eq(items.jobId, jobId));
   let pos = (top ?? 0) + 10;
   const rows = lines.map((l) => {
@@ -81,6 +81,9 @@ export async function addItems(jobId: string, _: FormState, form: FormData): Pro
       detail: lines.length === 1 ? detail : null,
       startDate: m ? addDays(base, from - 1) : start,
       dueDate: m ? addDays(base, to - 1) : due,
+      // "Day 2" lines move with the job's start date.
+      startDay: m ? from : null,
+      endDay: m ? to : null,
       assigneeId,
       position: (pos += 10),
     };
@@ -99,9 +102,12 @@ export async function updateItem(jobId: string, itemId: string, _: FormState, fo
   const due = day(form.get("dueDate")) ?? start;
   if (start && due && due < start) return { error: "The due date is before the start date." };
   const section = (SECTIONS as readonly string[]).includes(String(form.get("section"))) ? String(form.get("section")) : undefined;
+  const [was] = await db.select({ startDate: items.startDate, dueDate: items.dueDate }).from(items).where(and(eq(items.id, itemId), eq(items.jobId, jobId)));
+  // Dates picked by hand stay put (they no longer follow the job's start date).
+  const moved = !was || was.startDate !== start || was.dueDate !== due;
   await db
     .update(items)
-    .set({ label, detail: String(form.get("detail") ?? "").trim().slice(0, 1000) || null, startDate: start, dueDate: due, assigneeId: await staffOk(w.business.id, String(form.get("assigneeId") ?? "") || null), ...(section ? { section } : {}) })
+    .set({ ...(moved ? { startDay: null, endDay: null } : {}), label, detail: String(form.get("detail") ?? "").trim().slice(0, 1000) || null, startDate: start, dueDate: due, assigneeId: await staffOk(w.business.id, String(form.get("assigneeId") ?? "") || null), ...(section ? { section } : {}) })
     .where(and(eq(items.id, itemId), eq(items.jobId, jobId)));
   done(w);
   return { ok: "Saved." };
@@ -132,4 +138,12 @@ export async function saveAsTemplate(jobId: string, _: FormState): Promise<FormS
     .where(eq(schema.businesses.id, w.business.id));
   done(w);
   return { ok: `New ${w.business.name} jobs will start with these ${list.length} items (plus each job's own scope).` };
+}
+
+/** Add the suggested timeline (materials, prep, travel, work days, finish) to a job that doesn't have one. */
+export async function addTimeline(jobId: string, _: FormState): Promise<FormState> {
+  const w = await access(jobId, true);
+  const rows = await addSuggestedTimeline(w.job!, localDay(new Date(), businessTz(w.business)));
+  done(w);
+  return { ok: `Added ${rows.length} timeline items. Change any dates or people as needed.` };
 }

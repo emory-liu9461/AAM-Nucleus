@@ -1,7 +1,8 @@
+import { redatePlan } from "./checklist";
 import { and, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Business } from "@/db/schema";
-import { addDays, businessTz, localDay } from "./calendar";
+import { addDays, businessTz, localDay, isCrewOnly } from "./calendar";
 
 /*
  * Keeps jobs in step with the schedule:
@@ -15,7 +16,9 @@ const { jobs, scheduleEvents } = schema;
 export async function syncJobDates(b: Business, jobId: string | null | undefined) {
   if (!jobId) return;
   const tz = businessTz(b);
-  const events = await db.select({ startsAt: scheduleEvents.startsAt, days: scheduleEvents.days }).from(scheduleEvents).where(and(eq(scheduleEvents.jobId, jobId), eq(scheduleEvents.businessId, b.id)));
+  const all = await db.select({ startsAt: scheduleEvents.startsAt, days: scheduleEvents.days, type: scheduleEvents.type }).from(scheduleEvents).where(and(eq(scheduleEvents.jobId, jobId), eq(scheduleEvents.businessId, b.id)));
+  // A pickup the day before isn't the start of the job: count time on site, where there is some.
+  const events = all.some((e) => !isCrewOnly(e.type)) ? all.filter((e) => !isCrewOnly(e.type)) : all;
   if (!events.length) return;
   const starts = events.map((e) => localDay(e.startsAt, tz)).sort();
   const ends = events.map((e) => addDays(localDay(e.startsAt, tz), Math.max(1, e.days) - 1)).sort();
@@ -23,6 +26,7 @@ export async function syncJobDates(b: Business, jobId: string | null | undefined
     .update(jobs)
     .set({ startDate: starts[0], endDate: ends[ends.length - 1] })
     .where(and(eq(jobs.id, jobId), eq(jobs.businessId, b.id), sql`${jobs.status} not in ('completed','cancelled')`));
+  await redatePlan(jobId);
 }
 
 /** Scheduled jobs whose work has started -> In progress. Returns how many changed. */

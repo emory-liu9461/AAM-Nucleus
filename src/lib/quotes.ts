@@ -1,3 +1,4 @@
+import { checklistFor } from "./checklist";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Business, Quote, QuoteSettings } from "@/db/schema";
@@ -73,7 +74,7 @@ export async function nextQuoteNumber(b: Business) {
  * Win a lead: mark it Won and create its job once (with the customer-workflow welcome message).
  * A quote's price and cost become the job's contract value and estimated cost.
  */
-export async function winLead(b: Business, leadId: string, opts: { userId?: string | null; contractValue?: number; estimatedCost?: number } = {}) {
+export async function winLead(b: Business, leadId: string, opts: { userId?: string | null; managerId?: string | null; contractValue?: number; estimatedCost?: number } = {}) {
   const [lead] = await db.update(leads).set({ stage: "won", closedAt: new Date(), reopenedAt: null, ...(opts.contractValue ? { estimatedValue: opts.contractValue } : {}) }).where(and(eq(leads.id, leadId), eq(leads.businessId, b.id))).returning();
   if (!lead) return null;
   const [existing] = await db.select({ id: jobs.id }).from(jobs).where(eq(jobs.leadId, lead.id));
@@ -92,8 +93,13 @@ export async function winLead(b: Business, leadId: string, opts: { userId?: stri
       contractValue: opts.contractValue ?? lead.estimatedValue,
       estimatedCost: opts.estimatedCost ?? 0,
       address: [c?.address, c?.city].filter(Boolean).join(", ") || null,
+      // Whoever won it runs it until someone else is picked on the job's plan page.
+      managerId: opts.managerId ?? opts.userId ?? null,
     })
     .returning({ id: jobs.id });
+  // Its checklist and a suggested timeline (materials, prep, travel, work days, finish).
+  const [full] = await db.select().from(jobs).where(eq(jobs.id, job.id));
+  await checklistFor(full).catch((e) => console.error("job checklist:", e));
   await sendWelcome(b, job.id, { userId: opts.userId ?? null }).catch((e) => console.error("welcome message:", e));
   return job.id;
 }
@@ -102,7 +108,7 @@ export async function winLead(b: Business, leadId: string, opts: { userId?: stri
 export async function acceptQuote(b: Business, q: Quote) {
   if (q.status === "accepted") return q.jobId;
   let jobId: string | null = null;
-  if (q.leadId) jobId = await winLead(b, q.leadId, { contractValue: q.price, estimatedCost: q.cost });
+  if (q.leadId) jobId = await winLead(b, q.leadId, { contractValue: q.price, estimatedCost: q.cost, managerId: q.createdById });
   await db.update(quotes).set({ status: "accepted", acceptedAt: new Date(), jobId, updatedAt: new Date() }).where(eq(quotes.id, q.id));
   // Other open quotes on the same lead are no longer needed.
   if (q.leadId) await db.update(quotes).set({ status: "declined", declinedAt: new Date() }).where(and(eq(quotes.leadId, q.leadId), sql`${quotes.id} <> ${q.id}`, sql`${quotes.status} in ('draft','approved','sent')`));

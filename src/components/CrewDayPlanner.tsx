@@ -1,6 +1,6 @@
 import type { StaffMember } from "@/db/schema";
 import { ActionForm } from "@/components/ActionForm";
-import { addCrewBlocks, copyCrewDay, deleteWork } from "@/app/staff-actions";
+import { addCrewBlocks, copyCrewDay, removeCrewBlock } from "@/app/staff-actions";
 import { BLOCK_KINDS, addDays, fmtYmd } from "@/lib/calendar";
 
 export type DayBlock = { eventId: string; staffId: string; type: string; title: string; from: number; to: number; thisJob: boolean };
@@ -130,7 +130,7 @@ export function CrewDayPlanner({
                 const k = BLOCK_KINDS[b.type as keyof typeof BLOCK_KINDS] ?? b.type;
                 return b.title.toLowerCase().startsWith(k.split(" ")[0].toLowerCase()) ? b.title : `${k}: ${b.title}`;
               })()}</span>
-              <form action={deleteWork.bind(null, slug, b.eventId)}><button className="text-xs text-bad hover:underline">Remove</button></form>
+              <form action={removeCrewBlock.bind(null, slug, jobId, b.eventId)}><button className="text-xs text-bad hover:underline">Remove</button></form>
             </li>
           ))}
         </ul>

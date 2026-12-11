@@ -1,4 +1,5 @@
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { addDays, atLocal, businessTz, localDay, occurrences } from "./calendar";
 import { db, schema } from "@/db";
 import type { Business, ChecklistItem, ChecklistTemplate, Job } from "@/db/schema";
 
@@ -79,6 +80,75 @@ async function scopeLines(job: Pick<Job, "id" | "leadId">) {
   return lines;
 }
 
+/* ---------- suggested timeline ---------- */
+
+/** The day a job's plan counts from: its start date, or (not booked yet) the next weekday. */
+export function planStart(job: Pick<Job, "startDate">, today: string) {
+  if (job.startDate) return job.startDate;
+  let d = addDays(today, 1);
+  while ([0, 6].includes(new Date(`${d}T12:00:00Z`).getUTCDay())) d = addDays(d, 1);
+  return d;
+}
+
+/** Dates for "day 1" (the first day), "day 0" (the day before), and so on. */
+export const dayToDate = (start: string, day: number) => addDays(start, day - 1);
+
+/**
+ * A first timeline for a new job, from its quote: pick up materials the day before, prep and
+ * travel on day 1, the work over as many days as the quoted labour takes, then finish.
+ */
+export async function suggestedTimeline(job: Pick<Job, "id" | "leadId" | "name">) {
+  const [q] = await db
+    .select()
+    .from(schema.quotes)
+    .where(job.leadId ? sql`(${schema.quotes.jobId} = ${job.id} or ${schema.quotes.leadId} = ${job.leadId})` : eq(schema.quotes.jobId, job.id))
+    .orderBy(sql`case ${schema.quotes.status} when 'accepted' then 0 else 1 end`, desc(schema.quotes.createdAt))
+    .limit(1);
+  const labour = q?.items.labour ?? [];
+  const personHours = labour.reduce((s, l) => s + (Number(l.workers) || 1) * (Number(l.hours) || 0), 0);
+  const crew = Math.max(1, ...labour.map((l) => Number(l.workers) || 1));
+  const days = personHours ? Math.min(30, Math.max(1, Math.ceil(personHours / (crew * 8)))) : 1;
+  const mats = (q?.items.materials ?? []).filter((m) => m.name).slice(0, 10).map((m) => `${m.qty ? `${m.qty} ${m.unit ?? ""} ` : ""}${m.name}`.replace(/\s+/g, " ").trim());
+  const what = job.name.split(" – ")[0];
+  const rows: (ChecklistTemplate[number] & { startDay: number; endDay: number })[] = [
+    { section: "Materials", label: "Order / pick up materials", detail: mats.length ? mats.join(", ") : undefined, startDay: 0, endDay: 0 },
+    { section: "Set-up", label: "Prep / load the truck: materials, tools, drop cloths", startDay: 1, endDay: 1 },
+    { section: "Set-up", label: "Travel to site, walk the job with the customer, set up", startDay: 1, endDay: 1 },
+    {
+      section: "Scope",
+      label: `Work: ${what}`,
+      detail: personHours ? `About ${days} day${days === 1 ? "" : "s"} for a crew of ${crew} (${Math.round(personHours)} hours of labour on the quote)` : undefined,
+      startDay: 1,
+      endDay: days,
+    },
+    { section: "Finish", label: "Final touch-ups, clean up and walkthrough with the customer", startDay: days, endDay: days },
+  ];
+  return rows;
+}
+
+/** Re-date the planned days (not done yet) after the job's start date changes. */
+export async function redatePlan(jobId: string) {
+  const [job] = await db.select({ startDate: schema.jobs.startDate }).from(schema.jobs).where(eq(schema.jobs.id, jobId));
+  if (!job?.startDate) return;
+  const rows = await db.select().from(items).where(and(eq(items.jobId, jobId), isNotNull(items.startDay), isNull(items.doneAt)));
+  for (const r of rows) {
+    const startDate = dayToDate(job.startDate, r.startDay!);
+    const dueDate = dayToDate(job.startDate, r.endDay ?? r.startDay!);
+    if (startDate !== r.startDate || dueDate !== r.dueDate) await db.update(items).set({ startDate, dueDate }).where(eq(items.id, r.id));
+  }
+}
+
+/** Add the suggested timeline to a job (new jobs get it automatically). */
+export async function addSuggestedTimeline(job: Pick<Job, "id" | "leadId" | "name" | "startDate">, today: string) {
+  const start = planStart(job, today);
+  const rows = await suggestedTimeline(job);
+  const [{ top }] = await db.select({ top: sql<number>`coalesce(max(${items.position}), 0)::int` }).from(items).where(eq(items.jobId, job.id));
+  return db
+    .insert(items)
+    .values(rows.map((r, i) => ({ jobId: job.id, section: r.section, label: r.label, detail: r.detail ?? null, startDay: r.startDay, endDay: r.endDay, startDate: dayToDate(start, r.startDay), dueDate: dayToDate(start, r.endDay), position: top + 5 + i })))
+    .returning();
+}
+
 /** The job's checklist, created from the template and quote the first time it's needed. */
 export async function checklistFor(job: Pick<Job, "id" | "leadId" | "businessId">): Promise<ChecklistItem[]> {
   const have = await db.select().from(items).where(eq(items.jobId, job.id)).orderBy(asc(items.position), asc(items.createdAt));
@@ -87,6 +157,7 @@ export async function checklistFor(job: Pick<Job, "id" | "leadId" | "businessId"
   if (!b) return [];
   const tpl = templateFor(b);
   const scope = await scopeLines(job);
+  const [full] = await db.select().from(schema.jobs).where(eq(schema.jobs.id, job.id));
   const rows: ChecklistTemplate = [];
   for (const s of SECTIONS) {
     rows.push(...tpl.filter((t) => t.section === s));
@@ -99,7 +170,15 @@ export async function checklistFor(job: Pick<Job, "id" | "leadId" | "businessId"
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${job.id}))`);
     const again = await tx.select().from(items).where(eq(items.jobId, job.id));
     if (again.length) return again.sort((a, z) => a.position - z.position);
-    return tx.insert(items).values(rows.map((r, i) => ({ jobId: job.id, section: r.section, label: r.label, detail: r.detail ?? null, position: (i + 1) * 10 }))).returning();
+    // The suggested timeline goes first in each section (it's what happens when).
+    const start = planStart(full, localDay(new Date(), businessTz(b)));
+    const timeline = await suggestedTimeline(full);
+    const order = (sec: string) => (SECTIONS as readonly string[]).indexOf(sec) * 1000;
+    const all = [
+      ...timeline.map((r, i) => ({ jobId: job.id, section: r.section, label: r.label, detail: r.detail ?? null, startDay: r.startDay, endDay: r.endDay, startDate: dayToDate(start, r.startDay), dueDate: dayToDate(start, r.endDay), position: order(r.section) + i })),
+      ...rows.map((r, i) => ({ jobId: job.id, section: r.section, label: r.label, detail: r.detail ?? null, position: order(r.section) + 100 + i * 10 })),
+    ];
+    return (await tx.insert(items).values(all).returning()).sort((a, z) => a.position - z.position);
   });
 }
 
@@ -114,4 +193,37 @@ export async function progressFor(jobIds: string[]) {
     .where(inArray(items.jobId, jobIds))
     .groupBy(items.jobId);
   return new Map(rows.map((r) => [r.jobId, { done: r.done, total: r.total }]));
+}
+
+/* ---------- one day of the crew schedule, for the plan page and the Field app ---------- */
+
+export type PlannerDay = {
+  day: string;
+  planDays: string[];
+  staff: { id: string; name: string; title: string | null }[];
+  blocks: { eventId: string; staffId: string; type: string; title: string; from: number; to: number; thisJob: boolean }[];
+};
+
+export async function plannerDay(b: Business, job: Pick<Job, "id" | "startDate">, dayParam: string | undefined): Promise<PlannerDay> {
+  const { scheduleEvents, eventStaff, staffMembers } = schema;
+  const tz = businessTz(b);
+  const today = localDay(new Date(), tz);
+  const jobEvents = await db.select().from(scheduleEvents).where(eq(scheduleEvents.jobId, job.id)).orderBy(asc(scheduleEvents.startsAt));
+  const planDays = [...new Set(jobEvents.flatMap((e) => occurrences(e, tz).map((o) => o.day)))].sort();
+  const day = dayParam && /^\d{4}-\d{2}-\d{2}$/.test(dayParam) ? dayParam : planDays.includes(today) ? today : planDays.find((d) => d > today) ?? job.startDate ?? today;
+  const dayStart = atLocal(day, "00:00", tz);
+  const dayEnd = atLocal(addDays(day, 1), "00:00", tz);
+  const staff = await db.select({ id: staffMembers.id, name: staffMembers.name, title: staffMembers.title }).from(staffMembers).where(and(eq(staffMembers.businessId, b.id), eq(staffMembers.active, true))).orderBy(asc(staffMembers.name));
+  const booked = await db
+    .select({ e: scheduleEvents, staffId: eventStaff.staffId })
+    .from(eventStaff)
+    .innerJoin(scheduleEvents, eq(scheduleEvents.id, eventStaff.eventId))
+    .where(and(eq(scheduleEvents.businessId, b.id), lt(scheduleEvents.startsAt, dayEnd), gt(scheduleEvents.endsAt, dayStart)));
+  const mins = (d: Date) => Math.round((d.getTime() - dayStart.getTime()) / 60000);
+  const blocks = booked.flatMap(({ e, staffId }) =>
+    occurrences(e, tz)
+      .filter((o) => o.day === day)
+      .map((o) => ({ eventId: e.id, staffId, type: e.type, title: e.title, from: Math.max(0, mins(o.start)), to: Math.min(24 * 60, mins(o.end)), thisJob: e.jobId === job.id })),
+  );
+  return { day, planDays, staff, blocks };
 }

@@ -260,6 +260,9 @@ export const jobs = pgTable(
       .default(sql`replace(gen_random_uuid()::text, '-', '')`),
     // Direct instructions for the crew from the office (shown at the top of the job in the Field app).
     crewInstructions: text("crew_instructions"),
+    // The person who runs this job: its schedule, timing and checklist. Can be anyone on the team,
+    // including a crew lead (who then manages the job's plan from the Field app).
+    managerId: uuid("manager_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("jobs_business_idx").on(t.businessId)],
@@ -284,6 +287,9 @@ export const jobChecklistItems = pgTable(
     startDate: date("start_date"),
     dueDate: date("due_date"),
     assigneeId: uuid("assignee_id").references(() => staffMembers.id, { onDelete: "set null" }),
+    // Planned as days of the job (1 = the first day, 0 = the day before): the dates follow the job's start date.
+    startDay: integer("start_day"),
+    endDay: integer("end_day"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("job_checklist_job_idx").on(t.jobId, t.position)],

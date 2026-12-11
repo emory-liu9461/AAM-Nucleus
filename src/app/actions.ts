@@ -28,6 +28,7 @@ import { winLead } from "@/lib/quotes";
 import { sendMetaReply } from "@/lib/meta-inbox";
 import { isGenericTitle, isPlaceholderTitle, realName, refreshJobNames } from "@/lib/names";
 import { copyIdentity, matchAllPast, mergeContacts } from "@/lib/contact-match";
+import { redatePlan } from "@/lib/checklist";
 
 // Every action checks the signed-in user's access first. requireBusiness() 404s
 // if the user isn't assigned to that business; the optional permission argument
@@ -259,6 +260,7 @@ export async function updateJob(slug: string, jobId: string, form: FormData) {
     .update(jobs)
     .set({ ...dates, ...money })
     .where(and(eq(jobs.id, jobId), eq(jobs.businessId, b.id)));
+  await redatePlan(jobId);
   // Just finished: the customer workflow's "completed" message (with the review link), or,
   // if that's turned off, the plain review request (Settings → Review requests).
   if (status === "completed" && before?.status !== "completed") {
