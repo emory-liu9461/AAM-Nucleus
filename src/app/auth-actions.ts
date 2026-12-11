@@ -11,6 +11,7 @@ import { clientIp } from "@/lib/intake";
 import { SESSION_COOKIE, SESSION_DAYS, safeEqual, signSession } from "@/lib/auth";
 import { DUMMY_HASH, MIN_PASSWORD, hashPassword, verifyPassword } from "@/lib/password";
 import { VIEW_AS_COOKIE, homeFor, requirePermission, requireSession } from "@/lib/session";
+import { syncCrewCards } from "@/lib/crew-link";
 
 const { users, userBusinesses, businesses } = schema;
 
@@ -174,6 +175,7 @@ export async function createUser(_: FormState, form: FormData): Promise<FormStat
   if (await findByEmail(email)) return { error: "Someone with that email already has an account" };
   const [u] = await db.insert(users).values({ name, email, role, passwordHash: await hashPassword(password), canSendQuotes: role !== "crew" && form.get("canSendQuotes") === "on" }).returning();
   if (role !== "owner") await setAccess(u.id, access);
+  await syncCrewCards(u, form.get("onCrew") === "on", access);
   revalidatePath("/team");
   return { ok: `${name} added. Share their email and temporary password with them.` };
 }
@@ -199,6 +201,7 @@ export async function updateUser(userId: string, _: FormState, form: FormData): 
   }
   await db.update(users).set({ role, name, canSendQuotes }).where(eq(users.id, userId));
   await setAccess(userId, role === "owner" ? [] : access);
+  await syncCrewCards({ name, email: target.email, role }, form.get("onCrew") === "on", access);
   revalidatePath("/", "layout");
   return { ok: "Saved" };
 }

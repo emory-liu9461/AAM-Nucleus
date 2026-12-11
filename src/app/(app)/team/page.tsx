@@ -7,16 +7,19 @@ import { ActionForm } from "@/components/ActionForm";
 import { fmtDate, label } from "@/lib/format";
 import { ViewAsPicker } from "@/components/ViewAs";
 import { ROLE_INFO, can, homeFor, requireSession } from "@/lib/session";
+import { emailsOnCrew } from "@/lib/crew-link";
 
 const ROLES: Role[] = ["owner", "manager", "staff", "crew"];
 
 export default async function TeamPage() {
   const session = await requireSession();
   if (!can(session.user, "manage_team")) redirect(homeFor(session));
-  const [people, access] = await Promise.all([
+  const [people, access, crewEmails] = await Promise.all([
     db.select().from(schema.users).orderBy(sql`${schema.users.active} desc`, asc(schema.users.role), asc(schema.users.name)),
     db.select().from(schema.userBusinesses),
+    emailsOnCrew(),
   ]);
+  const onCrew = (email: string) => crewEmails.has(email.toLowerCase());
   const owner = session.user.role === "owner";
   const biz = session.businesses;
   const bizName = Object.fromEntries(biz.map((b) => [b.id, b]));
@@ -55,6 +58,7 @@ export default async function TeamPage() {
           <label className="field">Name<input className="input" name="name" required /></label>
           <label className="field">Email (their login)<input className="input" type="email" name="email" required /></label>
           <RoleSelect defaultValue="staff" />
+          <CrewCheck defaultChecked={false} />
           <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="canSendQuotes" defaultChecked={false} className="mt-1" /> <span>Can send quotes and change orders to customers<span className="block text-xs text-muted">Owners and managers: quotes and change orders. Staff: change orders only. Not for crew: their change orders are requests the office prices and sends.</span></span></label>
           <label className="field">Temporary password<input className="input" name="password" minLength={8} required autoComplete="new-password" placeholder="At least 8 characters" /></label>
           <BusinessChecks businesses={biz} checked={biz.length === 1 ? [biz[0].id] : []} />
@@ -74,6 +78,7 @@ export default async function TeamPage() {
                   <span className="ml-2 text-xs text-muted">{p.email}</span>
                 </span>
                 <span className="pill bg-accent/15 text-accent">{label(p.role)}</span>
+                {p.role !== "crew" && onCrew(p.email) && <span className="pill bg-amber-500/15 text-amber-700 dark:text-amber-300" title="Also on the crew: can be put on site visits and jobs">+ Crew</span>}
                 {p.canSendQuotes && <span className="pill bg-green-500/15 text-green-700 dark:text-green-300" title="Can send quotes and change orders to customers">{p.role === "staff" ? "Sends change orders" : "Sends quotes"}</span>}
                 <span className="flex gap-1">
                   {p.role === "owner" ? (
@@ -94,6 +99,7 @@ export default async function TeamPage() {
                 <ActionForm action={updateUser.bind(null, p.id)} submit="Save changes" className="grid gap-3 sm:grid-cols-2">
                   <label className="field">Name<input className="input" name="name" defaultValue={p.name} required /></label>
                   <RoleSelect defaultValue={p.role} />
+                  <CrewCheck defaultChecked={onCrew(p.email)} />
                   <BusinessChecks businesses={biz} checked={mine} />
                   <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="canSendQuotes" defaultChecked={p.canSendQuotes} className="mt-1" /> <span>Can send quotes and change orders to customers<span className="block text-xs text-muted">Owners and managers: quotes and change orders. Staff: change orders only. Not for crew: their change orders are requests the office prices and sends.</span></span></label>
                 </ActionForm>
@@ -118,6 +124,19 @@ export default async function TeamPage() {
         })}
       </section>
     </div>
+  );
+}
+
+/** Any role can also work in the field: crew cards (Schedule → Crew) with their login email. */
+function CrewCheck({ defaultChecked }: { defaultChecked: boolean }) {
+  return (
+    <label className="flex items-start gap-2 self-end pb-2 text-sm">
+      <input type="checkbox" name="onCrew" defaultChecked={defaultChecked} className="mt-1" />
+      <span>
+        Also on the crew
+        <span className="block text-xs text-muted">Can be put on site visits and jobs, and sees them under My jobs in the field app. Crew-role logins are always on the crew.</span>
+      </span>
+    </label>
   );
 }
 

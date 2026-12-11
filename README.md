@@ -286,6 +286,8 @@ Inbox → Settings shows this month's Twilio bill (read from Twilio's Usage API,
 - Permissions are enforced on the server in every action and page (`src/lib/session.ts`), not just hidden in the UI.
 
 
+**Also on the crew.** Any login can also work in the field: tick *Also on the crew* on Team (shown as "Staff + Crew"). That gives them a crew card (Schedule → Crew) with their login email in each business they can access, so they can be put on site visits and jobs and see them under My jobs in the field app, while keeping their own role's access. Unticking switches the cards off (kept, so ticking again restores their phone and calendar link). Crew-role logins get their cards automatically.
+
 **View as (owners).** Team → *See Nucleus as someone else* has a button for each role: Manager, Staff and Crew. You see that role's menus, pages and permissions across all your businesses. Crew view shows every crew's jobs in the field app, since you're not on any one crew. A yellow bar across the top lets you switch roles or exit. Previews are read-only: every save, send or delete is refused, and opening chats doesn't mark anything read. Only owners can use it.
 
 ## Running locally
