@@ -3,6 +3,7 @@ import type { Photo, Site } from "@/lib/site";
 import { photoUrl, section, telHref } from "@/lib/site";
 import { Icon, Stars } from "./Icon";
 import { ProjectGrid } from "./Projects";
+import { PhotoStrip, PhotoViewer, type ViewerPhoto } from "./Lightbox";
 import { QuoteForm } from "./QuoteForm";
 import {
   Areas, CtaBand, DEFAULT_PRIORITIES, DEFAULT_PROCESS, Hero, Priorities, Process, Reviews, STEP_ICONS, Section, ServicesGrid, TrustBar,
@@ -39,6 +40,11 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
 const initials = (name: string) => name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 const photoAlt = (s: Site, p: Photo) => p.caption ?? `${s.content.services.find((x) => x.slug === p.service)?.name ?? s.business.trade} project by ${s.business.name}`;
+/** Photos in the shape the full-size viewer takes. */
+const viewerItems = (s: Site, ph: Photo[]): ViewerPhoto[] =>
+  ph.map((p) => ({ id: p.id, src: photoUrl(p.id), alt: photoAlt(s, p), caption: p.caption, kind: p.kind, meta: s.content.services.find((x) => x.slug === p.service)?.name }));
+/** Makes a grid item open the full-size viewer (inside a PhotoViewer). */
+const zoom = (i: number) => ({ "data-photo": i, role: "button", tabIndex: 0, "aria-label": "View larger" });
 
 function Form({ site, heading }: { site: Site; heading: string }) {
   return <QuoteForm businessName={site.business.name} endpoint={endpointFor(site)} services={site.content.services.map((s) => s.name)} compact heading={heading} />;
@@ -185,9 +191,10 @@ export function HomeBold({ site: s }: { site: Site }) {
             <Head eyebrow={t.projects.eyebrow} title={t.projects.title} intro={t.projects.intro || undefined} light />
             <Link href="/projects" className="btn-outline !border-white/30 !bg-transparent text-sm !text-white">See all our work</Link>
           </div>
+          <PhotoViewer items={viewerItems(s, ph.slice(0, 6))}>
           <ul className="mt-10 grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
             {ph.slice(0, 6).map((p, i) => (
-              <li key={p.id} className={`relative overflow-hidden ${ph.length === 1 ? "sm:col-span-2 lg:col-span-3" : i === 0 && ph.length >= 4 ? "lg:col-span-2 lg:row-span-2" : ""}`}>
+              <li key={p.id} {...zoom(i)} className={`relative cursor-zoom-in overflow-hidden ${ph.length === 1 ? "sm:col-span-2 lg:col-span-3" : i === 0 && ph.length >= 4 ? "lg:col-span-2 lg:row-span-2" : ""}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={photoUrl(p.id)} alt={photoAlt(s, p)} loading="lazy" className={`w-full object-cover ${ph.length === 1 ? "aspect-[21/9]" : "aspect-[4/3] h-full"}`} />
                 {(p.caption || p.kind !== "photo") && (
@@ -199,6 +206,7 @@ export function HomeBold({ site: s }: { site: Site }) {
               </li>
             ))}
           </ul>
+          </PhotoViewer>
         </section>
       )}
 
@@ -364,15 +372,17 @@ export function HomeFresh({ site: s }: { site: Site }) {
         <section className="py-16 sm:py-20">
           <div className="wrap">
             <Head eyebrow={t.projects.eyebrow} title={t.projects.title} intro={t.projects.intro || undefined} center />
+            <PhotoViewer items={viewerItems(s, ph.slice(0, 6))}>
             <ul className={`mt-10 grid gap-5 ${ph.length === 1 ? "mx-auto max-w-3xl" : "sm:grid-cols-2 lg:grid-cols-3"}`}>
-              {ph.slice(0, 6).map((p) => (
-                <li key={p.id} className="text-center">
+              {ph.slice(0, 6).map((p, i) => (
+                <li key={p.id} {...zoom(i)} className="cursor-zoom-in text-center">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={photoUrl(p.id)} alt={photoAlt(s, p)} loading="lazy" className="aspect-[4/3] w-full rounded-[1.75rem] object-cover" />
                   {p.caption && <p className="mt-3 text-sm font-medium">{p.caption}</p>}
                 </li>
               ))}
             </ul>
+            </PhotoViewer>
             <div className="mt-10 text-center"><Link href="/projects" className="btn-outline">See all our work</Link></div>
           </div>
         </section>
@@ -562,14 +572,16 @@ export function HomeElegant({ site: s }: { site: Site }) {
         <section className="bg-surface py-20 sm:py-24">
           <div className="wrap">
             <Head eyebrow={t.projects.eyebrow} title={t.projects.title} intro={t.projects.intro || undefined} center />
+            <PhotoViewer items={viewerItems(s, ph.slice(0, 5))}>
             <ul className="mt-12 grid grid-cols-2 gap-4 lg:grid-cols-4">
               {ph.slice(0, 5).map((p, i) => (
-                <li key={p.id} className={i === 0 ? "col-span-2 row-span-2" : ""}>
+                <li key={p.id} {...zoom(i)} className={`cursor-zoom-in ${i === 0 ? "col-span-2 row-span-2" : ""}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={photoUrl(p.id)} alt={photoAlt(s, p)} loading="lazy" className="aspect-square h-full w-full object-cover" />
                 </li>
               ))}
             </ul>
+            </PhotoViewer>
             <div className="mt-10 text-center"><Link href="/projects" className="btn-outline">See all our work</Link></div>
           </div>
         </section>
@@ -745,15 +757,14 @@ export function HomeModern({ site: s }: { site: Site }) {
           <div className="wrap">
             <Head eyebrow={t.projects.eyebrow} title={t.projects.title} intro={t.projects.intro || undefined} />
           </div>
-          <ul className="wrap mt-10 flex snap-x snap-mandatory gap-4 overflow-x-auto pb-4">
-            {ph.slice(0, 10).map((p) => (
-              <li key={p.id} className={`shrink-0 snap-start ${ph.length === 1 ? "w-full" : "w-[85%] sm:w-[48%] lg:w-[32%]"}`}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={photoUrl(p.id)} alt={photoAlt(s, p)} loading="lazy" className={`w-full rounded-3xl object-cover ${ph.length === 1 ? "aspect-[21/9]" : "aspect-[4/3]"}`} />
-                {p.caption && <p className="mt-3 text-sm font-semibold">{p.caption}</p>}
-              </li>
-            ))}
-          </ul>
+          <div className="mt-10">
+            <PhotoStrip
+              items={viewerItems(s, ph.slice(0, 10))}
+              itemClassName={`shrink-0 snap-start ${ph.length === 1 ? "w-full" : "w-[85%] sm:w-[48%] lg:w-[32%]"}`}
+              imgClassName={`w-full rounded-3xl object-cover ${ph.length === 1 ? "aspect-[21/9]" : "aspect-[4/3]"}`}
+              captionClassName="mt-3 text-sm font-semibold"
+            />
+          </div>
           <div className="wrap mt-6"><Link href="/projects" className="btn-outline">See all our work</Link></div>
         </section>
       )}

@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { Lightbox } from "./Lightbox";
 import type { Photo } from "@/lib/site";
 
 type Props = {
@@ -10,7 +11,7 @@ type Props = {
 
 const BADGE: Record<string, string> = { before: "Before", after: "After" };
 
-/** The "Our work" gallery: filter by service, and tap a photo to see it full size (arrow keys / swipe-free buttons). */
+/** The "Our work" gallery: filter by service, and tap a photo to see it full size. */
 export function WorkGallery({ photos, services }: Props) {
   const [filter, setFilter] = useState<string>("all");
   const [open, setOpen] = useState<number | null>(null);
@@ -22,23 +23,6 @@ export function WorkGallery({ photos, services }: Props) {
   const tabs = services.filter((s) => counts.get(s.slug));
   const list = filter === "all" ? photos : photos.filter((p) => p.service === filter);
 
-  const step = useCallback((d: number) => setOpen((i) => (i === null ? null : (i + d + list.length) % list.length)), [list.length]);
-  useEffect(() => {
-    if (open === null) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(null);
-      if (e.key === "ArrowRight") step(1);
-      if (e.key === "ArrowLeft") step(-1);
-    };
-    document.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = "";
-    };
-  }, [open, step]);
-
-  const shown = open === null ? null : list[open];
   return (
     <div className="space-y-6">
       {tabs.length > 1 && (
@@ -72,30 +56,7 @@ export function WorkGallery({ photos, services }: Props) {
         ))}
       </ul>
 
-      {shown && (
-        <div className="fixed inset-0 z-[60] flex flex-col bg-black/90 p-4 text-white" role="dialog" aria-modal="true" aria-label={shown.alt} onClick={() => setOpen(null)}>
-          <div className="flex items-center justify-between text-sm">
-            <span className="opacity-80">{(open ?? 0) + 1} / {list.length}</span>
-            <button type="button" className="rounded-full px-3 py-1.5 text-2xl leading-none hover:bg-white/10" aria-label="Close" onClick={() => setOpen(null)}>×</button>
-          </div>
-          <div className="relative flex min-h-0 flex-1 items-center justify-center" onClick={(e) => e.stopPropagation()}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={shown.src} alt={shown.alt} className="max-h-full max-w-full rounded-lg object-contain" />
-            {list.length > 1 && (
-              <>
-                <button type="button" onClick={() => step(-1)} aria-label="Previous photo" className="absolute left-0 top-1/2 -translate-y-1/2 rounded-full bg-black/50 px-3 py-2 text-2xl hover:bg-black/70">‹</button>
-                <button type="button" onClick={() => step(1)} aria-label="Next photo" className="absolute right-0 top-1/2 -translate-y-1/2 rounded-full bg-black/50 px-3 py-2 text-2xl hover:bg-black/70">›</button>
-              </>
-            )}
-          </div>
-          {(shown.caption || shown.meta || BADGE[shown.kind]) && (
-            <p className="mx-auto mt-3 max-w-2xl text-center text-sm" onClick={(e) => e.stopPropagation()}>
-              {BADGE[shown.kind] && <b className="mr-2 uppercase">{BADGE[shown.kind]}</b>}
-              {shown.caption}{shown.caption && shown.meta ? " · " : ""}<span className="opacity-75">{shown.meta}</span>
-            </p>
-          )}
-        </div>
-      )}
+      {open !== null && <Lightbox items={list} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />}
     </div>
   );
 }
