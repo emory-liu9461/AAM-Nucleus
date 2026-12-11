@@ -256,8 +256,9 @@ async function ThreadDetail({ t, focus, linkTo }: { t: MessageThread; focus?: st
   const msgById = new Map(msgs.map((m) => [m.id, m]));
   const callById = new Map(callRows.map((k) => [k.id, k]));
   const status = new Map<string, "waiting" | "replied">();
-  for (const [k, list] of byWork) {
-    if (k === "none") continue;
+  for (const w of work) {
+    const k = w.key;
+    const list = byWork.get(k) ?? [];
     let lastCustomer = 0, lastReply = 0;
     for (const e of list) {
       const m = msgById.get(e.key);
@@ -270,7 +271,12 @@ async function ThreadDetail({ t, focus, linkTo }: { t: MessageThread; focus?: st
         if (st === "missed" || st === "voicemail") lastCustomer = Math.max(lastCustomer, at);
       } else lastCustomer = Math.max(lastCustomer, at); // a website form or chat
     }
-    if (!lastCustomer) continue;
+    // Nothing from the customer filed under this job: it needs a reply only while it's a brand-new
+    // request nobody has answered or marked replied yet.
+    if (!lastCustomer) {
+      status.set(k, w.status === "new" && !lastReply && !handledAt.has(k) ? "waiting" : "replied");
+      continue;
+    }
     status.set(k, lastCustomer > Math.max(lastReply, handledAt.get(k) ?? 0) && lastCustomer > Date.now() - 30 * 864e5 ? "waiting" : "replied");
   }
   const waitingJobs = [...status].filter(([, v]) => v === "waiting").map(([k]) => k);
