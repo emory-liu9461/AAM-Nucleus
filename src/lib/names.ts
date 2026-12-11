@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 
 /*
@@ -65,6 +65,7 @@ export async function takeName(contactId: string, form: FormData) {
   const last = String(form.get("lastName") ?? "").trim().slice(0, 80);
   if (!realName(first)) return "";
   await db.update(schema.contacts).set({ firstName: first, ...(realName(last) ? { lastName: last } : {}) }).where(eq(schema.contacts.id, contactId));
+  await refreshJobNames(contactId);
   return first;
 }
 
@@ -73,3 +74,36 @@ export const shownTitle = (title: string | null | undefined, trade: string) => (
 
 /** The job's name as the customer reads it: "Kitchen repaint", or "Painting job" if it has none. */
 export const jobLabel = (name: string | null | undefined, trade: string) => customerJobTitle(name) || defaultJobName(trade);
+
+/**
+ * Jobs are named "<what> – <customer>". Once we learn the customer's name (or the job's), rename
+ * their jobs that still say "Text message – (647) 786-8803" to "Painting job – Lee".
+ */
+export async function refreshJobNames(contactId: string) {
+  const [c] = await db.select().from(schema.contacts).where(eq(schema.contacts.id, contactId));
+  if (!c) return;
+  const [b] = await db.select({ trade: schema.businesses.trade }).from(schema.businesses).where(eq(schema.businesses.id, c.businessId));
+  const who = realName(c.lastName) || realName(c.firstName) || c.phone || "Customer";
+  for (const j of await db.select({ id: schema.jobs.id, name: schema.jobs.name }).from(schema.jobs).where(eq(schema.jobs.contactId, c.id))) {
+    const [head, ...rest] = j.name.split(" – ");
+    const tail = rest.join(" – ").trim();
+    const what = isPlaceholderTitle(head) ? defaultJobName(b?.trade) : head.trim();
+    // Keep a suffix someone typed themselves; replace one that was only a number or placeholder.
+    const suffix = tail && realName(tail) ? tail : who;
+    const name = `${what} – ${suffix}`;
+    if (name !== j.name) await db.update(schema.jobs).set({ name }).where(eq(schema.jobs.id, j.id));
+  }
+}
+
+/**
+ * Jobs in a business still named after a placeholder or a phone number although we now know more
+ * (older data, or a name typed in elsewhere). Cheap to call; renames only what needs it.
+ */
+export async function tidyJobNames(businessId: string) {
+  const stale = await db
+    .selectDistinct({ id: schema.jobs.contactId })
+    .from(schema.jobs)
+    .where(and(eq(schema.jobs.businessId, businessId), sql`(split_part(${schema.jobs.name}, ' – ', 1) in (${sql.join(PLACEHOLDER_TITLES.map((t) => sql`${t}`), sql`, `)}) or split_part(${schema.jobs.name}, ' – ', 2) ~ '[0-9]{3}')`))
+    .limit(50);
+  for (const s of stale) if (s.id) await refreshJobNames(s.id);
+}

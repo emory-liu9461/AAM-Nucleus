@@ -10,6 +10,7 @@ import { requireSession } from "@/lib/session";
 import { groupThreads, messageFeed, type MessageItem, type MessageThread } from "@/lib/messages";
 import { transcript } from "@/lib/assistant";
 import { SmsBox } from "@/components/SmsBox";
+import { jobLabel, shownTitle } from "@/lib/names";
 
 /*
  * Every exchange with customers and leads, across all businesses this person can see:
@@ -132,6 +133,7 @@ async function ThreadDetail({ t, focus, linkTo }: { t: MessageThread; focus?: st
   const bizIds = t.businesses.map((x) => x.id);
   const slugOf = new Map(t.businesses.map((x) => [x.id, x.slug]));
   const nameOf = new Map(t.businesses.map((x) => [x.id, x.name]));
+  const tradeOf = new Map((bizIds.length ? await db.select({ id: schema.businesses.id, trade: schema.businesses.trade }).from(schema.businesses).where(inArray(schema.businesses.id, bizIds)) : []).map((x) => [x.id, x.trade]));
   const multiBiz = t.businesses.length > 1;
   const convIds = t.items.filter((i) => i.kind !== "call" && i.kind !== "form").map((i) => i.id);
   const callIds = t.items.filter((i) => i.kind === "call").map((i) => i.id);
@@ -145,12 +147,12 @@ async function ThreadDetail({ t, focus, linkTo }: { t: MessageThread; focus?: st
     t.contactIds.length ? db.select().from(schema.leads).where(and(inArray(schema.leads.contactId, t.contactIds), inArray(schema.leads.businessId, bizIds))) : Promise.resolve([]),
     t.contactIds.length ? db.select().from(schema.jobs).where(and(inArray(schema.jobs.contactId, t.contactIds), inArray(schema.jobs.businessId, bizIds))) : Promise.resolve([]),
   ]);
-  // Their jobs and requests: open ones first, then finished, cancelled or lost.
+  // Their requests and jobs, grouped Open (requests) / Active (booked jobs) / Closed.
   type Work = { key: string; href: string; title: string; number: string | null; kind: "Job" | "Request"; businessId: string; leadIds: Set<string>; status: string; at: Date };
   const leadsWithJob = new Set(personJobs.map((j) => j.leadId).filter(Boolean));
   const work: Work[] = [
-    ...personJobs.map((j) => ({ key: j.id, href: `/b/${slugOf.get(j.businessId)}/jobs`, title: j.name, number: j.number, kind: "Job" as const, businessId: j.businessId, leadIds: new Set(j.leadId ? [j.leadId] : []), status: j.status, at: j.createdAt })),
-    ...personLeads.filter((l) => !leadsWithJob.has(l.id) && l.stage !== "won").map((l) => ({ key: l.id, href: `/b/${slugOf.get(l.businessId)}/leads/${l.id}`, title: l.title, number: l.number, kind: "Request" as const, businessId: l.businessId, leadIds: new Set([l.id]), status: l.stage, at: l.createdAt })),
+    ...personJobs.map((j) => ({ key: j.id, href: `/b/${slugOf.get(j.businessId)}/jobs`, title: jobLabel(j.name, tradeOf.get(j.businessId) ?? ""), number: j.number, kind: "Job" as const, businessId: j.businessId, leadIds: new Set(j.leadId ? [j.leadId] : []), status: j.status, at: j.createdAt })),
+    ...personLeads.filter((l) => !leadsWithJob.has(l.id) && l.stage !== "won").map((l) => ({ key: l.id, href: `/b/${slugOf.get(l.businessId)}/leads/${l.id}`, title: shownTitle(l.title, tradeOf.get(l.businessId) ?? ""), number: l.number, kind: "Request" as const, businessId: l.businessId, leadIds: new Set([l.id]), status: l.stage, at: l.createdAt })),
   ].sort((a, z) => z.at.getTime() - a.at.getTime());
   // Which messages belong to which job: same business, and the same request when we know it
   // (calls and messages not tied to another request of that business belong to every one there).
@@ -171,7 +173,9 @@ async function ThreadDetail({ t, focus, linkTo }: { t: MessageThread; focus?: st
   const belongs = (bizId: string, leadId: string | null | undefined) => !focused || assign(bizId, leadId)?.key === focused.key;
   const convLead = new Map(convs.map((cv) => [cv.id, cv.leadId]));
   const isClosed = (st: string) => st === "completed" || st === "cancelled" || st === "lost";
-  const openWork = work.filter((w) => !isClosed(w.status));
+  // Open: requests still being quoted. Active: booked jobs (scheduled or underway). Closed: done, cancelled or lost.
+  const openWork = work.filter((w) => w.kind === "Request" && !isClosed(w.status));
+  const activeWork = work.filter((w) => w.kind === "Job" && !isClosed(w.status));
   const closedWork = work.filter((w) => isClosed(w.status));
   // The person may be on file with more than one business: show their details from all of them.
   const c = contactRow.find((x) => x.id === t.contactId) ?? contactRow[0];
@@ -283,7 +287,7 @@ async function ThreadDetail({ t, focus, linkTo }: { t: MessageThread; focus?: st
   const waitingJobs = [...status].filter(([, v]) => v === "waiting").map(([k]) => k);
 
   const sections = [
-    ...[...openWork, ...closedWork].filter((w) => byWork.has(w.key)).map((w) => ({ key: w.key, work: w as Work | null, entries: byWork.get(w.key)!, counts: countText(byWork.get(w.key)!) })),
+    ...[...activeWork, ...openWork, ...closedWork].filter((w) => byWork.has(w.key)).map((w) => ({ key: w.key, work: w as Work | null, entries: byWork.get(w.key)!, counts: countText(byWork.get(w.key)!) })),
     ...(byWork.has("none") ? [{ key: "none", work: null as Work | null, entries: byWork.get("none")!, counts: countText(byWork.get("none")!) }] : []),
   ];
 
@@ -332,7 +336,7 @@ async function ThreadDetail({ t, focus, linkTo }: { t: MessageThread; focus?: st
       </header>
       {work.length > 0 && (
         <form action={markJobsReplied.bind(null, unreadIds, waitingJobs)} className="grid gap-3 border-b border-line p-3 text-sm">
-          {([["Open", openWork], ["Closed or lost", closedWork]] as [string, Work[]][]).map(([title, list]) => (
+          {([["Open", openWork], ["Active", activeWork], ["Closed", closedWork]] as [string, Work[]][]).map(([title, list]) => (
             <div key={title}>
               <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{title} · {list.length}</div>
               {list.length === 0 ? <p className="text-xs text-muted">None</p> : (

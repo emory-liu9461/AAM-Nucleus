@@ -26,7 +26,7 @@ import { syncJobDates } from "@/lib/jobs";
 import { sendCompleted, sendVisitCancelled, workflowSettings } from "@/lib/workflow";
 import { winLead } from "@/lib/quotes";
 import { sendMetaReply } from "@/lib/meta-inbox";
-import { isGenericTitle, isPlaceholderTitle, realName } from "@/lib/names";
+import { isGenericTitle, isPlaceholderTitle, realName, refreshJobNames } from "@/lib/names";
 import { copyIdentity, matchAllPast, mergeContacts } from "@/lib/contact-match";
 
 // Every action checks the signed-in user's access first. requireBusiness() 404s
@@ -168,6 +168,7 @@ export async function saveContact(slug: string, contactId: string, _: { error?: 
     .where(and(eq(contacts.id, contactId), eq(contacts.businessId, b.id)))
     .returning({ id: contacts.id });
   if (!row) return { error: "Not found." };
+  await refreshJobNames(row.id);
   revalidatePath(`/b/${slug}`, "layout");
   return { ok: "Saved." };
 }
@@ -870,6 +871,7 @@ export async function fillInBasics(slug: string, leadId: string, _: { error?: st
       if (isGenericTitle(head, b.trade)) await db.update(schema.jobs).set({ name: `${title} – ${realName(c?.lastName) || realName(c?.firstName) || c?.phone || "Customer"}` }).where(eq(schema.jobs.id, j.id));
     }
   }
+  await refreshJobNames(lead.contactId);
   revalidatePath(`/b/${slug}`, "layout");
   return { ok: "Saved. Texts will now use this." };
 }

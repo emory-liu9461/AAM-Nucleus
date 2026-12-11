@@ -258,6 +258,8 @@ Someone who texts or calls in is saved with only their number until you learn th
 - **Send forms ask.** Sending a quote, invoice or change order to someone with no name on file asks for their first name first.
 - **Greetings.** Texts and emails say "Hi Sarah"; if there's still no name, "Hi there". Never a phone number.
 - **Past customers.** When the number (or email) belongs to a past customer, the "Who is this?" box shows them with their past requests and a "Yes, this is Maria" button. This also finds numbers saved in a different format, and customers of your other businesses. Clicking it moves the request, texts and calls onto that customer. You can also search past customers by name or an old number. The Leads page has a "Match to past customers" button for all your old number-only leads at once; it only links exact matches to one person. New texts and calls from a known number go straight to the named customer.
+- **Open, Active, Closed.** In Messages, a customer's work is grouped as Open (requests not booked yet), Active (booked jobs, scheduled or underway) and Closed (completed, cancelled or lost).
+- **Job names catch up.** Jobs named after a number ("Text message – (647) 786-8803") are renamed once the name is known, for example "Painting job – Lee".
 - **Default job names.** A job with no name yet is called after the business's trade: "Painting job", "Cleaning job", "Contracting job" (General Contracting). Customers see "your painting job" until you give it a real name, which then replaces the default everywhere.
 
 ## Change orders

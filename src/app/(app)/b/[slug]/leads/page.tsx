@@ -3,6 +3,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { createLead, matchPastCustomers, setLeadStage } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
+import { tidyJobNames } from "@/lib/names";
 import { requireBusinessPage } from "@/lib/session";
 import { messageFeed } from "@/lib/messages";
 import { latestQuotes } from "@/lib/quotes";
@@ -16,6 +17,7 @@ const OPEN = ["new", "contacted", "site_visit", "estimate_sent"] as const;
 export default async function LeadsPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ view?: string }> }) {
   const [{ slug }, { view = "open" }] = await Promise.all([params, searchParams]);
   const { business: b, user } = await requireBusinessPage(slug);
+  await tidyJobNames(b.id);
   const filter =
     view === "won" ? sql`${leads.stage} = 'won'` : view === "lost" ? sql`${leads.stage} = 'lost'` : view === "all" ? sql`true` : sql`${leads.stage} not in ('won','lost')`;
   const rows = await db

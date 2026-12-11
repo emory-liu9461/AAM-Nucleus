@@ -3,6 +3,7 @@ import { db, schema } from "@/db";
 import { sendReviewRequestNow, updateJob } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
 import { can, requireBusinessPage } from "@/lib/session";
+import { tidyJobNames } from "@/lib/names";
 import { fmtDate, label, money as fmtMoney, pct } from "@/lib/format";
 import { Badge } from "@/components/Badge";
 import { WorkForm } from "@/components/WorkForm";
@@ -14,6 +15,7 @@ const { jobs, contacts, invoices, payments, jobStatus, scheduleEvents, staffMemb
 export default async function JobsPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ view?: string }> }) {
   const [{ slug }, { view = "active" }] = await Promise.all([params, searchParams]);
   const { business: b, user } = await requireBusinessPage(slug);
+  await tidyJobNames(b.id);
   const money = can(user, "view_financials");
   const filter = view === "active" ? sql`${jobs.status} in ('scheduled','in_progress')` : view === "all" ? sql`true` : sql`${jobs.status} = ${view}`;
   const rows = await db

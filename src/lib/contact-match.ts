@@ -1,7 +1,7 @@
 import { and, asc, eq, ilike, inArray, ne, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Business, Contact } from "@/db/schema";
-import { realName } from "./names";
+import { realName, refreshJobNames } from "./names";
 import { prettyPhone } from "./twilio";
 
 /*
@@ -90,6 +90,7 @@ export async function mergeContacts(businessId: string, fromId: string, intoId: 
       .where(eq(contacts.id, intoId));
     await tx.delete(contacts).where(eq(contacts.id, fromId));
   });
+  await refreshJobNames(intoId);
 }
 
 /** Copy a customer's name (and any missing details) from their record in another business. */
@@ -98,6 +99,7 @@ export async function copyIdentity(into: Contact, from: Contact) {
     .update(contacts)
     .set({ firstName: from.firstName, lastName: from.lastName, email: into.email || from.email, address: into.address || from.address, city: into.city || from.city, state: into.state || from.state, zip: into.zip || from.zip })
     .where(eq(contacts.id, into.id));
+  await refreshJobNames(into.id);
 }
 
 /**
@@ -122,6 +124,8 @@ export async function matchAllPast(b: Pick<Business, "id">, businesses: Pick<Bus
       named_++;
     }
   }
+  // Tidy job names for everyone with a name now ("Text message – (647) 786-8803" → "Painting job – Lee").
+  for (const c of await db.select({ id: contacts.id }).from(contacts).where(eq(contacts.businessId, b.id))) await refreshJobNames(c.id);
   return { merged, named: named_, left: all.filter((x) => !named(x)).length - merged - named_ };
 }
 
