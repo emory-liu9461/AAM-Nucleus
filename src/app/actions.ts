@@ -27,6 +27,7 @@ import { sendCompleted, sendVisitCancelled, workflowSettings } from "@/lib/workf
 import { winLead } from "@/lib/quotes";
 import { sendMetaReply } from "@/lib/meta-inbox";
 import { isGenericTitle, isPlaceholderTitle, realName } from "@/lib/names";
+import { copyIdentity, matchAllPast, mergeContacts } from "@/lib/contact-match";
 
 // Every action checks the signed-in user's access first. requireBusiness() 404s
 // if the user isn't assigned to that business; the optional permission argument
@@ -871,4 +872,33 @@ export async function fillInBasics(slug: string, leadId: string, _: { error?: st
   }
   revalidatePath(`/b/${slug}`, "layout");
   return { ok: "Saved. Texts will now use this." };
+}
+
+/**
+ * "This is them": the person behind a number-only request is a past customer. Merges the
+ * number's record into theirs (same business), or takes their name from another business.
+ */
+export async function linkToCustomer(slug: string, leadId: string, form: FormData) {
+  const { business: b, businesses, user } = await requireBusiness(slug);
+  const [lead] = await db.select().from(leads).where(and(eq(leads.id, leadId), eq(leads.businessId, b.id)));
+  if (!lead) return;
+  const [target] = await db.select().from(contacts).where(eq(contacts.id, String(form.get("contactId") ?? "")));
+  if (!target || !realName(target.firstName)) return;
+  if (target.businessId === b.id) await mergeContacts(b.id, lead.contactId, target.id);
+  else if (user.role === "owner" || businesses.some((x) => x.id === target.businessId)) {
+    const [c] = await db.select().from(contacts).where(eq(contacts.id, lead.contactId));
+    if (c) await copyIdentity(c, target);
+  }
+  revalidatePath(`/b/${slug}`, "layout");
+  redirect(`/b/${slug}/leads/${leadId}`);
+}
+
+/** Match every number-only customer in this business to past customers with the same number or email. */
+export async function matchPastCustomers(slug: string, _: { error?: string; ok?: string } | null) {
+  const { business: b, businesses, user } = await requireBusiness(slug);
+  const all = user.role === "owner" ? await db.select({ id: schema.businesses.id, name: schema.businesses.name, slug: schema.businesses.slug }).from(schema.businesses) : businesses;
+  const r = await matchAllPast(b, all);
+  revalidatePath(`/b/${slug}`, "layout");
+  if (!r.merged && !r.named) return { ok: r.left ? `No exact matches. ${r.left} customer${r.left === 1 ? " is" : "s are"} still number-only; open their request to look them up by name.` : "Every customer already has a name." };
+  return { ok: [r.merged && `Linked ${r.merged} to past customers`, r.named && `named ${r.named} from your other businesses`].filter(Boolean).join(", ") + (r.left ? `. ${r.left} still number-only.` : ".") };
 }

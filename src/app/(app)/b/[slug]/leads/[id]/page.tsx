@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { setLeadStage } from "@/app/actions";
 import { Badge } from "@/components/Badge";
@@ -20,8 +20,9 @@ import { ChangeOrders } from "@/components/ChangeOrders";
 import { canSendChangeOrders, changeOrdersForJob, revisedTotal } from "@/lib/change-orders";
 import { visualsFor } from "@/lib/visuals";
 import { businessTz, whenLabel, localDay } from "@/lib/calendar";
-import { fullName, isPlaceholderTitle, needsName } from "@/lib/names";
-import { fillInBasics } from "@/app/actions";
+import { fullName, isPlaceholderTitle, needsName, realName } from "@/lib/names";
+import { pastMatches, searchCustomers } from "@/lib/contact-match";
+import { fillInBasics, linkToCustomer } from "@/app/actions";
 
 const { leads, contacts, users, jobs } = schema;
 
@@ -39,9 +40,10 @@ const INTAKE_LABELS: [keyof NonNullable<typeof leads.$inferSelect.intake>, strin
   ["marketingConsent", "OK to send offers (CASL)"],
 ];
 
-export default async function LeadDetail({ params }: { params: Promise<{ slug: string; id: string }> }) {
+export default async function LeadDetail({ params, searchParams }: { params: Promise<{ slug: string; id: string }>; searchParams: Promise<{ find?: string }> }) {
   const { slug, id } = await params;
-  const { business: b, user } = await requireBusinessPage(slug);
+  const { find = "" } = await searchParams;
+  const { business: b, user, businesses: myBusinesses } = await requireBusinessPage(slug);
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const [row] = await db
     .select({ lead: leads, contact: contacts, addedBy: users.name })
@@ -51,6 +53,16 @@ export default async function LeadDetail({ params }: { params: Promise<{ slug: s
     .where(and(eq(leads.id, id), eq(leads.businessId, b.id)));
   if (!row) notFound();
   const { lead, contact: c, addedBy } = row;
+  // Number-only? Look for the past customer behind it: same number or email, here or in your other businesses.
+  const lookIn = user.role === "owner" ? await db.select({ id: schema.businesses.id, name: schema.businesses.name, slug: schema.businesses.slug }).from(schema.businesses) : myBusinesses;
+  const matches = needsName(c) ? await pastMatches(c, lookIn) : [];
+  const found = needsName(c) && find ? await searchCustomers(b.id, find, c.id) : [];
+  const pastIds = [...matches.map((m) => m.contact.id), ...found.map((f) => f.id)];
+  const pastLeads = pastIds.length ? await db.select({ contactId: leads.contactId, title: leads.title, createdAt: leads.createdAt }).from(leads).where(inArray(leads.contactId, pastIds)).orderBy(desc(leads.createdAt)) : [];
+  const pastHistory = (id: string) => {
+    const l = pastLeads.filter((x) => x.contactId === id);
+    return l.length ? `${l.length} past request${l.length === 1 ? "" : "s"}, last: ${l[0].title} (${fmtDate(l[0].createdAt)})` : "no past requests";
+  };
   const canQuote = can(user, "view_financials");
   const leadQuotes = canQuote ? await db.select().from(schema.quotes).where(eq(schema.quotes.leadId, lead.id)).orderBy(desc(schema.quotes.createdAt)) : [];
   const [job] = await db.select({ id: jobs.id, name: jobs.name, status: jobs.status }).from(jobs).where(eq(jobs.leadId, lead.id));
@@ -125,6 +137,37 @@ export default async function LeadDetail({ params }: { params: Promise<{ slug: s
             {needsName(c) ? "We only have their number. " : ""}{isPlaceholderTitle(lead.title) ? `The request is just called "${lead.title}". ` : ""}
             Fill this in so quotes and texts say &ldquo;Hi Sarah, here&apos;s your quote for Kitchen repaint&rdquo; instead of their number.
           </p>
+          {needsName(c) && (
+            <div className="mb-4 space-y-2">
+              {matches.length > 0 && <div className="text-sm font-semibold">Is this a past customer?</div>}
+              {matches.map((m) => (
+                <form key={m.contact.id} action={linkToCustomer.bind(null, b.slug, lead.id)} className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-panel px-3 py-2 text-sm">
+                  <input type="hidden" name="contactId" value={m.contact.id} />
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold">{fullName(m.contact)}{m.business.id !== b.id && <span className="ml-2 text-xs font-normal text-muted">at {m.business.name}</span>}</div>
+                    <div className="text-xs text-muted">{m.why} · {[m.contact.phone, m.contact.email].filter(Boolean).join(" · ")} · {pastHistory(m.contact.id)}</div>
+                  </div>
+                  <button className="btn">{m.business.id === b.id ? `Yes, this is ${realName(m.contact.firstName)}` : `Use ${realName(m.contact.firstName)}'s name`}</button>
+                </form>
+              ))}
+              <form className="flex flex-wrap items-end gap-2" method="get">
+                <label className="field">{matches.length ? "Someone else? Find a past customer" : "Find them among past customers"}<input name="find" defaultValue={find} className="input w-64" placeholder="Name, email or old number" maxLength={80} /></label>
+                <button className="btn">Search</button>
+              </form>
+              {find && !found.length && <p className="text-xs text-muted">No past customer matches &ldquo;{find}&rdquo;.</p>}
+              {found.map((f) => (
+                <form key={f.id} action={linkToCustomer.bind(null, b.slug, lead.id)} className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-panel px-3 py-2 text-sm">
+                  <input type="hidden" name="contactId" value={f.id} />
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold">{fullName(f)}</div>
+                    <div className="text-xs text-muted">{[f.phone, f.email].filter(Boolean).join(" · ") || "no phone or email"} · {pastHistory(f.id)}</div>
+                  </div>
+                  <button className="btn">This is them</button>
+                </form>
+              ))}
+              <div className="pt-1 text-xs text-muted">Or, if they&apos;re new, type their name:</div>
+            </div>
+          )}
           <ActionForm action={fillInBasics.bind(null, b.slug, lead.id)} submit="Save" className="flex flex-wrap items-end gap-2">
             {needsName(c) && (
               <>

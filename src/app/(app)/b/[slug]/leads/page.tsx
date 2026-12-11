@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { createLead, setLeadStage } from "@/app/actions";
+import { createLead, matchPastCustomers, setLeadStage } from "@/app/actions";
+import { ActionForm } from "@/components/ActionForm";
 import { requireBusinessPage } from "@/lib/session";
 import { messageFeed } from "@/lib/messages";
 import { latestQuotes } from "@/lib/quotes";
@@ -25,6 +26,12 @@ export default async function LeadsPage({ params, searchParams }: { params: Prom
     .where(and(eq(leads.businessId, b.id), filter))
     .orderBy(desc(leads.createdAt))
     .limit(300);
+
+  // Customers saved only under their number (texted or called in), across all of this business.
+  const [{ n: numberOnly }] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(contacts)
+    .where(and(eq(contacts.businessId, b.id), sql`(${contacts.firstName} ~ '[0-9]{3}' or ${contacts.firstName} !~ '[[:alpha:]]')`));
 
   // Open leads are split into "not replied yet" and "replied" (same rules as the Messages page).
   const waitingContacts = new Set((await messageFeed(user.id, [b])).filter((i) => i.unread && i.contactId).map((i) => i.contactId));
@@ -80,6 +87,16 @@ export default async function LeadsPage({ params, searchParams }: { params: Prom
           );
         })}
       </section>
+
+      {numberOnly > 0 && (
+        <section className="card flex flex-wrap items-center justify-between gap-3 border-amber-400/50 bg-amber-500/5">
+          <div className="text-sm">
+            <div className="font-semibold">{numberOnly} customer{numberOnly === 1 ? " is" : "s are"} saved under just a phone number</div>
+            <div className="text-muted">Match them to past customers with the same number or email, so they&apos;re greeted by name.</div>
+          </div>
+          <ActionForm action={matchPastCustomers.bind(null, b.slug)} submit="Match to past customers" pendingText="Matching…" className="flex items-center gap-2">{null}</ActionForm>
+        </section>
+      )}
 
       <details className="card">
         <summary className="cursor-pointer text-sm font-semibold">+ New lead</summary>

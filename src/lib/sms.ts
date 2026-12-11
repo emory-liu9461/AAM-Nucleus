@@ -1,3 +1,4 @@
+import { nameFromOtherBusinesses } from "./contact-match";
 import { randomBytes } from "node:crypto";
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -64,10 +65,16 @@ export async function contactForPhone(b: Business, phone: string): Promise<Conta
     .select()
     .from(contacts)
     .where(and(eq(contacts.businessId, b.id), sql`right(regexp_replace(coalesce(${contacts.phone}, ''), '\\D', '', 'g'), 10) = ${digits}`))
-    .orderBy(desc(contacts.createdAt))
+    // A past customer with a real name beats a later record saved under the number.
+    .orderBy(sql`(${contacts.firstName} ~ '[0-9]{3}' or ${contacts.firstName} !~ '[[:alpha:]]')`, contacts.createdAt)
     .limit(1);
   if (found) return found;
-  const [c] = await db.insert(contacts).values({ businessId: b.id, firstName: prettyPhone(phone), lastName: "", phone: prettyPhone(phone), source: "phone" }).returning();
+  // New here, but maybe a customer of another of your businesses: use their name.
+  const known = await nameFromOtherBusinesses(phone, b.id);
+  const [c] = await db
+    .insert(contacts)
+    .values({ businessId: b.id, firstName: known?.firstName ?? prettyPhone(phone), lastName: known?.lastName ?? "", email: known?.email ?? null, phone: prettyPhone(phone), source: "phone" })
+    .returning();
   return c;
 }
 
