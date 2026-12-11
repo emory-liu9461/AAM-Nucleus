@@ -9,6 +9,8 @@ import { sendOnTheWay } from "@/lib/workflow";
 import { sendBusinessSms, smsConversation } from "@/lib/sms";
 import { emailConversation, sendBusinessEmail } from "@/lib/email";
 import { toE164 } from "@/lib/twilio";
+import { requireSession } from "@/lib/session";
+import { visualFor } from "@/lib/visuals";
 
 /**
  * Text or email the customer from the field app, from the business number/address. The message is
@@ -59,4 +61,23 @@ export async function fieldOnTheWay(id: string, _: FormState, form: FormData): P
   const r = await sendBusinessSms(b, phone, body, { conversationId: conv.id, contactId: c.id, author: "staff", sentById: user.id, leadId: lead?.id ?? null });
   revalidatePath(`/field/${id}`);
   return "error" in r && r.error ? { error: r.error } : { ok: "The customer was texted that you're on the way." };
+}
+
+/** Show or hide an AI preview on the customer's quote. */
+export async function setVisualOnQuote(id: string, on: boolean) {
+  const s = await requireSession();
+  const r = await visualFor(s, id);
+  if (!r) return;
+  await db.update(schema.workVisuals).set({ onQuote: on && Boolean(r.v.after) }).where(eq(schema.workVisuals.id, id));
+  revalidatePath("/field", "layout");
+  revalidatePath(`/b/${r.w.business.slug}`, "layout");
+}
+
+export async function deleteVisual(id: string) {
+  const s = await requireSession();
+  const r = await visualFor(s, id);
+  if (!r) return;
+  await db.delete(schema.workVisuals).where(eq(schema.workVisuals.id, id));
+  revalidatePath("/field", "layout");
+  revalidatePath(`/b/${r.w.business.slug}`, "layout");
 }

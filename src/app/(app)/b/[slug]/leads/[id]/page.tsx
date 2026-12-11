@@ -15,6 +15,8 @@ import { ActionForm } from "@/components/ActionForm";
 import { replyToContact } from "@/app/messages-actions";
 import { bookSiteVisit, setVisitTeam } from "@/app/staff-actions";
 import { crewFor } from "@/lib/staff";
+import { AiPreviews } from "@/components/AiPreviews";
+import { visualsFor } from "@/lib/visuals";
 import { businessTz, whenLabel, localDay } from "@/lib/calendar";
 
 const { leads, contacts, users, jobs } = schema;
@@ -58,6 +60,7 @@ export default async function LeadDetail({ params }: { params: Promise<{ slug: s
   const visitCrew = await crewFor(visits.map((v) => v.id));
   const staff = await db.select({ id: schema.staffMembers.id, name: schema.staffMembers.name, title: schema.staffMembers.title }).from(schema.staffMembers).where(and(eq(schema.staffMembers.businessId, b.id), eq(schema.staffMembers.active, true))).orderBy(schema.staffMembers.name);
   const tz = businessTz(b);
+  const visuals = await visualsFor({ leadId: lead.id, jobId: job?.id });
   const [chat] = await db
     .select()
     .from(schema.chatConversations)
@@ -245,6 +248,11 @@ export default async function LeadDetail({ params }: { params: Promise<{ slug: s
             </ActionForm>
           </details>
         )}
+      </section>
+
+      <section className="card text-sm" id="ai-preview">
+        <div className="card-title">AI preview for the quote</div>
+        <AiPreviews work={lead.id} trade={b.trade} visuals={visuals} />
       </section>
 
       <div className="grid gap-4 lg:grid-cols-2">

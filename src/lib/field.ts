@@ -139,20 +139,27 @@ export type FieldWork = Who & {
   thread: string;
 };
 
-/** A job or request opened in the field app: the office sees any in their businesses, crew only work they're on. */
-export async function fieldWork(id: string): Promise<FieldWork> {
-  const s = await requireSession();
-  if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
+/** A job or request this person may work on: the office any in their businesses, crew only work they're on. */
+export async function resolveWork(s: Who, id: string): Promise<Omit<FieldWork, keyof Who> | null> {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
   const [j] = await db.select().from(jobs).where(eq(jobs.id, id));
   const [l] = j ? (j.leadId ? await db.select().from(leads).where(eq(leads.id, j.leadId)) : []) : await db.select().from(leads).where(eq(leads.id, id));
   const businessId = j?.businessId ?? l?.businessId;
-  const business = businessId && s.businesses.find((b) => b.id === businessId);
-  if (!business) notFound();
+  const business = businessId ? s.businesses.find((b) => b.id === businessId) : undefined;
+  if (!business) return null;
   const lead = l ?? null;
-  if (isCrew(s.user) && !(await onWork(s.user, [business], { jobId: j?.id, leadId: lead?.id }))) notFound();
+  if (isCrew(s.user) && !(await onWork(s.user, [business], { jobId: j?.id, leadId: lead?.id }))) return null;
   const [contact] = await db.select().from(contacts).where(eq(contacts.id, (j?.contactId ?? lead?.contactId)!));
-  if (!contact) notFound();
-  return { ...s, business, contact, job: j ?? null, lead, thread: workThread({ jobId: j?.id, leadId: lead?.id })! };
+  if (!contact) return null;
+  return { business, contact, job: j ?? null, lead, thread: workThread({ jobId: j?.id, leadId: lead?.id })! };
+}
+
+/** A job or request opened in the field app (404 if this person can't see it). */
+export async function fieldWork(id: string): Promise<FieldWork> {
+  const s = await requireSession();
+  const w = await resolveWork(s, id);
+  if (!w) notFound();
+  return { ...s, ...w };
 }
 
 /** Today's date in a time zone, as yyyy-mm-dd. */

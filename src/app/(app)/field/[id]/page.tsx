@@ -13,6 +13,8 @@ import { ProgressForm } from "@/components/ProgressForm";
 import { TeamThread } from "@/components/TeamThread";
 import { TeamChatForm } from "@/components/TeamChatForm";
 import { ThreadSeen } from "@/components/ThreadSeen";
+import { AiPreviews } from "@/components/AiPreviews";
+import { visualsFor } from "@/lib/visuals";
 import { fieldMessageCustomer, fieldOnTheWay } from "@/app/field-actions";
 
 export const metadata = { title: "Job · Field app" };
@@ -46,6 +48,7 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
   const updates = job ? await db.select().from(schema.jobUpdates).where(eq(schema.jobUpdates.jobId, job.id)).orderBy(desc(schema.jobUpdates.createdAt)).limit(10) : [];
   const photos = updates.length ? await db.select({ id: schema.jobPhotos.id, updateId: schema.jobPhotos.updateId }).from(schema.jobPhotos).where(inArray(schema.jobPhotos.updateId, updates.map((u) => u.id))) : [];
 
+  const visuals = await visualsFor({ leadId: lead?.id, jobId: job?.id });
   const team = await threadMessages(b.id, { jobId: lead ? null : job?.id ?? null, leadId: lead?.id ?? null });
   const [read] = await db.select().from(schema.teamReads).where(and(eq(schema.teamReads.userId, user.id), eq(schema.teamReads.thread, w.thread)));
   const last = team.at(-1);
@@ -128,6 +131,14 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
           )}
         </section>
       )}
+
+      <section className="card space-y-2 text-sm" id="ai-preview">
+        <div>
+          <div className="card-title mb-0">AI preview for the quote</div>
+          <p className="text-xs text-muted">Photograph the home and describe the work. AI shows it finished, so the customer can picture it on their quote.</p>
+        </div>
+        <AiPreviews work={id} trade={b.trade} visuals={visuals} />
+      </section>
 
       <section className="card flex flex-col p-0 text-sm" id="customer">
         <div className="border-b border-line p-3">

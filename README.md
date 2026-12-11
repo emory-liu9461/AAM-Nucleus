@@ -240,6 +240,14 @@ Workers get their own area for when they're out on a job: **Field app** and **Te
 - **In the field app** a worker sees today's and the next two weeks' visits. On a job: directions, call, "I'm on my way" (texts the customer), progress updates with photos (sent to the customer's project page), texting the customer from the business number (filed under the job), and the job's team chat with photos.
 - Owners, managers and staff can use the field app too (*My jobs* / *All crews*).
 
+## AI previews of the finished work (Gemini)
+
+In the field app (or on a request's page), take a photo of the customer's home and describe the work (e.g. "siding painted navy blue, white trim"). Google Gemini edits the photo to show it finished. Previews marked **Shown on the quote** appear on the customer's quote page as *Now / After (AI illustration)*, with a note that they're illustrations, not exact.
+
+- Set `GEMINI_API_KEY` (create one in Google AI Studio, aistudio.google.com, under *Get API key*; billing must be on for image output) on the Nucleus project in Vercel, then redeploy.
+- Optional: `GEMINI_IMAGE_MODEL` to pick a different Gemini image model (default `gemini-2.5-flash-image`).
+- Each picture costs a few cents on your Google account; each person is limited to 30 an hour.
+
 ## Users and roles
 
 | Role | Can see and do |

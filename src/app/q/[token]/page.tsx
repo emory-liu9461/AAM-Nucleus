@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { customerAcceptQuote, customerDeclineQuote } from "@/app/quote-actions";
 import { getSession } from "@/lib/session";
@@ -37,6 +37,15 @@ export default async function CustomerQuote({ params, searchParams }: { params: 
   const open = q.status === "sent" && !expired;
   const s = quoteSettings(b);
   const logo = logoUrl(b);
+  // AI previews of the finished work that the team chose to show on the quote.
+  const previews = q.leadId
+    ? await db
+        .select({ id: schema.workVisuals.id, prompt: schema.workVisuals.prompt })
+        .from(schema.workVisuals)
+        .where(and(eq(schema.workVisuals.leadId, q.leadId), eq(schema.workVisuals.onQuote, true), isNotNull(schema.workVisuals.afterMime)))
+        .orderBy(schema.workVisuals.createdAt)
+        .limit(6)
+    : [];
 
   return (
     <div className="min-h-screen bg-surface">
@@ -53,6 +62,26 @@ export default async function CustomerQuote({ params, searchParams }: { params: 
         {(expired || sp.expired) && q.status !== "accepted" && <div className="card border-bad/40 bg-bad/10 text-sm">This quote expired on {fmtDate(q.validUntil!)}. Contact {b.name} for an updated price.</div>}
 
         <QuoteDocument q={q} b={b} c={c} variant="external" logo={logo} terms={s.terms} />
+
+        {previews.length > 0 && (
+          <section className="card space-y-3">
+            <div>
+              <h2 className="font-semibold">What it could look like</h2>
+              <p className="text-xs text-muted">AI-generated illustrations from photos of your home, to help you picture the result. They aren&apos;t exact: colours, materials and details will follow the quote above.</p>
+            </div>
+            {previews.map((v) => (
+              <figure key={v.id} className="space-y-1">
+                <div className="grid grid-cols-2 gap-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/q/${token}/visual/${v.id}?v=before`} alt="Your home now" className="aspect-[4/3] w-full rounded-lg object-cover" loading="lazy" />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/q/${token}/visual/${v.id}`} alt="AI preview of the finished work" className="aspect-[4/3] w-full rounded-lg object-cover" loading="lazy" />
+                </div>
+                <figcaption className="grid grid-cols-2 gap-2 text-xs text-muted"><span>Now</span><span>After (AI illustration)</span></figcaption>
+              </figure>
+            ))}
+          </section>
+        )}
 
         {open && !teamPreview && (
           <section className="card space-y-3">

@@ -978,3 +978,29 @@ export const teamReads = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.thread] })],
 );
+
+/*
+ * AI previews: a photo of the customer's home and an AI picture of it after the work, made in the
+ * field (or the office) for a request or job. Ticked ones show on the customer's quote as Before/After.
+ */
+export const workVisuals = pgTable(
+  "work_visuals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    businessId: uuid("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    leadId: uuid("lead_id").references(() => leads.id, { onDelete: "cascade" }),
+    jobId: uuid("job_id").references(() => jobs.id, { onDelete: "cascade" }),
+    prompt: text("prompt").notNull(), // what the work is, in the worker's words
+    beforeMime: text("before_mime").notNull(),
+    before: bytea("before").notNull(),
+    afterMime: text("after_mime"),
+    after: bytea("after"),
+    error: text("error"),
+    onQuote: boolean("on_quote").notNull().default(true),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("work_visuals_lead_idx").on(t.leadId), index("work_visuals_job_idx").on(t.jobId)],
+);
