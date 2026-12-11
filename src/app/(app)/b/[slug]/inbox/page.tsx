@@ -8,6 +8,7 @@ import { requireBusinessPage } from "@/lib/session";
 import { smsThreads } from "@/lib/sms";
 import { prettyPhone } from "@/lib/twilio";
 import { setRead } from "@/lib/messages";
+import { SmsBox } from "@/components/SmsBox";
 
 const AUTHOR: Record<string, string> = { customer: "", assistant: "AI assistant", staff: "Team", system: "Automatic" };
 
@@ -87,7 +88,11 @@ export default async function InboxPage({ params, searchParams }: { params: Prom
             ))}
           </div>
           <ActionForm action={sendInboxReply.bind(null, b.slug, active.conv.id)} submit={active.conv.channel === "sms" ? "Send text" : active.conv.channel === "whatsapp" ? "Send WhatsApp" : active.conv.channel === "messenger" || active.conv.channel === "instagram" ? "Send message" : "Send email"} pendingText="Sending…" className="space-y-2 border-t border-line p-3" resetOnSuccess>
-            <textarea name="body" required rows={active.conv.channel === "email" ? 5 : 2} className="input" placeholder={active.conv.channel === "email" ? "Write your reply… (your signature is added automatically)" : "Type a message…"} />
+            {active.conv.channel === "sms" ? (
+              <SmsBox name="body" required rows={2} className="input" placeholder="Type a message…" />
+            ) : (
+              <textarea name="body" required rows={active.conv.channel === "email" ? 5 : 2} className="input" placeholder={active.conv.channel === "email" ? "Write your reply… (your signature is added automatically)" : "Type a message…"} />
+            )}
             <p className="text-xs text-muted">Replying yourself pauses the AI for this conversation.</p>
           </ActionForm>
         </section>

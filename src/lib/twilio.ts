@@ -1,5 +1,6 @@
 import { apiBase } from "@/lib/test-hooks";
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { smsSafe } from "./sms-cost";
 
 /*
  * Minimal Twilio helpers: webhook signature checks, sending SMS through the REST API,
@@ -49,13 +50,21 @@ export async function readTwilioWebhook(req: Request): Promise<{ ok: true; param
   return { ok: true, params, base };
 }
 
-/** Send a text through Twilio. Returns the message SID. */
-export async function sendTwilioSms(from: string, to: string, body: string, statusCallback?: string) {
+/**
+ * Send a text through Twilio. Returns the message SID. Plain texts (not WhatsApp, which isn't billed
+ * per segment) get plain punctuation so they stay in cheap 160-character segments, and automated
+ * ones drop emoji (src/lib/sms-cost.ts). SmartEncoded asks Twilio to do the same as a backstop.
+ */
+export async function sendTwilioSms(from: string, to: string, body: string, opts: { statusCallback?: string; automated?: boolean } = {}) {
+  const { statusCallback } = opts;
+  const sms = !/^whatsapp:/i.test(to);
+  if (sms) body = smsSafe(body, { dropEmoji: opts.automated });
   const sid = process.env.TWILIO_ACCOUNT_SID;
   const token = process.env.TWILIO_AUTH_TOKEN;
   if (!sid || !token) throw new Error("Twilio isn't configured (TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN)");
   const api = apiBase("TWILIO_API_BASE", "https://api.twilio.com");
   const form = new URLSearchParams({ From: from, To: to, Body: body });
+  if (sms) form.set("SmartEncoded", "true");
   if (statusCallback) form.set("StatusCallback", statusCallback);
   const res = await fetch(`${api}/2010-04-01/Accounts/${sid}/Messages.json`, {
     method: "POST",

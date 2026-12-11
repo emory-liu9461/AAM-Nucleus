@@ -40,7 +40,7 @@ export async function alertFieldCrew(b: Business, leadId: string | null, who: st
     // Kept to one text segment (160 characters): who, which job, and the link. The message itself is in the app.
     const link = base ? ` ${base}/field/${leadId}` : "";
     const head = `${who.slice(0, 30)} replied${c.number ? ` on ${c.number}` : ""}. Reply on the main line:`;
-    await sendTwilioSms(from, to, (head + link).slice(0, 160)).catch((e) => console.error("crew alert failed", e));
+    await sendTwilioSms(from, to, (head + link).slice(0, 160), { automated: true }).catch((e) => console.error("crew alert failed", e));
   }
 }
 

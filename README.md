@@ -258,6 +258,19 @@ The owner, or a manager or staff member allowed to send quotes and change orders
 
 Approved change orders raise the job's contract value, appear on the quote page with a revised total, and can be ticked onto an invoice (the payment page lists each one). Voiding the invoice frees them up again.
 
+## Keeping phone and texting costs down
+
+Twilio bills each text per segment: 160 characters when every character is plain (GSM-7), but only 70 when a text contains an emoji, a curly apostrophe, a long dash or a "·". Nucleus:
+
+- swaps curly quotes, dashes, bullets and similar characters for plain ones in every outgoing text (French accents are left alone), and drops emoji from automatic texts (AI replies, text-backs, alerts). `SmartEncoded` is also set on every send as a backstop;
+- shows a live meter under every text box ("1 text", or which emoji is doubling the cost);
+- never lets the AI reply to short codes or automated senders, and caps it at 8 replies per conversation per hour (the team gets one heads-up);
+- sends a missed caller at most one text-back every 12 hours;
+- keeps text alerts to the headline and a link (the email has the details);
+- doesn't record calls or use Twilio transcription; voicemails are capped at 2 minutes.
+
+Inbox → Settings shows this month's Twilio bill (read from Twilio's Usage API, cached 15 minutes, for the whole Twilio account) and each business's texts, billed segments and call minutes.
+
 ## Users and roles
 
 | Role | Can see and do |

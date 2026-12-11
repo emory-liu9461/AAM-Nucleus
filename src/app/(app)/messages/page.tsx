@@ -9,6 +9,7 @@ import { fmtDate, fmtDateTime, label } from "@/lib/format";
 import { requireSession } from "@/lib/session";
 import { groupThreads, messageFeed, type MessageItem, type MessageThread } from "@/lib/messages";
 import { transcript } from "@/lib/assistant";
+import { SmsBox } from "@/components/SmsBox";
 
 /*
  * Every exchange with customers and leads, across all businesses this person can see:
@@ -289,6 +290,7 @@ async function ThreadDetail({ t, focus, linkTo }: { t: MessageThread; focus?: st
   // Reply options: each conversation we already have with them (from its own business),
   // or start a text/email from the business they last contacted.
   const options: [string, string][] = [];
+  const smsValues: string[] = []; // reply options that send a text (for the text-cost meter)
   const latestBiz = t.latest.business;
   const latestContact = contactRow.find((x) => x.businessId === latestBiz.id) ?? c;
   for (const ch of ["sms", "whatsapp", "messenger", "instagram", "email"]) {
@@ -298,6 +300,7 @@ async function ThreadDetail({ t, focus, linkTo }: { t: MessageThread; focus?: st
       if (seenBiz.has(cv.businessId)) continue;
       seenBiz.add(cv.businessId);
       options.push([`conv:${slugOf.get(cv.businessId)}:${cv.id}`, `${CH[ch]}${multiBiz ? ` from ${nameOf.get(cv.businessId)}` : ""}`]);
+      if (ch === "sms") smsValues.push(options[options.length - 1][0]);
     }
     if (!list.length && (ch === "sms" || ch === "email")) {
       // Start one from the business they last contacted, or whichever business has that detail on file.
@@ -305,6 +308,7 @@ async function ThreadDetail({ t, focus, linkTo }: { t: MessageThread; focus?: st
       const inScope = (x: (typeof contactRow)[number]) => has(x) && (!focused || x.businessId === focused.businessId);
       const who = latestContact && inScope(latestContact) ? latestContact : contactRow.find(inScope);
       if (who) options.push([`${ch}:${slugOf.get(who.businessId)}:${who.id}`, `${CH[ch]}${multiBiz ? ` from ${nameOf.get(who.businessId)}` : ""}`]);
+      if (who && ch === "sms") smsValues.push(options[options.length - 1][0]);
     }
   }
   const lastIn = [...msgs].filter((m) => m.direction === "in").sort((a, z) => z.createdAt.getTime() - a.createdAt.getTime())[0];
@@ -400,7 +404,7 @@ async function ThreadDetail({ t, focus, linkTo }: { t: MessageThread; focus?: st
               <label key={v} className="flex items-center gap-1.5"><input type="radio" name="via" value={v} defaultChecked={preferred ? v === preferred : k === 0} />{l}</label>
             ))}
           </div>
-          <textarea name="body" required rows={3} className="input" placeholder="Type a message…" />
+          <SmsBox name="body" required rows={3} className="input" placeholder="Type a message…" when={{ radioName: "via", values: smsValues }} />
           <p className="text-xs text-muted">Sent from {focused ? nameOf.get(focused.businessId) : multiBiz ? "the business shown next to each option" : b.name}. Replying yourself pauses the AI for that conversation.</p>
         </ActionForm>
       ) : (
@@ -509,7 +513,11 @@ async function Detail({ i }: { i: MessageItem }) {
         ))}
       </div>
       <ActionForm action={sendInboxReply.bind(null, b.slug, i.id)} submit={i.kind === "sms" ? "Send text" : i.kind === "whatsapp" ? "Send WhatsApp" : i.kind === "messenger" || i.kind === "instagram" ? "Send message" : "Send email"} pendingText="Sending…" className="space-y-2 border-t border-line p-3" resetOnSuccess>
-        <textarea name="body" required rows={i.kind === "email" ? 5 : 2} className="input" placeholder={i.kind === "email" ? "Write your reply… (your signature is added automatically)" : "Type a message…"} />
+        {i.kind === "sms" ? (
+          <SmsBox name="body" required rows={2} className="input" placeholder="Type a message…" />
+        ) : (
+          <textarea name="body" required rows={i.kind === "email" ? 5 : 2} className="input" placeholder={i.kind === "email" ? "Write your reply… (your signature is added automatically)" : "Type a message…"} />
+        )}
         <p className="text-xs text-muted">Sent from {b.name}. Replying yourself pauses the AI for this conversation.</p>
       </ActionForm>
     </section>

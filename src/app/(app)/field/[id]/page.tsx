@@ -18,6 +18,7 @@ import { ChangeOrders } from "@/components/ChangeOrders";
 import { canSendChangeOrders, changeOrdersForJob } from "@/lib/change-orders";
 import { visualsFor } from "@/lib/visuals";
 import { fieldCall, fieldMessageCustomer, fieldOnTheWay } from "@/app/field-actions";
+import { SmsBox } from "@/components/SmsBox";
 
 export const metadata = { title: "Job · Field app" };
 
@@ -203,7 +204,7 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
               </div>
             )}
             {replyVia.length === 1 && <input type="hidden" name="via" value={replyVia[0][0]} />}
-            <textarea name="body" required rows={2} className="input" placeholder={`e.g. Hi ${greetName(c)}, we'll be finishing the trim tomorrow morning.`} />
+            <SmsBox name="body" required rows={2} className="input" placeholder={`e.g. Hi ${greetName(c)}, we'll be finishing the trim tomorrow morning.`} when={{ radioName: "via", values: ["sms"] }} />
           </ActionForm>
         ) : (
           <p className="border-t border-line p-3 text-xs text-muted">No phone or email on file for this customer.</p>

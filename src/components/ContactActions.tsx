@@ -1,6 +1,7 @@
 import { callContact, messageContact } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
 import type { Contact } from "@/db/schema";
+import { SmsBox } from "./SmsBox";
 
 /** Call, and Text / Email the contact from the business (opens a short form), with the phone's own apps as a fallback. */
 export function ContactActions({ slug, contact: c, leadId = null, businessName, yourPhones = [] }: { slug: string; contact: Contact; leadId?: string | null; businessName: string; yourPhones?: string[] }) {
@@ -34,7 +35,7 @@ export function ContactActions({ slug, contact: c, leadId = null, businessName, 
               <p className="text-sm text-bad">They replied STOP, so they can&apos;t be texted until they reply START.</p>
             ) : (
               <ActionForm action={messageContact.bind(null, slug, c.id, leadId, "sms")} submit="Send text" pendingText="Sending…" resetOnSuccess className="space-y-2">
-                <textarea name="body" required rows={3} maxLength={1500} className="input" placeholder={`Hi ${c.firstName || "there"}, this is ${businessName}…`} />
+                <SmsBox name="body" required rows={3} maxLength={1500} className="input" placeholder={`Hi ${c.firstName || "there"}, this is ${businessName}…`} />
               </ActionForm>
             )}
             <a className="mt-2 inline-block text-xs text-muted hover:text-ink" href={`sms:${digits}`}>Or text from your phone instead</a>

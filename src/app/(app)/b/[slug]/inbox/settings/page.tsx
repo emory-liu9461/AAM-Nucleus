@@ -8,6 +8,8 @@ import { emailSettings, postmarkConfigured } from "@/lib/email";
 import { requireBusinessPage } from "@/lib/session";
 import { DEFAULT_PHONE, phoneSettings } from "@/lib/sms";
 import { appBase, prettyPhone, twilioConfigured } from "@/lib/twilio";
+import { businessTexting, twilioBillThisMonth } from "@/lib/twilio-usage";
+import { AI_REPLIES_PER_HOUR } from "@/lib/sms";
 
 function Status({ ok, label }: { ok: boolean; label: string }) {
   return <span className={`pill ${ok ? "bg-green-500/15 text-green-700 dark:text-green-300" : "bg-amber-500/15 text-amber-700 dark:text-amber-300"}`}>{ok ? "✓" : "!"} {label}</span>;
@@ -19,6 +21,9 @@ export default async function InboxSettings({ params }: { params: Promise<{ slug
   const base = appBase(await headers());
   const p = phoneSettings(b);
   const e = emailSettings(b);
+  const now = new Date();
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)); // Twilio's billing month is in UTC
+  const [bill, use] = twilioConfigured() ? await Promise.all([twilioBillThisMonth(), businessTexting(b.id, monthStart)]) : [{ error: "" }, null as never];
   const inboundToken = process.env.POSTMARK_INBOUND_TOKEN;
 
   return (
@@ -94,6 +99,45 @@ export default async function InboxSettings({ params }: { params: Promise<{ slug
           <p className="mt-2 text-xs text-muted">The same two addresses work for every business. Nucleus tells them apart by the number that was called or texted.</p>
         </details>
       </section>
+
+      {twilioConfigured() && (
+        <section className="card space-y-3">
+          <div>
+            <div className="card-title mb-1">Phone and texting costs this month</div>
+            <p className="text-xs text-muted">Twilio charges per text segment (160 plain characters, or only 70 if a text has emoji or special characters) and per call minute.</p>
+          </div>
+          {"error" in bill ? (
+            <p className="text-sm text-muted">{bill.error}</p>
+          ) : (
+            <div className="space-y-1 text-sm">
+              <div className="flex justify-between font-semibold"><span>Twilio bill so far (all businesses)</span><span>{bill.currency === "USD" ? "US$" : `${bill.currency} `}{bill.total.toFixed(2)}</span></div>
+              {bill.lines.map((l) => (
+                <div key={l.label} className="flex justify-between text-muted"><span>{l.label} · {l.detail}</span><span>{l.price.toFixed(2)}</span></div>
+              ))}
+            </div>
+          )}
+          <div className="grid gap-2 border-t border-line pt-3 text-sm sm:grid-cols-3">
+            <div><div className="text-xs text-muted">{b.name}: texts sent</div><div className="font-semibold">{use.sent.toLocaleString()} <span className="font-normal text-muted">({use.segments.toLocaleString()} billed segments)</span></div></div>
+            <div><div className="text-xs text-muted">Texts received</div><div className="font-semibold">{use.received.toLocaleString()}</div></div>
+            <div><div className="text-xs text-muted">Calls</div><div className="font-semibold">{use.calls.toLocaleString()} <span className="font-normal text-muted">({use.callMinutes.toLocaleString()} min)</span></div></div>
+          </div>
+          <p className="text-xs text-muted">
+            Segments by sender: AI assistant {use.byWho.assistant}, automatic texts (missed-call text-backs, links) {use.byWho.system}, your team {use.byWho.staff}.
+            {use.unicode > 0 && ` ${use.unicode} text${use.unicode === 1 ? "" : "s"} went out with emoji or special characters, at the pricier rate.`}
+          </p>
+          <details className="text-xs text-muted">
+            <summary className="cursor-pointer">How Nucleus keeps this low</summary>
+            <ul className="mt-2 list-disc space-y-1 pl-5">
+              <li>Curly quotes, long dashes and similar characters are swapped for plain ones before sending, so texts stay in 160-character segments. Automatic texts also leave out emoji.</li>
+              <li>The AI keeps text replies under 300 characters, never replies to short codes or automated senders, and stops after {AI_REPLIES_PER_HOUR} replies in an hour to one person (you get a heads-up instead).</li>
+              <li>A missed caller gets at most one text-back every 12 hours, however many times they try.</li>
+              <li>Text alerts to your team carry just the headline and a link; the email has the details. Turning off text alerts you don&apos;t need (Settings → Alerts) saves the most.</li>
+              <li>Calls aren&apos;t recorded and voicemails aren&apos;t transcribed by Twilio; voicemails are capped at 2 minutes.</li>
+              <li>The box you type a text in shows how many segments it will use.</li>
+            </ul>
+          </details>
+        </section>
+      )}
 
       <section className="card space-y-4">
         <div>

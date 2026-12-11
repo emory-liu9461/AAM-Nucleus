@@ -7,6 +7,8 @@ import { threadLead } from "./thread-lead";
 import { alertFieldCrew } from "./field-alerts";
 import { OPT_IN, OPT_OUT, prettyPhone, sendTwilioSms, toE164, twilioConfigured } from "./twilio";
 import { notify } from "./alerts";
+import { smsSafe } from "./sms-cost";
+import { allow } from "./rate-limit";
 
 /*
  * Text messaging and missed-call handling for each business's Twilio number.
@@ -130,12 +132,13 @@ export async function sendBusinessSms(
     const [c] = await db.select({ out: contacts.smsOptOut }).from(contacts).where(eq(contacts.id, opts.contactId));
     if (c?.out) return { error: "This customer replied STOP, so they can't be texted until they reply START." } as const;
   }
-  const text = body.trim().slice(0, 1500);
+  // Logged exactly as sent: plain punctuation for texts, and no emoji in automated ones (cheaper segments).
+  const text = (channel === "sms" ? smsSafe(body, { dropEmoji: opts.author !== "staff" }) : body.trim()).slice(0, 1500);
   let sid: string | null = null;
   let status = "sent";
   let error: string | undefined;
   try {
-    sid = await sendTwilioSms(twilioAddr(from, channel), twilioAddr(to, channel), text, opts.statusCallback);
+    sid = await sendTwilioSms(twilioAddr(from, channel), twilioAddr(to, channel), text, { statusCallback: opts.statusCallback, automated: opts.author !== "staff" });
   } catch (e) {
     status = "failed";
     error = e instanceof Error ? e.message : "send failed";
@@ -154,6 +157,9 @@ export async function sendBusinessSms(
   if (opts.conversationId) await db.update(chatConversations).set({ updatedAt: new Date() }).where(eq(chatConversations.id, opts.conversationId));
   return error ? ({ error, message: m } as const) : ({ message: m } as const);
 }
+
+/** Automatic AI text replies allowed per conversation per hour (a cost cap). */
+export const AI_REPLIES_PER_HOUR = 8;
 
 /** Handle one incoming text. Logs it, handles STOP/START, and (if on) lets the AI reply. */
 export async function handleInboundSms(b: Business, rawFrom: string, body: string, sid: string | null) {
@@ -186,8 +192,13 @@ export async function handleInboundSms(b: Business, rawFrom: string, body: strin
   if (channel === "sms" && contact.smsOptOut) return { replied: false, reason: "opted-out" };
   const who = /^[+(\d]/.test(contact.firstName) ? prettyPhone(phone) : `${contact.firstName} ${contact.lastName}`.trim();
   if (!lead.created) await alertFieldCrew(b, aboutLead, who, body).catch((e) => console.error("crew alert:", e));
-  const aiOff = !p.smsAssistant || conv.aiPaused || !assistantConfigured();
-  if (lead.created) {
+  // Short codes and other automated senders (bank codes, delivery notices, other bots) never get an
+  // AI reply: it would cost a text and can start a reply loop between two robots.
+  const automatedSender = channel === "sms" && phone.replace(/\D/g, "").length < 10;
+  const aiOff = !p.smsAssistant || conv.aiPaused || !assistantConfigured() || automatedSender;
+  if (automatedSender) {
+    // Logged in the Inbox, but no alert texts for automated senders.
+  } else if (lead.created) {
     await notify(b, "newLead", { title: `New ${channel === "whatsapp" ? "WhatsApp message" : "text"} from ${who}`, detail: `"${body.slice(0, 120)}"${aiOff ? "" : " · the AI is replying"}`, path: `/b/${b.slug}/inbox?c=${conv.id}` });
   } else if (aiOff && !(await alertedRecently(conv.id))) {
     await notify(b, "needsReply", { title: `${channel === "whatsapp" ? "WhatsApp message" : "Text"} from ${who} needs a reply`, detail: `"${body.slice(0, 120)}"`, path: `/b/${b.slug}/inbox?c=${conv.id}` });
@@ -200,6 +211,16 @@ export async function handleInboundSms(b: Business, rawFrom: string, body: strin
     const [fresh] = await db.select().from(chatConversations).where(eq(chatConversations.id, conv.id));
     if (!fresh || fresh.aiPaused) return { replied: false, reason: "ai-off" };
     if (fresh.userTurns >= 40) return { replied: false, reason: "limit" };
+    // Spending cap: at most AI_REPLIES_PER_HOUR automatic replies per conversation per hour. Real
+    // customers never need more; a runaway exchange (another auto-responder) stops here.
+    const [recent] = await db
+      .select({ n: sql<number>`count(*)` })
+      .from(inboxMessages)
+      .where(and(eq(inboxMessages.conversationId, conv.id), eq(inboxMessages.direction, "out"), eq(inboxMessages.author, "assistant"), gte(inboxMessages.createdAt, new Date(Date.now() - 60 * 60e3))));
+    if (Number(recent?.n ?? 0) >= AI_REPLIES_PER_HOUR) {
+      if (await allow(`ai-cap:${conv.id}`, 1, 60)) await notify(b, "needsReply", { title: `${who} is sending a lot of texts: the AI paused replies for the hour`, path: `/b/${b.slug}/inbox?c=${conv.id}` });
+      return { replied: false, reason: "hourly-cap" };
+    }
     const turn = await chatTurn(b, fresh, body, `${channel}:${phone}`);
     if (!turn.reply) return { replied: false, reason: "no-reply" };
     const sent = await sendBusinessSms(b, phone, turn.reply, { conversationId: conv.id, contactId: contact.id, author: "assistant", channel });
@@ -223,11 +244,12 @@ export async function missedCallTextBack(b: Business, from: string) {
   if (!phone || !p.missedCallTextBack) return false;
   const contact = await contactForPhone(b, phone);
   if (contact.smsOptOut) return false;
-  // Don't text the same caller twice within 10 minutes (repeated attempts).
+  // One text-back per caller every 12 hours: callers often try several times, and once they have
+  // the text the conversation carries on there. (Each text-back is a billed text.)
   const recent = await db
     .select({ id: inboxMessages.id })
     .from(inboxMessages)
-    .where(and(eq(inboxMessages.businessId, b.id), eq(inboxMessages.toAddr, phone), eq(inboxMessages.author, "system"), eq(inboxMessages.channel, "sms"), gte(inboxMessages.createdAt, new Date(Date.now() - 10 * 60e3))))
+    .where(and(eq(inboxMessages.businessId, b.id), eq(inboxMessages.toAddr, phone), eq(inboxMessages.author, "system"), eq(inboxMessages.channel, "sms"), gte(inboxMessages.createdAt, new Date(Date.now() - 12 * 60 * 60e3))))
     .limit(1);
   if (recent.length) return false;
   const { id: leadId } = await leadForContact(b, contact, "Missed call");
