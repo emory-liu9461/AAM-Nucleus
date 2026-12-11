@@ -76,6 +76,11 @@ export const eventType = pgEnum("event_type", [
   "follow_up",
   "other",
   "call",
+  // Crew-only time on a job (never shown or texted to the customer): driving, picking up materials, breaks.
+  "travel",
+  "materials",
+  "break",
+  "prep",
 ]);
 
 export const chatStatus = pgEnum("chat_status", ["open", "booked", "handoff", "closed"]);
@@ -132,6 +137,8 @@ export const businesses = pgTable("businesses", {
   formServices: text("form_services"), // one per line; shown as a dropdown
   formThankYou: text("form_thank_you"),
   allowedDomains: text("allowed_domains"), // comma/space separated; empty = any
+  // The crew checklist every new job starts with (null = the default for the trade).
+  checklistTemplate: jsonb("checklist_template").$type<ChecklistTemplate>(),
   // Public website (site/ app). domain is the bare hostname, e.g. "roofingco.com".
   domain: text("domain").unique(),
   site: jsonb("site").$type<SiteContent>(),
@@ -251,10 +258,38 @@ export const jobs = pgTable(
       .notNull()
       .unique()
       .default(sql`replace(gen_random_uuid()::text, '-', '')`),
+    // Direct instructions for the crew from the office (shown at the top of the job in the Field app).
+    crewInstructions: text("crew_instructions"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("jobs_business_idx").on(t.businessId)],
 );
+
+/** The crew's checklist for a job: set-up, protection, materials, the exact scope, finish. */
+export const jobChecklistItems = pgTable(
+  "job_checklist_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    jobId: uuid("job_id")
+      .notNull()
+      .references(() => jobs.id, { onDelete: "cascade" }),
+    section: text("section").notNull().default("Work"),
+    label: text("label").notNull(),
+    detail: text("detail"), // the specifics: "Benjamin Moore Hale Navy HC-154, eggshell", "north wall of the living room only"
+    position: integer("position").notNull().default(0),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    doneById: uuid("done_by_id").references(() => users.id, { onDelete: "set null" }),
+    note: text("note"),
+    // The plan: when it's done and by whom (a crew card from Schedule → Crew). Drawn as a Gantt chart.
+    startDate: date("start_date"),
+    dueDate: date("due_date"),
+    assigneeId: uuid("assignee_id").references(() => staffMembers.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("job_checklist_job_idx").on(t.jobId, t.position)],
+);
+export type ChecklistItem = typeof jobChecklistItems.$inferSelect;
+export type ChecklistTemplate = { section: string; label: string; detail?: string }[];
 
 export const invoices = pgTable(
   "invoices",

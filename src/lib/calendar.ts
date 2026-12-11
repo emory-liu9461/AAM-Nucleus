@@ -6,6 +6,13 @@ import { bookingSettings, isValidTimezone, zonedToUtc } from "./availability";
  * and iCalendar (.ics) files: emailed invites and each crew member's subscribable feed.
  */
 
+/** Schedule entries only the crew sees: no customer texts, reminders or portal listing. */
+export const CREW_ONLY_TYPES = ["travel", "materials", "break", "prep"] as const;
+export const isCrewOnly = (type: string) => (CREW_ONLY_TYPES as readonly string[]).includes(type);
+
+/** Kinds of time in the crew day planner. */
+export const BLOCK_KINDS = { job_work: "On site", prep: "Prep / load up", travel: "Travel", materials: "Material pickup", break: "Break" } as const;
+
 export function businessTz(b: Pick<Business, "assistant">) {
   const tz = bookingSettings(b).timezone;
   return isValidTimezone(tz) ? tz : "America/Toronto";

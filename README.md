@@ -262,6 +262,19 @@ Someone who texts or calls in is saved with only their number until you learn th
 - **Job names catch up.** Jobs named after a number ("Text message – (647) 786-8803") are renamed once the name is known, for example "Painting job – Lee".
 - **Default job names.** A job with no name yet is called after the business's trade: "Painting job", "Cleaning job", "Contracting job" (General Contracting). Customers see "your painting job" until you give it a real name, which then replaces the default everywhere.
 
+## Job plan: crew instructions, checklist, timeline and crew schedule
+
+Every job has a plan page (Jobs → "Plan & checklist", or "Job plan & checklist" on the request). The crew sees it in the Field app.
+
+- **Instructions for the crew.** Free text shown at the top of the job in the Field app: which walls, colours, access, what not to touch.
+- **Checklist.** Each new job starts with a list for its trade: painting covers set-up, tarps, masking, checking every can against the colour spec, scope, finish and clean-up; there are also lists for cleaning and general jobs. The scope lines come from the accepted quote (one line each) and approved change orders. Items can carry specifics, such as "Benjamin Moore Hale Navy HC-154, eggshell – north wall only", plus a person and dates. The crew ticks items off and Nucleus records who and when. "Use as default" saves a job's list as the starting list for that business.
+- **Write out the plan.** Paste many lines at once. Lines like "Day 2-3: Cut in and roll the north wall" are dated from the job's start date.
+- **Timeline.** Dated items as a Gantt chart. Overdue items are outlined in red.
+- **Crew schedule.** One day at a time, each person's time on the job in 30-minute steps: on site, prep / load up, travel, material pickup or break. Their bookings on other jobs show in grey, and double-booking is refused unless you allow it. "Copy this day" repeats a day's plan.
+- **Automatic travel and prep.** When you book time on site, Nucleus adds prep and travel before it for each person. Travel is learned from the travel you've booked before, to this job or the same town (30 minutes until there's history). Someone coming from another job that day gets no prep and the drive from there. If there isn't enough time between jobs, the booking is refused. "Travel back after" is optional. You can change or turn off each of these.
+- Travel, prep, pickups and breaks are crew-only: never texted to the customer or shown on their project page. Everyone gets their time in their calendar and Field app.
+- Crew members only see jobs they're booked on (any kind of time counts).
+
 ## Change orders
 
 When a customer asks for something extra during a job, the crew taps **Request a change order** on the job in the field app, describes it and can add a rough estimate. The office gets a needs-reply alert and a note goes into the job's team chat.

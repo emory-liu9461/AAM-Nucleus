@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, notInArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { businessTz, fmtTime, localDay, occurrences, whenLabel } from "@/lib/calendar";
+import { CREW_ONLY_TYPES, businessTz, fmtTime, localDay, occurrences, whenLabel } from "@/lib/calendar";
 import { crewFor } from "@/lib/staff";
 import { arrivalText, workflowSettings } from "@/lib/workflow";
 import { guaranteeDays, guaranteeWithin, logoFor, logoUrl } from "@/lib/site-defaults";
@@ -37,7 +37,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ token:
 
   const guarantee = guaranteeDays(b);
   const [events, updates, photos, [review], bills] = await Promise.all([
-    db.select().from(scheduleEvents).where(eq(scheduleEvents.jobId, job.id)).orderBy(asc(scheduleEvents.startsAt)),
+    db.select().from(scheduleEvents).where(and(eq(scheduleEvents.jobId, job.id), notInArray(scheduleEvents.type, [...CREW_ONLY_TYPES]))).orderBy(asc(scheduleEvents.startsAt)),
     db.select().from(jobUpdates).where(eq(jobUpdates.jobId, job.id)).orderBy(desc(jobUpdates.createdAt)),
     db.select({ id: jobPhotos.id, updateId: jobPhotos.updateId, width: jobPhotos.width, height: jobPhotos.height }).from(jobPhotos).where(eq(jobPhotos.jobId, job.id)).orderBy(asc(jobPhotos.createdAt)),
     db.select({ token: reviewRequests.token }).from(reviewRequests).where(eq(reviewRequests.jobId, job.id)),

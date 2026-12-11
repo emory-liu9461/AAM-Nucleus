@@ -317,6 +317,10 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
 
       {job && (
         <section className="card text-sm" id="change-orders">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-accent/5 px-3 py-2">
+            <span>Crew instructions, checklist, timeline and each person&apos;s schedule</span>
+            <Link className="btn" href={`/b/${b.slug}/jobs/${job.id}`}>Job plan &amp; checklist →</Link>
+          </div>
           <div className="card-title">Change orders · {job.name}</div>
           <ChangeOrders jobId={job.id} list={await changeOrdersForJob(job.id)} canSend={canSendChangeOrders(user)} meId={user.id} b={b} c={c} totals={canQuote ? await revisedTotal(job.id) : undefined} />
         </section>

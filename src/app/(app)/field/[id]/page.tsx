@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { fieldWork, greetName } from "@/lib/field";
+import { fieldWork, greetName, myStaffIds } from "@/lib/field";
+import { checklistFor } from "@/lib/checklist";
+import { JobChecklist } from "@/components/JobChecklist";
+import { PlanGantt } from "@/components/PlanGantt";
+import { BLOCK_KINDS, localDay } from "@/lib/calendar";
 import { markThreadRead, threadMessages } from "@/lib/team-chat";
 import { crewFor } from "@/lib/staff";
 import { businessTz, whenLabel } from "@/lib/calendar";
@@ -69,6 +73,13 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
   const stale = Boolean(last && last.userId !== user.id && last.createdAt > (read?.readAt ?? user.createdAt));
   await markThreadRead(user.id, w.thread);
 
+  // The office's instructions and the crew checklist (jobs only).
+  const checklist = job ? await checklistFor(job) : [];
+  const crewList = job ? await db.select({ id: schema.staffMembers.id, name: schema.staffMembers.name }).from(schema.staffMembers).where(eq(schema.staffMembers.businessId, b.id)) : [];
+  const tickers = [...new Set(checklist.map((i) => i.doneById).filter((x): x is string => Boolean(x)))];
+  const tickedBy = new Map((tickers.length ? await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, tickers)) : []).map((u) => [u.id, u.name]));
+  const meIds = job ? await myStaffIds(user, [b]) : [];
+
   const maps = address ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}` : null;
   const replyVia: [string, string][] = [...(c.phone ? [["sms", "Text"] as [string, string]] : []), ...(c.email ? [["email", "Email"] as [string, string]] : [])];
 
@@ -109,6 +120,13 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
         )}
       </section>
 
+      {job?.crewInstructions && (
+        <section className="card space-y-1 border-amber-400/60 bg-amber-500/10 text-sm" id="instructions">
+          <div className="card-title mb-0">📋 Instructions from the office</div>
+          <p className="whitespace-pre-wrap font-medium">{job.crewInstructions}</p>
+        </section>
+      )}
+
       {customerWaiting && (
         <a href="#customer" className={`card block border-accent/50 text-sm ${unseen ? "bg-accent/10" : ""}`}>
           <span className="font-semibold">💬 {[c.firstName, c.lastName].filter(Boolean).join(" ") && greetName(c) !== "there" ? c.firstName : "The customer"} replied</span> and is waiting for an answer:{" "}
@@ -121,7 +139,7 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
         {upcoming.length === 0 && <p className="text-muted">Nothing scheduled.</p>}
         {upcoming.map((v) => (
           <div key={v.id} className="rounded-lg border border-line p-2.5">
-            <div className="font-medium">{v.type === "site_visit" ? "Site visit" : v.type === "job_work" ? "Job work" : label(v.type)} · {whenLabel(v, tz)}</div>
+            <div className="font-medium">{v.type === "site_visit" ? "Site visit" : v.type === "job_work" ? "Job work" : BLOCK_KINDS[v.type as keyof typeof BLOCK_KINDS] ?? label(v.type)} · {whenLabel(v, tz)}{v.type !== "site_visit" && v.type !== "job_work" && v.title ? ` · ${v.title}` : ""}</div>
             <div className="text-xs text-muted">Team: {(crew.get(v.id) ?? []).map((r) => `${r.name}${r.role ? ` (${r.role})` : ""}`).join(", ") || "nobody assigned"}</div>
             {v.notes && <p className="mt-1 whitespace-pre-wrap text-xs">{v.notes}</p>}
           </div>
@@ -138,6 +156,25 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
           </ActionForm>
         )}
       </section>
+
+      {job && (
+        <section className="card space-y-3 text-sm" id="checklist">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="card-title mb-0">Checklist</div>
+              <p className="text-xs text-muted">Tick each item as it&apos;s done. Your items are highlighted.</p>
+            </div>
+            {!isCrew(user) && <Link className="shrink-0 text-xs text-accent hover:underline" href={`/b/${b.slug}/jobs/${job.id}`}>Edit the plan →</Link>}
+          </div>
+          <JobChecklist jobId={job.id} list={checklist} canEdit={false} people={tickedBy} staff={crewList} meStaffIds={meIds} />
+          {checklist.some((i) => i.startDate) && (
+            <details className="border-t border-line pt-2">
+              <summary className="cursor-pointer text-xs font-semibold">Timeline</summary>
+              <div className="mt-2"><PlanGantt list={checklist} staff={crewList} today={localDay(new Date(), tz)} /></div>
+            </details>
+          )}
+        </section>
+      )}
 
       {job && (
         <section className="card space-y-3 text-sm">

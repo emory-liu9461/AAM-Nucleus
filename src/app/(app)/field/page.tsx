@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireSession, isCrew } from "@/lib/session";
 import { fieldVisits, myStaffIds, type Visit } from "@/lib/field";
 import { customerWaiting } from "@/lib/field-alerts";
-import { addDays, atLocal, businessTz, fmtDay, fmtTime, fmtYmd, localDay } from "@/lib/calendar";
+import { addDays, atLocal, businessTz, fmtDay, fmtTime, fmtYmd, localDay, BLOCK_KINDS } from "@/lib/calendar";
 import { label } from "@/lib/format";
 import { prettyPhone } from "@/lib/twilio";
 
@@ -73,7 +73,7 @@ function VisitCard({ v, tz, replied }: { v: Visit; tz: string; replied: boolean 
     <Link href={`/field/${v.work.id}`} className="card block space-y-1.5 p-3 hover:border-accent">
       <div className="flex items-center gap-2 text-sm">
         <span className="font-semibold">{fmtTime(v.start, tz)} – {fmtTime(v.end, tz)}</span>
-        <span className={`pill text-[10px] ${v.type === "site_visit" ? "bg-violet-500/15 text-violet-700 dark:text-violet-300" : "bg-accent/10 text-accent"}`}>{v.type === "site_visit" ? "Site visit" : v.type === "job_work" ? "Job work" : label(v.type)}</span>
+        <span className={`pill text-[10px] ${v.type === "site_visit" ? "bg-violet-500/15 text-violet-700 dark:text-violet-300" : "bg-accent/10 text-accent"}`}>{v.type === "site_visit" ? "Site visit" : v.type === "job_work" ? "Job work" : BLOCK_KINDS[v.type as keyof typeof BLOCK_KINDS] ?? label(v.type)}</span>
         <span className="ml-auto flex items-center gap-1.5 truncate text-xs text-muted"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: v.business.color }} />{v.business.name}</span>
       </div>
       <div className="font-medium">

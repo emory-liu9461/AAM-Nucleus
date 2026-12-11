@@ -9,6 +9,7 @@ import { Badge } from "@/components/Badge";
 import { WorkForm } from "@/components/WorkForm";
 import { businessTz, whenLabel } from "@/lib/calendar";
 import { crewFor } from "@/lib/staff";
+import { progressFor } from "@/lib/checklist";
 
 const { jobs, contacts, invoices, payments, jobStatus, scheduleEvents, staffMembers } = schema;
 
@@ -39,6 +40,7 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
     db.select().from(staffMembers).where(eq(staffMembers.businessId, b.id)).orderBy(asc(staffMembers.name)),
   ]);
   const crews = await crewFor(events.map((e) => e.id));
+  const progress = await progressFor(ids);
   const openJobs = rows.filter((r) => ["scheduled", "in_progress"].includes(r.job.status)).map((r) => ({ id: r.job.id, name: r.job.name }));
   const now = new Date();
 
@@ -57,7 +59,8 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
           return (
             <details key={job.id} className="card">
               <summary className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-1">
-                <span className="min-w-0 flex-1 font-medium">{job.number && <span className="mr-1.5 rounded bg-bg px-1.5 font-mono text-xs font-semibold">{job.number}</span>}{job.name}<a className="ml-2 text-xs font-normal text-muted hover:underline" href={`/b/${b.slug}/contacts/${job.contactId}`}>{first} {last}</a></span>
+                <span className="min-w-0 flex-1 font-medium">{job.number && <span className="mr-1.5 rounded bg-bg px-1.5 font-mono text-xs font-semibold">{job.number}</span>}{job.name}<a className="ml-2 text-xs font-normal text-muted hover:underline" href={`/b/${b.slug}/contacts/${job.contactId}`}>{first} {last}</a>
+                  <a className="ml-2 rounded bg-accent/10 px-1.5 py-0.5 text-xs font-medium text-accent hover:underline" href={`/b/${b.slug}/jobs/${job.id}`}>Plan &amp; checklist{progress.get(job.id) ? ` ${progress.get(job.id)!.done}/${progress.get(job.id)!.total}` : ""} →</a></span>
                 <Badge value={job.status} />
                 {money && <span className="text-sm">{fmtMoney(job.contractValue)}</span>}
                 {money && <span className="text-xs text-muted">Billed {fmtMoney(Number(invoiced))} · Paid {fmtMoney(Number(paid))} · Margin {pct(margin)}{job.actualCost ? "" : " (est.)"}</span>}

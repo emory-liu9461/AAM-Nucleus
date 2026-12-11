@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { and, asc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt, notInArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Business, Contact, Job, ScheduleEvent, WorkflowMessage, WorkflowSettings, WorkflowStep } from "@/db/schema";
-import { addDays, atLocal, businessTz, fmtTime, localDay, occurrences, whenLabel } from "./calendar";
+import { CREW_ONLY_TYPES, addDays, atLocal, businessTz, isCrewOnly, fmtTime, localDay, occurrences, whenLabel } from "./calendar";
 import { crewFor } from "./staff";
 import { emailSettings, postmarkConfigured, sendBusinessEmail } from "./email";
 import { phoneSettings, sendBusinessSms } from "./sms";
@@ -110,7 +110,7 @@ export const portalUrl = (token: string) => `${appUrl()}${portalPath(token)}`;
 
 /** The schedule entries for a job, oldest first. */
 export async function jobEvents(jobId: string) {
-  return db.select().from(scheduleEvents).where(eq(scheduleEvents.jobId, jobId)).orderBy(asc(scheduleEvents.startsAt));
+  return db.select().from(scheduleEvents).where(and(eq(scheduleEvents.jobId, jobId), notInArray(scheduleEvents.type, [...CREW_ONLY_TYPES]))).orderBy(asc(scheduleEvents.startsAt));
 }
 
 /** "Sam (Driver) and Ana (Painter)" – first names only, for customers. */
@@ -189,7 +189,7 @@ export async function sendWelcome(b: Business, jobId: string, opts: { userId?: s
 /** Work for this job was scheduled or moved. */
 export async function sendScheduled(b: Business, eventId: string, opts: { userId?: string | null; changed?: boolean } = {}) {
   const [e] = await db.select().from(scheduleEvents).where(and(eq(scheduleEvents.id, eventId), eq(scheduleEvents.businessId, b.id)));
-  if (!e?.jobId || e.endsAt < new Date()) return null;
+  if (!e?.jobId || e.endsAt < new Date() || isCrewOnly(e.type)) return null;
   const s = workflowSettings(b).steps.scheduled;
   const ctx = await context(b, e.jobId);
   if (!ctx || !s.enabled || ["completed", "cancelled"].includes(ctx.job.status)) return null;
@@ -200,7 +200,7 @@ export async function sendScheduled(b: Business, eventId: string, opts: { userId
 /** Scheduled work for the job is about to be deleted: tell the customer (only for visits still to come). */
 export async function sendVisitCancelled(b: Business, eventId: string, opts: { userId?: string | null } = {}) {
   const [e] = await db.select().from(scheduleEvents).where(and(eq(scheduleEvents.id, eventId), eq(scheduleEvents.businessId, b.id)));
-  if (!e?.jobId || e.startsAt < new Date()) return null;
+  if (!e?.jobId || e.startsAt < new Date() || isCrewOnly(e.type)) return null;
   const s = workflowSettings(b).steps.visit_cancelled;
   const ctx = await context(b, e.jobId);
   if (!ctx || !s.enabled || ["completed", "cancelled"].includes(ctx.job.status)) return null;
@@ -272,7 +272,7 @@ export async function sendReminders() {
     const target = addDays(localDay(new Date(), tz), w.reminderDaysBefore);
     const from = atLocal(target, "00:00", tz);
     const to = atLocal(addDays(target, 1), "00:00", tz);
-    const events = await db.select().from(scheduleEvents).where(and(eq(scheduleEvents.businessId, b.id), gte(scheduleEvents.startsAt, from), lt(scheduleEvents.startsAt, to), sql`${scheduleEvents.jobId} is not null`));
+    const events = await db.select().from(scheduleEvents).where(and(eq(scheduleEvents.businessId, b.id), gte(scheduleEvents.startsAt, from), lt(scheduleEvents.startsAt, to), sql`${scheduleEvents.jobId} is not null`, notInArray(scheduleEvents.type, [...CREW_ONLY_TYPES])));
     for (const e of events) {
       if (await already(e.jobId!, "reminder", e.id)) continue;
       const ctx = await context(b, e.jobId!);
