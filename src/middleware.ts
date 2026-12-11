@@ -7,7 +7,12 @@ import { SESSION_COOKIE, verifySession } from "@/lib/auth";
 // Twilio webhooks (/api/twilio/..., which check Twilio's request signature instead) and the
 // Postmark inbound email webhook (/api/email/inbound/<secret>).
 export async function middleware(req: NextRequest) {
-  if (await verifySession(req.cookies.get(SESSION_COOKIE)?.value)) return NextResponse.next();
+  if (await verifySession(req.cookies.get(SESSION_COOKIE)?.value)) {
+    // The app layout reads this to keep field crew inside the field app.
+    const headers = new Headers(req.headers);
+    headers.set("x-nucleus-path", req.nextUrl.pathname);
+    return NextResponse.next({ request: { headers } });
+  }
   const url = req.nextUrl.clone();
   url.pathname = "/login";
   url.search = "";

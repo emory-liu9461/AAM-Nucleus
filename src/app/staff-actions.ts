@@ -191,3 +191,52 @@ export async function deleteWork(slug: string, eventId: string) {
   await syncJobDates(b, gone?.jobId);
   refresh(slug);
 }
+
+/* ---------- site visits from a request (lead page) ---------- */
+
+const teamPicks = (form: FormData) => [...new Set(form.getAll("team").map(String).filter((v) => /^[0-9a-f-]{36}$/.test(v)))].slice(0, 20);
+
+/**
+ * Book a site visit for a request and assign the team. Each person gets a calendar invite, and the
+ * job's team chat opens with a note saying who's going and when.
+ */
+export async function bookSiteVisit(slug: string, leadId: string, _: FormState, form: FormData): Promise<FormState> {
+  const { business: b, user } = await requireBusiness(slug);
+  const [lead] = await db.select().from(schema.leads).where(and(eq(schema.leads.id, leadId), eq(schema.leads.businessId, b.id)));
+  if (!lead) return { error: "Request not found." };
+  const [c] = await db.select().from(schema.contacts).where(eq(schema.contacts.id, lead.contactId));
+  const tz = businessTz(b);
+  const date = str(form, "date");
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: "Choose a date." };
+  const from = str(form, "start") ?? "09:00";
+  const to = str(form, "end") ?? "10:00";
+  if (!/^\d{2}:\d{2}$/.test(from) || !/^\d{2}:\d{2}$/.test(to)) return { error: "Times should look like 09:00." };
+  const startsAt = atLocal(date, from, tz);
+  const endsAt = atLocal(date, to, tz);
+  if (endsAt <= startsAt) return { error: "The end time must be after the start time." };
+  const team = teamPicks(form);
+  const notes = str(form, "notes")?.slice(0, 2000) ?? null;
+  const name = [c?.firstName, c?.lastName].filter(Boolean).join(" ") || lead.title;
+  const [ev] = await db
+    .insert(scheduleEvents)
+    .values({ businessId: b.id, leadId: lead.id, contactId: lead.contactId, title: `Site visit – ${name}`, type: "site_visit", startsAt, endsAt, notes, createdById: user.id })
+    .returning({ id: scheduleEvents.id });
+  const { sent, problems } = await saveCrew(b, ev.id, team.map((staffId) => ({ staffId, role: null })));
+  if (lead.stage === "new" || lead.stage === "contacted") await db.update(schema.leads).set({ stage: "site_visit" }).where(eq(schema.leads.id, lead.id));
+  refresh(slug);
+  revalidatePath("/chat");
+  const invites = sent ? ` Calendar invite${sent === 1 ? "" : "s"} sent to ${sent}.` : "";
+  const issues = problems.length ? ` Not sent: ${problems.join("; ")}.` : "";
+  return { ok: `Site visit booked.${team.length ? " The team chat for this job is open." : " Assign someone to open the team chat."}${invites}${issues}` };
+}
+
+/** Change who's going on a scheduled visit or job work (people added are announced in the team chat). */
+export async function setVisitTeam(slug: string, eventId: string, _: FormState, form: FormData): Promise<FormState> {
+  const { business: b } = await requireBusiness(slug);
+  const before = (await crewFor([eventId])).get(eventId) ?? [];
+  const team = teamPicks(form);
+  const { sent, problems } = await saveCrew(b, eventId, team.map((staffId) => ({ staffId, role: before.find((r) => r.staffId === staffId)?.role ?? null })));
+  refresh(slug);
+  revalidatePath("/chat");
+  return problems.length ? { error: `Saved, but not sent: ${problems.join("; ")}` } : { ok: `Team saved.${sent ? ` ${sent} invite${sent === 1 ? "" : "s"} sent.` : ""}` };
+}

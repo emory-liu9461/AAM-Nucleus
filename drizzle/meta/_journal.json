@@ -197,6 +197,20 @@
       "when": 1796931253525,
       "tag": "0027_lead_numbers",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796931254525,
+      "tag": "0028_field_app",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796931255525,
+      "tag": "0029_work_chat",
+      "breakpoints": true
     }
   ]
 }

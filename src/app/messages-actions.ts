@@ -3,14 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { requireSession } from "@/lib/session";
+import { requireOffice } from "@/lib/session";
 import { setHandled } from "@/lib/messages";
 import { messageContact, sendInboxReply } from "@/app/actions";
 import type { FormState } from "@/app/auth-actions";
 
 /** The business a conversation or call belongs to, if this person can see it. */
 async function allowed(itemId: string) {
-  const s = await requireSession();
+  const s = await requireOffice();
   if (!/^[0-9a-f-]{36}$/.test(itemId)) return null;
   const [conv] = await db.select({ b: schema.chatConversations.businessId }).from(schema.chatConversations).where(eq(schema.chatConversations.id, itemId));
   const [call] = conv ? [] : await db.select({ b: schema.calls.businessId }).from(schema.calls).where(eq(schema.calls.id, itemId));
@@ -52,7 +52,7 @@ export async function replyToContact(leadId: string | null, state: FormState, fo
 
 /** A job or request id the signed-in person can see (Messages "Mark selected jobs as replied"). */
 async function allowedWork(id: string) {
-  const s = await requireSession();
+  const s = await requireOffice();
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
   const [job] = await db.select({ b: schema.jobs.businessId }).from(schema.jobs).where(eq(schema.jobs.id, id));
   const [lead] = job ? [] : await db.select({ b: schema.leads.businessId }).from(schema.leads).where(eq(schema.leads.id, id));

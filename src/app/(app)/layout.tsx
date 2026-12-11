@@ -1,5 +1,8 @@
 import { Sidebar } from "@/components/Sidebar";
-import { requireSession } from "@/lib/session";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { CREW_PATHS, isCrew, requireSession } from "@/lib/session";
+import { teamUnread } from "@/lib/team-chat";
 import { pendingMigrations } from "@/lib/db-health";
 import { unreadCount } from "@/lib/messages";
 
@@ -20,10 +23,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     );
   }
   const { user, businesses } = await requireSession();
-  const unread = await unreadCount(user.id, businesses).catch(() => 0);
+  if (isCrew(user)) {
+    const path = (await headers()).get("x-nucleus-path") ?? "/";
+    if (!CREW_PATHS.some((p) => path === p || path.startsWith(p + "/"))) redirect("/field");
+  }
+  const [unread, chatUnread] = await Promise.all([
+    isCrew(user) ? 0 : unreadCount(user.id, businesses).catch(() => 0),
+    teamUnread(user, businesses).catch(() => 0),
+  ]);
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
-      <Sidebar businesses={businesses} user={user} unread={unread} />
+      <Sidebar businesses={businesses} user={user} unread={unread} chatUnread={chatUnread} />
       <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>
     </div>
   );

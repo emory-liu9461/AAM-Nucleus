@@ -25,6 +25,7 @@ const ROLE_PERMS: Record<Role, Permission[]> = {
   owner: ["view_financials", "manage_invoices", "manage_business", "manage_team", "manage_staff", "manage_social"],
   manager: ["view_financials", "manage_invoices", "manage_staff", "manage_social"],
   staff: [],
+  crew: [],
 };
 
 export const can = (user: Pick<User, "role">, perm: Permission) => ROLE_PERMS[user.role].includes(perm);
@@ -33,7 +34,12 @@ export const ROLE_INFO: Record<Role, string> = {
   owner: "Everything, across all businesses, including team and settings",
   manager: "Full access to assigned businesses, including revenue and invoices; no team or business settings",
   staff: "Leads, contacts, jobs and schedule for assigned businesses; no revenue, costs or invoices",
+  crew: "Field app only: the jobs they're scheduled on (progress, photos, texting the customer) and team chat",
 };
+
+/** Field crew only see the field app (/field), team chat (/chat) and their account. */
+export const isCrew = (user: Pick<User, "role">) => user.role === "crew";
+export const CREW_PATHS = ["/field", "/chat", "/account"];
 
 export type Session = { user: User; businesses: Business[] };
 
@@ -64,8 +70,15 @@ export async function requireSession(): Promise<Session> {
   return s;
 }
 
-export async function requirePermission(perm: Permission): Promise<Session> {
+/** Signed in and not field crew (back-office pages and actions). */
+export async function requireOffice(): Promise<Session> {
   const s = await requireSession();
+  if (isCrew(s.user)) notFound();
+  return s;
+}
+
+export async function requirePermission(perm: Permission): Promise<Session> {
+  const s = await requireOffice();
   if (!can(s.user, perm)) throw new Error("You don't have permission to do that");
   return s;
 }
@@ -74,8 +87,10 @@ export async function requirePermission(perm: Permission): Promise<Session> {
  * Resolve a business by slug and check the current user may access it.
  * Owners can also open archived businesses (to restore them).
  */
-export async function requireBusiness(slug: string, perm?: Permission) {
+export async function requireBusiness(slug: string, perm?: Permission, opts?: { field?: boolean }) {
   const s = await requireSession();
+  // Field crew reach a business only through the field app, which also checks they're on the job.
+  if (isCrew(s.user) && !opts?.field) notFound();
   let business = s.businesses.find((b) => b.slug === slug);
   if (!business && s.user.role === "owner") {
     [business] = await db.select().from(businesses).where(eq(businesses.slug, slug));
@@ -87,6 +102,7 @@ export async function requireBusiness(slug: string, perm?: Permission) {
 
 /** Where to send a user who lands somewhere they can't see. */
 export function homeFor(s: Session) {
+  if (isCrew(s.user)) return "/field";
   if (can(s.user, "view_financials")) return "/";
   return s.businesses[0] ? `/b/${s.businesses[0].slug}/leads` : "/account";
 }

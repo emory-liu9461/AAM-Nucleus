@@ -1,3 +1,4 @@
+import { announceAssignment } from "./team-chat";
 import { and, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Business, ScheduleEvent, StaffMember } from "@/db/schema";
@@ -156,6 +157,11 @@ export async function saveCrew(b: Business, eventId: string, picks: CrewPick[], 
   for (const p of next) {
     if (added.some((a) => a.staffId === p.staffId)) await db.insert(eventStaff).values({ eventId, staffId: p.staffId, role: p.role });
     else if (roleChanged.has(p.staffId)) await db.update(eventStaff).set({ role: p.role }).where(and(eq(eventStaff.eventId, eventId), eq(eventStaff.staffId, p.staffId)));
+  }
+
+  // Open (or continue) this work's team chat, saying who was just put on it.
+  if (added.length) {
+    await announceAssignment(e, added.map((a) => byId.get(a.staffId)!.name), whenLabel(e, businessTz(b))).catch((err) => console.error("team chat note:", err));
   }
 
   const crew = (await crewFor([eventId])).get(eventId) ?? [];

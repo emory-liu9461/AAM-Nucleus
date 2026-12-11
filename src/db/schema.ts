@@ -85,7 +85,7 @@ export const socialPostStatus = pgEnum("social_post_status", ["draft", "approved
 export const messageAuthor = pgEnum("message_author", ["customer", "assistant", "staff", "system"]);
 export const callStatus = pgEnum("call_status", ["ringing", "answered", "missed", "voicemail"]);
 
-export const userRole = pgEnum("user_role", ["owner", "manager", "staff"]);
+export const userRole = pgEnum("user_role", ["owner", "manager", "staff", "crew"]);
 
 /*
  * Logins. Owners see every business; managers and staff only see businesses
@@ -318,6 +318,8 @@ export const scheduleEvents = pgTable(
       .notNull()
       .references(() => businesses.id, { onDelete: "cascade" }),
     jobId: uuid("job_id").references(() => jobs.id, { onDelete: "cascade" }),
+    // The request a site visit is for (before there's a job).
+    leadId: uuid("lead_id").references(() => leads.id, { onDelete: "set null" }),
     contactId: uuid("contact_id").references(() => contacts.id, { onDelete: "set null" }),
     title: text("title").notNull(),
     type: eventType("type").notNull().default("other"),
@@ -938,3 +940,41 @@ export type StaffMember = typeof staffMembers.$inferSelect;
 export type ChatConversation = typeof chatConversations.$inferSelect;
 export type InboxMessage = typeof inboxMessages.$inferSelect;
 export type Call = typeof calls.$inferSelect;
+
+/*
+ * Team chat between the field crew and the back office: one "General" thread per business
+ * (no job or request) and one thread per piece of work: the request ("lead:<id>", which the job made
+ * from it continues) or, for a job with no request, the job ("job:<id>"). A message can carry one photo (resized in the browser).
+ */
+export const teamMessages = pgTable(
+  "team_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    businessId: uuid("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    jobId: uuid("job_id").references(() => jobs.id, { onDelete: "cascade" }),
+    // A job made from a request keeps the request's thread, so the chat runs from the site visit to the end.
+    leadId: uuid("lead_id").references(() => leads.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    system: boolean("system").notNull().default(false), // posted by Nucleus (e.g. "Sam was assigned")
+    body: text("body").notNull().default(""),
+    photo: bytea("photo"),
+    photoMime: text("photo_mime"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("team_messages_thread_idx").on(t.businessId, t.jobId, t.createdAt)],
+);
+
+/** When each person last read each team chat thread ("biz:<id>" or "job:<id>"). */
+export const teamReads = pgTable(
+  "team_reads",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    thread: text("thread").notNull(),
+    readAt: timestamp("read_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.thread] })],
+);

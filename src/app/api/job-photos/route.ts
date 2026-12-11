@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { requireBusiness } from "@/lib/session";
+import { isCrew, requireBusiness } from "@/lib/session";
+import { onJob } from "@/lib/field";
 
 /* Upload one progress photo for a job (resized in the browser first). Anyone with access to the business. */
 const TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -8,10 +9,10 @@ const MAX_BYTES = 3 * 1024 * 1024;
 
 export async function POST(req: Request) {
   const form = await req.formData();
-  const { business: b } = await requireBusiness(String(form.get("b") ?? ""));
+  const { business: b, user } = await requireBusiness(String(form.get("b") ?? ""), undefined, { field: true });
   const jobId = String(form.get("job") ?? "");
   const [job] = /^[0-9a-f-]{36}$/.test(jobId) ? await db.select({ id: schema.jobs.id }).from(schema.jobs).where(and(eq(schema.jobs.id, jobId), eq(schema.jobs.businessId, b.id))) : [];
-  if (!job) return Response.json({ error: "Job not found" }, { status: 404 });
+  if (!job || (isCrew(user) && !(await onJob(user, [b], job.id)))) return Response.json({ error: "Job not found" }, { status: 404 });
   const file = form.get("file");
   if (!(file instanceof File)) return Response.json({ error: "No photo received" }, { status: 400 });
   if (!TYPES.includes(file.type)) return Response.json({ error: "Use a JPG, PNG or WebP photo" }, { status: 415 });

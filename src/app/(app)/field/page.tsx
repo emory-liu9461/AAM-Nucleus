@@ -1,0 +1,88 @@
+import Link from "next/link";
+import { requireSession, isCrew } from "@/lib/session";
+import { fieldVisits, myStaffIds, type Visit } from "@/lib/field";
+import { addDays, atLocal, businessTz, fmtDay, fmtTime, fmtYmd, localDay } from "@/lib/calendar";
+import { label } from "@/lib/format";
+import { prettyPhone } from "@/lib/twilio";
+
+export const metadata = { title: "Field app" };
+
+/** The field app's home: today's and upcoming site visits and job work. */
+export default async function FieldHome({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
+  const s = await requireSession();
+  const crew = isCrew(s.user);
+  const linked = (await myStaffIds(s.user, s.businesses)).length > 0;
+  const view = crew ? "mine" : ((await searchParams).view ?? (linked ? "mine" : "all"));
+  const tz = s.businesses[0] ? businessTz(s.businesses[0]) : "America/Toronto";
+  const today = localDay(new Date(), tz);
+  const from = atLocal(today, "00:00", tz);
+  const to = atLocal(addDays(today, 15), "00:00", tz);
+  const visits = await fieldVisits(s, { mine: view === "mine", from, to });
+  const todays = visits.filter((v) => v.day === today);
+  const later = visits.filter((v) => v.day > today);
+  const byDay = new Map<string, Visit[]>();
+  for (const v of later) (byDay.get(v.day) ?? byDay.set(v.day, []).get(v.day)!).push(v);
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold">{crew ? `Hi ${s.user.name.split(" ")[0]}` : "Field app"}</h1>
+          <p className="text-sm text-muted">{fmtYmd(today, { weekday: "long", month: "long", day: "numeric" })} · site visits and jobs {view === "mine" ? "you're on" : "for every crew"}</p>
+        </div>
+        {!crew && (
+          <div className="flex gap-1 text-sm">
+            {[["mine", "My jobs"], ["all", "All crews"]].map(([v, t]) => (
+              <Link key={v} href={`/field?view=${v}`} className={`rounded-md px-2.5 py-1 ${view === v ? "bg-bg font-semibold" : "text-muted hover:text-ink"}`}>{t}</Link>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {view === "mine" && !linked && (
+        <p className="card text-sm text-muted">
+          You&apos;re not on the crew list yet. {crew ? "Ask the office to add you on the Crew page with the same email you sign in with." : "Add yourself on a business's Crew page with the email you sign in with, or switch to All crews."}
+        </p>
+      )}
+
+      <section className="space-y-2">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">Today · {todays.length}</h2>
+        {todays.length === 0 ? <p className="card text-sm text-muted">Nothing scheduled today.</p> : todays.map((v) => <VisitCard key={v.eventId + v.day} v={v} tz={businessTz(v.business)} />)}
+      </section>
+
+      <section className="space-y-4">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">Next two weeks · {later.length}</h2>
+        {later.length === 0 && <p className="card text-sm text-muted">Nothing else scheduled yet.</p>}
+        {[...byDay].map(([day, list]) => (
+          <div key={day} className="space-y-2">
+            <div className="text-sm font-semibold">{fmtDay(list[0].start, businessTz(list[0].business))}</div>
+            {list.map((v) => <VisitCard key={v.eventId + v.day} v={v} tz={businessTz(v.business)} />)}
+          </div>
+        ))}
+      </section>
+    </div>
+  );
+}
+
+function VisitCard({ v, tz }: { v: Visit; tz: string }) {
+  const where = v.work.address ?? v.customer.address;
+  return (
+    <Link href={`/field/${v.work.id}`} className="card block space-y-1.5 p-3 hover:border-accent">
+      <div className="flex items-center gap-2 text-sm">
+        <span className="font-semibold">{fmtTime(v.start, tz)} – {fmtTime(v.end, tz)}</span>
+        <span className={`pill text-[10px] ${v.type === "site_visit" ? "bg-violet-500/15 text-violet-700 dark:text-violet-300" : "bg-accent/10 text-accent"}`}>{v.type === "site_visit" ? "Site visit" : v.type === "job_work" ? "Job work" : label(v.type)}</span>
+        <span className="ml-auto flex items-center gap-1.5 truncate text-xs text-muted"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: v.business.color }} />{v.business.name}</span>
+      </div>
+      <div className="font-medium">
+        {v.work.number && <span className="mr-1.5 rounded bg-bg px-1.5 font-mono text-xs font-semibold">{v.work.number}</span>}
+        {v.work.name}
+      </div>
+      <div className="text-sm text-muted">
+        {[/\d{3}/.test(v.customer.first) ? "" : v.customer.first, v.customer.last].filter(Boolean).join(" ") || "Customer"}
+        {v.customer.phone && ` · ${prettyPhone(v.customer.phone)}`}
+        {where && <div className="truncate">📍 {where}</div>}
+      </div>
+      {v.crew.length > 0 && <div className="text-xs text-muted">Team: {v.crew.map((c) => (c.mine ? `${c.name} (you)` : c.name)).join(", ")}</div>}
+    </Link>
+  );
+}

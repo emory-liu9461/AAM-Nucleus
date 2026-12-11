@@ -5,11 +5,23 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { FormState } from "@/app/auth-actions";
 import type { WorkflowSettings } from "@/db/schema";
-import { requireBusiness } from "@/lib/session";
+import { isCrew, requireBusiness } from "@/lib/session";
+import { onJob } from "@/lib/field";
 import { STEPS, defaultMessage, sendOnTheWay, sendProgress, sendWelcome } from "@/lib/workflow";
 
 const { businesses, jobPhotos, jobUpdates } = schema;
-const refresh = (slug: string) => revalidatePath(`/b/${slug}`, "layout");
+
+/** The business, for the office or for crew who are on this job (field app). */
+async function jobAccess(slug: string, jobId: string) {
+  const ctx = await requireBusiness(slug, undefined, { field: true });
+  if (isCrew(ctx.user) && !(await onJob(ctx.user, [ctx.business], jobId))) throw new Error("You're not on this job");
+  return ctx;
+}
+
+const refresh = (slug: string) => {
+  revalidatePath(`/b/${slug}`, "layout");
+  revalidatePath("/field", "layout");
+};
 const sentText = (r: { channels: string[]; error: string | null } | null) =>
   !r ? "" : r.channels.length ? ` Sent by ${r.channels.join(" and ").replace("sms", "text")}.` : r.error ? ` Not sent: ${r.error}.` : "";
 
@@ -43,7 +55,7 @@ export async function saveWorkflowSettings(slug: string, _: FormState, form: For
 
 /** Post a progress update (photos were uploaded first) and, if chosen, send it to the customer. */
 export async function postProgress(slug: string, jobId: string, note: string, photoIds: string[], notify: boolean): Promise<FormState> {
-  const { business: b, user } = await requireBusiness(slug);
+  const { business: b, user } = await jobAccess(slug, jobId);
   const text = note.trim().slice(0, 1000);
   if (!text && !photoIds.length) return { error: "Write an update or add photos." };
   const r = await sendProgress(b, jobId, text || "New photos from the job.", user.id, notify);
@@ -58,7 +70,7 @@ export async function postProgress(slug: string, jobId: string, note: string, ph
 }
 
 export async function onTheWay(slug: string, jobId: string, _: FormState, form: FormData): Promise<FormState> {
-  const { business: b, user } = await requireBusiness(slug);
+  const { business: b, user } = await jobAccess(slug, jobId);
   const eta = Number(form.get("eta"));
   const r = await sendOnTheWay(b, jobId, Number.isFinite(eta) && eta > 0 ? Math.round(eta) : null, user.id);
   refresh(slug);

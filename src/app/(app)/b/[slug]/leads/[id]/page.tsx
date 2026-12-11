@@ -13,6 +13,9 @@ import { ContactActions } from "@/components/ContactActions";
 import { prettyPhone } from "@/lib/twilio";
 import { ActionForm } from "@/components/ActionForm";
 import { replyToContact } from "@/app/messages-actions";
+import { bookSiteVisit, setVisitTeam } from "@/app/staff-actions";
+import { crewFor } from "@/lib/staff";
+import { businessTz, whenLabel, localDay } from "@/lib/calendar";
 
 const { leads, contacts, users, jobs } = schema;
 
@@ -46,6 +49,15 @@ export default async function LeadDetail({ params }: { params: Promise<{ slug: s
   const leadQuotes = canQuote ? await db.select().from(schema.quotes).where(eq(schema.quotes.leadId, lead.id)).orderBy(desc(schema.quotes.createdAt)) : [];
   const [job] = await db.select({ id: jobs.id, name: jobs.name, status: jobs.status }).from(jobs).where(eq(jobs.leadId, lead.id));
   const others = await db.select({ id: leads.id, title: leads.title, number: leads.number, stage: leads.stage, createdAt: leads.createdAt }).from(leads).where(and(eq(leads.contactId, c.id), eq(leads.businessId, b.id)));
+  // Site visits (and job work) with who's going, and the crew to pick from.
+  const visits = await db
+    .select()
+    .from(schema.scheduleEvents)
+    .where(and(eq(schema.scheduleEvents.businessId, b.id), job ? sql`(${schema.scheduleEvents.leadId} = ${lead.id} or ${schema.scheduleEvents.jobId} = ${job.id})` : eq(schema.scheduleEvents.leadId, lead.id)))
+    .orderBy(schema.scheduleEvents.startsAt);
+  const visitCrew = await crewFor(visits.map((v) => v.id));
+  const staff = await db.select({ id: schema.staffMembers.id, name: schema.staffMembers.name, title: schema.staffMembers.title }).from(schema.staffMembers).where(and(eq(schema.staffMembers.businessId, b.id), eq(schema.staffMembers.active, true))).orderBy(schema.staffMembers.name);
+  const tz = businessTz(b);
   const [chat] = await db
     .select()
     .from(schema.chatConversations)
@@ -176,6 +188,64 @@ export default async function LeadDetail({ params }: { params: Promise<{ slug: s
           {job && <p className="mt-2">Job: <Link className="text-accent hover:underline" href={`/b/${b.slug}/jobs`}>{job.name}</Link> · {label(job.status)}</p>}
         </section>
       </div>
+
+      <section className="card text-sm" id="site-visit">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="card-title mb-0">Site visit and team</div>
+          {visits.some((v) => (visitCrew.get(v.id) ?? []).length) && (
+            <Link className="text-xs text-accent hover:underline" href={`/chat?t=lead:${lead.id}`}>Team chat for this job →</Link>
+          )}
+        </div>
+        {visits.length > 0 && (
+          <ul className="mb-3 space-y-2">
+            {visits.map((v) => {
+              const crew = visitCrew.get(v.id) ?? [];
+              return (
+                <li key={v.id} className="rounded-lg border border-line p-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge value={v.type} />
+                    <span className="font-medium">{whenLabel(v, tz)}</span>
+                    {v.endsAt < new Date() && <span className="text-xs text-muted">(done)</span>}
+                  </div>
+                  {v.notes && <p className="mt-1 whitespace-pre-wrap text-xs text-muted">{v.notes}</p>}
+                  {staff.length > 0 ? (
+                    <ActionForm action={setVisitTeam.bind(null, b.slug, v.id)} submit="Save team" pendingText="Saving…" className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+                      <span className="text-xs text-muted">Team:</span>
+                      {staff.map((m) => (
+                        <label key={m.id} className="flex items-center gap-1.5"><input type="checkbox" name="team" value={m.id} defaultChecked={crew.some((r) => r.staffId === m.id)} />{m.name}</label>
+                      ))}
+                    </ActionForm>
+                  ) : (
+                    <p className="mt-1 text-xs text-muted">Team: {crew.map((r) => r.name).join(", ") || "nobody yet"}</p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {staff.length === 0 ? (
+          <p className="text-muted">Add your team on <Link className="text-accent hover:underline" href={`/b/${b.slug}/staff`}>Crew</Link> first, then assign them here.</p>
+        ) : (
+          <details open={visits.length === 0}>
+            <summary className="cursor-pointer font-medium text-accent">{visits.length ? "Book another site visit" : "Book a site visit"}</summary>
+            <ActionForm action={bookSiteVisit.bind(null, b.slug, lead.id)} submit="Book visit and assign team" pendingText="Booking…" className="mt-2 grid gap-2 sm:grid-cols-3" resetOnSuccess>
+              <label className="field">Date<input className="input" type="date" name="date" required defaultValue={localDay(new Date(Date.now() + 864e5), tz)} /></label>
+              <label className="field">From<input className="input" type="time" name="start" defaultValue="09:00" required /></label>
+              <label className="field">To<input className="input" type="time" name="end" defaultValue="10:00" required /></label>
+              <fieldset className="field sm:col-span-3">
+                <legend className="mb-1">Who&apos;s going</legend>
+                <div className="flex flex-wrap gap-x-4 gap-y-1">
+                  {staff.map((m) => (
+                    <label key={m.id} className="flex items-center gap-1.5 font-normal text-ink"><input type="checkbox" name="team" value={m.id} />{m.name}{m.title && <span className="text-xs text-muted">({m.title})</span>}</label>
+                  ))}
+                </div>
+              </fieldset>
+              <label className="field sm:col-span-3">Notes for the team<textarea className="input" name="notes" rows={2} placeholder="e.g. Measure the living room and hallway; customer wants a colour consult." /></label>
+              <p className="text-xs text-muted sm:col-span-3">Each person gets a calendar invite and sees the visit in their Field app. Assigning people opens this job&apos;s team chat.</p>
+            </ActionForm>
+          </details>
+        )}
+      </section>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="card">

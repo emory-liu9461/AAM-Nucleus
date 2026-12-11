@@ -7,7 +7,7 @@ import { ActionForm } from "@/components/ActionForm";
 import { fmtDate, label } from "@/lib/format";
 import { ROLE_INFO, can, homeFor, requireSession } from "@/lib/session";
 
-const ROLES: Role[] = ["owner", "manager", "staff"];
+const ROLES: Role[] = ["owner", "manager", "staff", "crew"];
 
 export default async function TeamPage() {
   const session = await requireSession();

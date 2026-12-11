@@ -1,0 +1,175 @@
+import Link from "next/link";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { fieldWork, greetName } from "@/lib/field";
+import { markThreadRead, threadMessages } from "@/lib/team-chat";
+import { crewFor } from "@/lib/staff";
+import { businessTz, whenLabel } from "@/lib/calendar";
+import { fmtDateTime, label } from "@/lib/format";
+import { prettyPhone } from "@/lib/twilio";
+import { isCrew } from "@/lib/session";
+import { ActionForm } from "@/components/ActionForm";
+import { ProgressForm } from "@/components/ProgressForm";
+import { TeamThread } from "@/components/TeamThread";
+import { TeamChatForm } from "@/components/TeamChatForm";
+import { ThreadSeen } from "@/components/ThreadSeen";
+import { fieldMessageCustomer, fieldOnTheWay } from "@/app/field-actions";
+
+export const metadata = { title: "Job · Field app" };
+
+const CH: Record<string, string> = { sms: "Text", whatsapp: "WhatsApp", messenger: "Facebook", instagram: "Instagram", email: "Email" };
+
+export default async function FieldJob({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const w = await fieldWork(id);
+  const { business: b, contact: c, job, lead, user } = w;
+  const tz = businessTz(b);
+  const name = job?.name ?? lead?.title ?? "Job";
+  const number = job?.number ?? lead?.number ?? null;
+  const address = job?.address ?? ([c.address, c.city].filter(Boolean).join(", ") || null);
+
+  const visits = await db
+    .select()
+    .from(schema.scheduleEvents)
+    .where(or(...[job ? eq(schema.scheduleEvents.jobId, job.id) : undefined, lead ? eq(schema.scheduleEvents.leadId, lead.id) : undefined].filter(Boolean)))
+    .orderBy(schema.scheduleEvents.startsAt);
+  const crew = await crewFor(visits.map((v) => v.id));
+  const upcoming = visits.filter((v) => v.endsAt >= new Date(Date.now() - 12 * 3600e3));
+
+  // Messages with the customer about this job (or, with no request to file them under, recent ones).
+  const inbox = await db
+    .select()
+    .from(schema.inboxMessages)
+    .where(and(eq(schema.inboxMessages.businessId, b.id), eq(schema.inboxMessages.contactId, c.id), lead ? eq(schema.inboxMessages.leadId, lead.id) : sql`${schema.inboxMessages.createdAt} > now() - interval '30 days'`))
+    .orderBy(desc(schema.inboxMessages.createdAt))
+    .limit(30);
+  const updates = job ? await db.select().from(schema.jobUpdates).where(eq(schema.jobUpdates.jobId, job.id)).orderBy(desc(schema.jobUpdates.createdAt)).limit(10) : [];
+  const photos = updates.length ? await db.select({ id: schema.jobPhotos.id, updateId: schema.jobPhotos.updateId }).from(schema.jobPhotos).where(inArray(schema.jobPhotos.updateId, updates.map((u) => u.id))) : [];
+
+  const team = await threadMessages(b.id, { jobId: lead ? null : job?.id ?? null, leadId: lead?.id ?? null });
+  const [read] = await db.select().from(schema.teamReads).where(and(eq(schema.teamReads.userId, user.id), eq(schema.teamReads.thread, w.thread)));
+  const last = team.at(-1);
+  const stale = Boolean(last && last.userId !== user.id && last.createdAt > (read?.readAt ?? user.createdAt));
+  await markThreadRead(user.id, w.thread);
+
+  const maps = address ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}` : null;
+  const replyVia: [string, string][] = [...(c.phone ? [["sms", "Text"] as [string, string]] : []), ...(c.email ? [["email", "Email"] as [string, string]] : [])];
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-4">
+      <div>
+        <Link href="/field" className="text-sm text-muted hover:text-ink">← My jobs</Link>
+        <h1 className="mt-1 text-xl font-semibold">
+          {number && <span className="mr-2 rounded bg-panel px-1.5 align-middle font-mono text-sm font-semibold">{number}</span>}
+          {name}
+        </h1>
+        <p className="flex items-center gap-1.5 text-sm text-muted">
+          <span className="h-2 w-2 rounded-full" style={{ background: b.color }} />
+          {b.name} · {job ? `Job · ${label(job.status)}` : `Request · ${label(lead!.stage)}`}
+        </p>
+      </div>
+
+      <section className="card space-y-2 text-sm">
+        <div className="font-semibold">{[c.firstName, c.lastName].filter(Boolean).join(" ") || "Customer"}</div>
+        {address && <div>📍 {address}</div>}
+        {c.phone && <div>📞 {prettyPhone(c.phone)}</div>}
+        <div className="flex flex-wrap gap-2 pt-1">
+          {maps && <a className="btn" href={maps} target="_blank" rel="noreferrer">Directions</a>}
+          {c.phone && <a className="btn-ghost" href={`tel:${c.phone}`}>Call</a>}
+          {c.phone && <a className="btn-ghost" href="#customer">Text</a>}
+          <a className="btn-ghost" href="#team">Team chat</a>
+        </div>
+      </section>
+
+      <section className="card space-y-2 text-sm">
+        <div className="card-title mb-0">Schedule</div>
+        {upcoming.length === 0 && <p className="text-muted">Nothing scheduled.</p>}
+        {upcoming.map((v) => (
+          <div key={v.id} className="rounded-lg border border-line p-2.5">
+            <div className="font-medium">{v.type === "site_visit" ? "Site visit" : v.type === "job_work" ? "Job work" : label(v.type)} · {whenLabel(v, tz)}</div>
+            <div className="text-xs text-muted">Team: {(crew.get(v.id) ?? []).map((r) => `${r.name}${r.role ? ` (${r.role})` : ""}`).join(", ") || "nobody assigned"}</div>
+            {v.notes && <p className="mt-1 whitespace-pre-wrap text-xs">{v.notes}</p>}
+          </div>
+        ))}
+        {lead?.notes && (
+          <div>
+            <div className="text-xs font-semibold uppercase text-muted">What the customer asked for</div>
+            <p className="whitespace-pre-wrap">{lead.notes}</p>
+          </div>
+        )}
+        {c.phone && (
+          <ActionForm action={fieldOnTheWay.bind(null, id)} submit="I'm on my way" pendingText="Sending…" className="flex flex-wrap items-end gap-2 border-t border-line pt-3">
+            <label className="field w-36">Arriving in (min)<input className="input" type="number" name="eta" min={1} max={300} placeholder="20" /></label>
+          </ActionForm>
+        )}
+      </section>
+
+      {job && (
+        <section className="card space-y-3 text-sm">
+          <div className="card-title mb-0">Progress and photos</div>
+          <ProgressForm slug={b.slug} jobId={job.id} />
+          {updates.length > 0 && (
+            <ul className="space-y-2 border-t border-line pt-3">
+              {updates.map((u) => (
+                <li key={u.id}>
+                  <div className="text-xs text-muted">{label(u.kind)} · {fmtDateTime(u.createdAt)}</div>
+                  {(u.note || u.message) && <p className="whitespace-pre-wrap">{u.note ?? u.message}</p>}
+                  <div className="mt-1 flex flex-wrap gap-1.5">
+                    {photos.filter((p) => p.updateId === u.id).map((p) => (
+                      <a key={p.id} href={`/p/${job.portalToken}/photo/${p.id}`} target="_blank" rel="noreferrer">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={`/p/${job.portalToken}/photo/${p.id}`} alt="Progress photo" className="h-20 w-20 rounded-md object-cover" loading="lazy" />
+                      </a>
+                    ))}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      <section className="card flex flex-col p-0 text-sm" id="customer">
+        <div className="border-b border-line p-3">
+          <div className="card-title mb-0">Customer messages</div>
+          <p className="text-xs text-muted">Sent from {b.name}&apos;s number, so the office sees everything too.</p>
+        </div>
+        <div className="max-h-72 space-y-2 overflow-y-auto bg-bg p-3">
+          {inbox.length === 0 && <p className="text-center text-xs text-muted">No messages about this job yet.</p>}
+          {[...inbox].reverse().map((m) => (
+            <div key={m.id} className={`flex flex-col ${m.direction === "out" ? "items-end" : "items-start"}`}>
+              <div className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3 py-1.5 ${m.direction === "out" ? "bg-accent text-white" : "border border-line bg-panel"}`}>{m.body}</div>
+              <span className="mt-0.5 text-[11px] text-muted">{CH[m.channel] ?? m.channel} · {m.direction === "in" ? "Customer" : m.author === "assistant" ? "AI assistant" : "Team"} · {fmtDateTime(m.createdAt)}</span>
+            </div>
+          ))}
+        </div>
+        {replyVia.length ? (
+          <ActionForm action={fieldMessageCustomer.bind(null, id)} submit="Send" pendingText="Sending…" className="space-y-2 border-t border-line p-3" resetOnSuccess>
+            {replyVia.length > 1 && (
+              <div className="flex gap-3">
+                {replyVia.map(([v, l], k) => <label key={v} className="flex items-center gap-1.5"><input type="radio" name="via" value={v} defaultChecked={k === 0} />{l}</label>)}
+              </div>
+            )}
+            {replyVia.length === 1 && <input type="hidden" name="via" value={replyVia[0][0]} />}
+            <textarea name="body" required rows={2} className="input" placeholder={`e.g. Hi ${greetName(c)}, we'll be finishing the trim tomorrow morning.`} />
+          </ActionForm>
+        ) : (
+          <p className="border-t border-line p-3 text-xs text-muted">No phone or email on file for this customer.</p>
+        )}
+      </section>
+
+      <section className="card flex flex-col p-0 text-sm" id="team">
+        <div className="flex items-center justify-between border-b border-line p-3">
+          <div>
+            <div className="card-title mb-0">Team chat</div>
+            <p className="text-xs text-muted">Internal: the crew on this job and the office. The customer never sees it.</p>
+          </div>
+          <Link className="text-xs text-accent hover:underline" href={`/chat?t=${w.thread}`}>Open in Team chat →</Link>
+        </div>
+        <TeamThread messages={team} me={user.id} empty="No messages yet. Ask the office a question or share a photo." />
+        <ThreadSeen stale={stale} />
+        <TeamChatForm thread={w.thread} placeholder={isCrew(user) ? "Message the office…" : "Message the crew…"} />
+      </section>
+    </div>
+  );
+}

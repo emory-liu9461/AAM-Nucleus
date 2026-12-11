@@ -229,6 +229,17 @@ Connected accounts sync every morning (`/api/cron/daily`, Vercel Cron, protected
 
 The website sends one small, cookie-free beacon per page view to `POST /api/public/track/{formKey}`. A per-tab session id groups page views into a visit, and the source comes from ad/UTM tags or the referring site. Bots and headless browsers are ignored, as are views inside the Nucleus live preview and thank-you pages.
 
+## Field app and team chat
+
+Workers get their own area for when they're out on a job: **Field app** and **Team chat**, under *Team* in the sidebar.
+
+- **Give a worker a login:** Team → add them with the **Crew** role and the businesses they work for. Crew only see the field app, team chat and their account (no leads, prices, invoices or Messages).
+- **Link them to the schedule:** add them on the business's **Crew** page with the same email they sign in with. That's how Nucleus knows which visits are theirs.
+- **Assign them:** on a request, the **Site visit and team** card books a site visit and assigns people (they get a calendar invite). Job work is assigned from **Schedule** as before.
+- **Assigning someone opens the job's team chat** with a note saying who's going and when. The chat belongs to the job number, so it runs from the site visit through to the finished job. The customer never sees it. Each business also has a **General** chat.
+- **In the field app** a worker sees today's and the next two weeks' visits. On a job: directions, call, "I'm on my way" (texts the customer), progress updates with photos (sent to the customer's project page), texting the customer from the business number (filed under the job), and the job's team chat with photos.
+- Owners, managers and staff can use the field app too (*My jobs* / *All crews*).
+
 ## Users and roles
 
 | Role | Can see and do |

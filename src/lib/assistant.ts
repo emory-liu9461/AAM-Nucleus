@@ -221,6 +221,7 @@ async function runTool(b: Business, state: TurnState, name: string, input: Recor
         .values({
           businessId: b.id,
           contactId: lead?.contactId ?? null,
+          leadId: lead?.id ?? null,
           title: `${kind === "site_visit" ? "Site visit" : "Call"} – ${str("name")}`,
           type: kind,
           startsAt: start,

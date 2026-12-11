@@ -1,14 +1,46 @@
 import Link from "next/link";
 import type { Business, User } from "@/db/schema";
 import { logout } from "@/app/auth-actions";
-import { can } from "@/lib/session";
+import { can, isCrew } from "@/lib/session";
 import { label } from "@/lib/format";
 import { NavLink } from "./NavLink";
 import { Logo } from "./Logo";
 
-export function Sidebar({ businesses, user, unread = 0 }: { businesses: Business[]; user: User; unread?: number }) {
+export function Sidebar({ businesses, user, unread = 0, chatUnread = 0 }: { businesses: Business[]; user: User; unread?: number; chatUnread?: number }) {
   const financials = can(user, "view_financials");
   const linkFor = (b: Business) => (financials ? `/b/${b.slug}` : `/b/${b.slug}/leads`);
+  const crew = isCrew(user);
+  const badge = (n: number, title: string) =>
+    n > 0 && <span className="ml-auto rounded-full bg-accent px-1.5 text-[11px] font-semibold leading-5 text-white" title={title}>{n > 99 ? "99+" : n}</span>;
+  const team = (
+    <>
+      <NavLink href="/field">
+        <span className="w-2.5 text-center text-xs">⚒</span> Field app
+      </NavLink>
+      <NavLink href="/chat">
+        <span className="w-2.5 text-center text-xs">💬</span> Team chat
+        {badge(chatUnread, `${chatUnread} with new messages`)}
+      </NavLink>
+    </>
+  );
+  if (crew)
+    return (
+      <aside className="flex w-full shrink-0 flex-col gap-4 border-b border-line bg-panel p-3 md:sticky md:top-0 md:h-screen md:w-60 md:border-r md:border-b-0">
+        <Link href="/field" className="px-2" aria-label="Nucleus home">
+          <Logo className="h-9" />
+        </Link>
+        <nav className="flex flex-col gap-0.5">{team}</nav>
+        <div className="flex flex-col gap-0.5 md:mt-auto">
+          <NavLink href="/account">
+            <span className="truncate">{user.name}</span>
+            <span className="ml-auto text-xs text-muted">{label(user.role)}</span>
+          </NavLink>
+          <form action={logout}>
+            <button className="px-2.5 py-1.5 text-sm text-muted hover:text-ink">Sign out</button>
+          </form>
+        </div>
+      </aside>
+    );
   return (
     <aside className="flex w-full shrink-0 flex-col gap-4 border-b border-line bg-panel p-3 md:sticky md:top-0 md:h-screen md:w-60 md:border-r md:border-b-0">
       <Link href={financials ? "/" : businesses[0] ? linkFor(businesses[0]) : "/account"} className="px-2" aria-label="Nucleus home">
@@ -39,6 +71,10 @@ export function Sidebar({ businesses, user, unread = 0 }: { businesses: Business
             <span className="w-2.5 text-center">+</span> Add business
           </NavLink>
         )}
+      </div>
+      <div className="flex flex-col gap-0.5">
+        <div className="px-2.5 pb-1 text-xs font-medium uppercase tracking-wide text-muted">Team</div>
+        {team}
       </div>
       <div className="flex flex-col gap-0.5 md:mt-auto">
         {can(user, "manage_team") && <NavLink href="/team">Team</NavLink>}
