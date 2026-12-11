@@ -5,7 +5,7 @@ import type { Business, Role } from "@/db/schema";
 import { createUser, resetUserPassword, setUserActive, updateUser } from "@/app/auth-actions";
 import { ActionForm } from "@/components/ActionForm";
 import { fmtDate, label } from "@/lib/format";
-import { ViewAsPicker, previewable } from "@/components/ViewAs";
+import { ViewAsPicker } from "@/components/ViewAs";
 import { ROLE_INFO, can, homeFor, requireSession } from "@/lib/session";
 
 const ROLES: Role[] = ["owner", "manager", "staff", "crew"];
@@ -13,10 +13,9 @@ const ROLES: Role[] = ["owner", "manager", "staff", "crew"];
 export default async function TeamPage() {
   const session = await requireSession();
   if (!can(session.user, "manage_team")) redirect(homeFor(session));
-  const [people, access, previewGroups] = await Promise.all([
+  const [people, access] = await Promise.all([
     db.select().from(schema.users).orderBy(sql`${schema.users.active} desc`, asc(schema.users.role), asc(schema.users.name)),
     db.select().from(schema.userBusinesses),
-    previewable(),
   ]);
   const owner = session.user.role === "owner";
   const biz = session.businesses;
@@ -45,8 +44,8 @@ export default async function TeamPage() {
       {owner && (
         <section className="card space-y-2">
           <h2 className="text-sm font-semibold">See Nucleus as someone else</h2>
-          <p className="text-sm text-muted">Preview exactly what a manager, staff member or crew member sees: their businesses, jobs, menus and badges. It&apos;s read-only, so nothing is saved or sent while you look around.</p>
-          <ViewAsPicker groups={previewGroups} />
+          <p className="text-sm text-muted">Preview the menus, pages and permissions each role gets, across all your businesses. It&apos;s read-only, so nothing is saved or sent while you look around.</p>
+          <ViewAsPicker />
         </section>
       )}
 
@@ -104,13 +103,6 @@ export default async function TeamPage() {
                   <p className="self-end text-xs text-muted">Signs them out of every device. Share the new password with them.</p>
                 </ActionForm>
 
-                {owner && p.active && p.role !== "owner" && (
-                  <form action="/view-as" method="post">
-                    <input type="hidden" name="user" value={p.id} />
-                    <button className="btn-ghost">View Nucleus as {p.name}</button>
-                    <span className="ml-3 text-xs text-muted">Read-only preview of what they see.</span>
-                  </form>
-                )}
 
                 {!isMe && (
                   <form action={setUserActive.bind(null, p.id, !p.active)}>

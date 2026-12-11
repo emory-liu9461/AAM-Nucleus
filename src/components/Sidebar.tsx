@@ -10,7 +10,7 @@ export function Sidebar({ businesses, user, unread = 0, chatUnread = 0, fieldWai
   // While an owner is previewing someone ("View as"), signing out is replaced by leaving the preview.
   const exitPreview = (
     <form action="/view-as" method="post">
-      <input type="hidden" name="user" value="exit" />
+      <input type="hidden" name="role" value="exit" />
       <button className="px-2.5 py-1.5 text-sm text-muted hover:text-ink">Exit preview</button>
     </form>
   );

@@ -273,7 +273,7 @@ Approved change orders raise the job's contract value, appear on the quote page 
 - Permissions are enforced on the server in every action and page (`src/lib/session.ts`), not just hidden in the UI.
 
 
-**View as (owners).** Team → *See Nucleus as someone else* (or *View Nucleus as …* on a person) shows the app exactly as that manager, staff member or crew member sees it: their businesses, menus, jobs and badges. A yellow bar across the top lets you switch people or exit. Previews are read-only: every save, send or delete is refused, and opening their chats doesn't mark their messages as read. Only owners can use it.
+**View as (owners).** Team → *See Nucleus as someone else* has a button for each role: Manager, Staff and Crew. You see that role's menus, pages and permissions across all your businesses. Crew view shows every crew's jobs in the field app, since you're not on any one crew. A yellow bar across the top lets you switch roles or exit. Previews are read-only: every save, send or delete is refused, and opening chats doesn't mark anything read. Only owners can use it.
 
 ## Running locally
 

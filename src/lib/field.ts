@@ -3,7 +3,10 @@ import { notFound } from "next/navigation";
 import { db, schema } from "@/db";
 import type { Business, Contact, Job, Lead, User } from "@/db/schema";
 import { businessTz, localDay, occurrences } from "./calendar";
-import { isCrew, requireSession } from "./session";
+import { getSession, isCrew, requireSession } from "./session";
+
+/** An owner previewing the Crew role sees every crew’s work, since the preview isn’t on any one crew. */
+export const crewPreview = async () => Boolean((await getSession())?.viewer);
 
 const { scheduleEvents, eventStaff, staffMembers, jobs, leads, contacts } = schema;
 
@@ -96,8 +99,10 @@ export async function fieldVisits(s: Who, opts: { mine: boolean; from: Date; to:
  * made from it; a job counts its own work (and its request's site visits).
  */
 export async function onWork(user: Pick<User, "email">, businesses: Pick<Business, "id">[], w: { jobId?: string | null; leadId?: string | null }) {
+  if (!w.jobId && !w.leadId) return false;
+  if (await crewPreview()) return true;
   const ids = await myStaffIds(user, businesses);
-  if (!ids.length || (!w.jobId && !w.leadId)) return false;
+  if (!ids.length) return false;
   const match = [
     w.jobId ? eq(scheduleEvents.jobId, w.jobId) : undefined,
     w.leadId ? eq(scheduleEvents.leadId, w.leadId) : undefined,
@@ -120,14 +125,15 @@ export async function onJob(user: Pick<User, "email">, businesses: Pick<Business
 
 /** The work field crew are scheduled on: request ids and job ids. */
 export async function crewWork(user: Pick<User, "email">, businesses: Pick<Business, "id">[]) {
-  const ids = await myStaffIds(user, businesses);
-  if (!ids.length) return { jobIds: [] as string[], leadIds: [] as string[] };
+  const all = await crewPreview();
+  const ids = all ? [] : await myStaffIds(user, businesses);
+  if ((!all && !ids.length) || !businesses.length) return { jobIds: [] as string[], leadIds: [] as string[] };
   const rows = await db
     .selectDistinct({ jobId: scheduleEvents.jobId, leadId: scheduleEvents.leadId, jobLead: jobs.leadId })
     .from(scheduleEvents)
     .innerJoin(eventStaff, eq(eventStaff.eventId, scheduleEvents.id))
     .leftJoin(jobs, eq(jobs.id, scheduleEvents.jobId))
-    .where(inArray(eventStaff.staffId, ids));
+    .where(all ? inArray(scheduleEvents.businessId, businesses.map((b) => b.id)) : inArray(eventStaff.staffId, ids));
   const jobIds = [...new Set(rows.map((r) => r.jobId).filter((x): x is string => Boolean(x)))];
   const leadIds = [...new Set(rows.flatMap((r) => [r.leadId, r.jobLead]).filter((x): x is string => Boolean(x)))];
   return { jobIds, leadIds };

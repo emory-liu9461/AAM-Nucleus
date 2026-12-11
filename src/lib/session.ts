@@ -42,13 +42,19 @@ export const isCrew = (user: Pick<User, "role">) => user.role === "crew";
 export const CREW_PATHS = ["/field", "/chat", "/account"];
 
 /**
- * "View as": an owner can see the app exactly as one of their managers, staff or crew sees it.
- * The cookie only names who to preview; it's honoured only for a signed-in owner, and the
- * middleware refuses every change (anything but GET/HEAD) while it's set.
+ * "View as": an owner can see the app as a manager, staff member or crew member would, across all
+ * their businesses. The cookie only names the role; it's honoured only for a signed-in owner, and
+ * the middleware refuses every change (anything but GET/HEAD) while it's set.
  */
 export const VIEW_AS_COOKIE = "nucleus_view_as";
+export const PREVIEW_ROLES = ["manager", "staff", "crew"] as const;
+export type PreviewRole = (typeof PREVIEW_ROLES)[number];
+export const isPreviewRole = (r: unknown): r is PreviewRole => PREVIEW_ROLES.includes(r as PreviewRole);
 
-/** `viewer` is set while an owner previews someone else: it's the owner, and `user` is the person previewed. */
+/**
+ * `viewer` is set while an owner previews a role: it's the owner, and `user` is the owner with that
+ * role (so it sees that role's menus and permissions over all the owner's businesses).
+ */
 export type Session = { user: User; businesses: Business[]; viewer?: User };
 
 /** The signed-in person themselves, ignoring any "View as" preview. */
@@ -64,12 +70,13 @@ export const getRealUser = cache(async (): Promise<User | null> => {
 export const getSession = cache(async (): Promise<Session | null> => {
   const real = await getRealUser();
   if (!real) return null;
-  const asId = real.role === "owner" ? (await cookies()).get(VIEW_AS_COOKIE)?.value : undefined;
-  if (asId && /^[0-9a-f-]{36}$/i.test(asId)) {
-    const [target] = await db.select().from(users).where(eq(users.id, asId));
-    if (target && target.active && target.role !== "owner") return { user: target, businesses: await businessesFor(target), viewer: real };
+  const all = await businessesFor(real);
+  const as = real.role === "owner" ? (await cookies()).get(VIEW_AS_COOKIE)?.value : undefined;
+  if (isPreviewRole(as)) {
+    const name = { manager: "Manager", staff: "Staff", crew: "Crew" }[as];
+    return { user: { ...real, role: as, name: `${name} preview`, canSendQuotes: as === "manager" }, businesses: all, viewer: real };
   }
-  return { user: real, businesses: await businessesFor(real) };
+  return { user: real, businesses: all };
 });
 
 async function businessesFor(user: User): Promise<Business[]> {
