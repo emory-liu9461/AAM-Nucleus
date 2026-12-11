@@ -1,3 +1,4 @@
+import { managersOf } from "@/lib/field";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { sendReviewRequestNow, updateJob } from "@/app/actions";
@@ -20,7 +21,7 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
   const money = can(user, "view_financials");
   const filter =
     view === "active" ? sql`${jobs.status} in ('scheduled','in_progress')` :
-    view === "mine" ? sql`${jobs.status} in ('scheduled','in_progress') and ${jobs.managerId} = ${user.id}` :
+    view === "mine" ? sql`${jobs.status} in ('scheduled','in_progress') and ${user.id}::uuid = any(${jobs.managerIds})` :
     view === "all" ? sql`true` : sql`${jobs.status} = ${view}`;
   const rows = await db
     .select({
@@ -44,7 +45,7 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
   ]);
   const crews = await crewFor(events.map((e) => e.id));
   const progress = await progressFor(ids);
-  const managerIds = [...new Set(rows.map((r) => r.job.managerId).filter((x): x is string => Boolean(x)))];
+  const managerIds = [...new Set(rows.flatMap((r) => managersOf(r.job)))];
   const managers = new Map((managerIds.length ? await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, managerIds)) : []).map((u) => [u.id, u.name]));
   const openJobs = rows.filter((r) => ["scheduled", "in_progress"].includes(r.job.status)).map((r) => ({ id: r.job.id, name: r.job.name }));
   const now = new Date();
@@ -66,7 +67,7 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
               <summary className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-1">
                 <span className="min-w-0 flex-1 font-medium">{job.number && <span className="mr-1.5 rounded bg-bg px-1.5 font-mono text-xs font-semibold">{job.number}</span>}{job.name}<a className="ml-2 text-xs font-normal text-muted hover:underline" href={`/b/${b.slug}/contacts/${job.contactId}`}>{first} {last}</a>
                   <a className="ml-2 rounded bg-accent/10 px-1.5 py-0.5 text-xs font-medium text-accent hover:underline" href={`/b/${b.slug}/jobs/${job.id}`}>Plan &amp; checklist{progress.get(job.id) ? ` ${progress.get(job.id)!.done}/${progress.get(job.id)!.total}` : ""} →</a>
-                  <span className={`ml-2 text-xs font-normal ${job.managerId ? "text-muted" : "text-bad"}`}>👤 {job.managerId ? managers.get(job.managerId) ?? "Manager" : "No manager"}</span></span>
+                  <span className={`ml-2 text-xs font-normal ${managersOf(job).length ? "text-muted" : "text-bad"}`}>👤 {managersOf(job).length ? managersOf(job).map((id) => managers.get(id) ?? "Manager").join(", ") : "No manager"}</span></span>
                 <Badge value={job.status} />
                 {money && <span className="text-sm">{fmtMoney(job.contractValue)}</span>}
                 {money && <span className="text-xs text-muted">Billed {fmtMoney(Number(invoiced))} · Paid {fmtMoney(Number(paid))} · Margin {pct(margin)}{job.actualCost ? "" : " (est.)"}</span>}

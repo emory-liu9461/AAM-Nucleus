@@ -106,7 +106,7 @@ export async function onWork(user: Pick<User, "email" | "id">, businesses: Pick<
   const [managed] = await db
     .select({ id: jobs.id })
     .from(jobs)
-    .where(and(eq(jobs.managerId, user.id), inArray(jobs.businessId, businesses.map((b) => b.id)), or(...[w.jobId ? eq(jobs.id, w.jobId) : undefined, w.leadId ? eq(jobs.leadId, w.leadId) : undefined].filter(Boolean))))
+    .where(and(managedBy(user.id), inArray(jobs.businessId, businesses.map((b) => b.id)), or(...[w.jobId ? eq(jobs.id, w.jobId) : undefined, w.leadId ? eq(jobs.leadId, w.leadId) : undefined].filter(Boolean))))
     .limit(1);
   if (managed) return true;
   const ids = await myStaffIds(user, businesses);
@@ -137,7 +137,7 @@ export async function crewWork(user: Pick<User, "email" | "id">, businesses: Pic
   const ids = all ? [] : await myStaffIds(user, businesses);
   if (!businesses.length) return { jobIds: [] as string[], leadIds: [] as string[] };
   // Jobs this person manages count as theirs too.
-  const managed = all ? [] : await db.select({ id: jobs.id, leadId: jobs.leadId }).from(jobs).where(and(eq(jobs.managerId, user.id), inArray(jobs.businessId, businesses.map((b) => b.id))));
+  const managed = all ? [] : await db.select({ id: jobs.id, leadId: jobs.leadId }).from(jobs).where(and(managedBy(user.id), inArray(jobs.businessId, businesses.map((b) => b.id))));
   if (!all && !ids.length) return { jobIds: managed.map((m) => m.id), leadIds: managed.map((m) => m.leadId).filter((x): x is string => Boolean(x)) };
   const rows = await db
     .selectDistinct({ jobId: scheduleEvents.jobId, leadId: scheduleEvents.leadId, jobLead: jobs.leadId })
@@ -190,7 +190,11 @@ export const todayIn = (tz: string) => localDay(new Date(), tz);
 export const greetName = (c: Pick<Contact, "firstName">) => greetingName(c);
 
 /** Who may change a job's plan (schedule, timing, checklist, instructions): the office, or the job's manager. */
-export const canPlan = (user: Pick<User, "id" | "role">, job: Pick<Job, "managerId">) => !isCrew(user) || job.managerId === user.id;
+/** Everyone who runs a job (older jobs only have managerId). */
+export const managersOf = (job: Pick<Job, "managerId" | "managerIds">) => (job.managerIds?.length ? job.managerIds : job.managerId ? [job.managerId] : []);
+/** Jobs a user manages, for queries. */
+export const managedBy = (userId: string) => sql`${userId}::uuid = any(${jobs.managerIds})`;
+export const canPlan = (user: Pick<User, "id" | "role">, job: Pick<Job, "managerId" | "managerIds">) => !isCrew(user) || managersOf(job).includes(user.id);
 
 /** For actions that change a job's plan: the office, or a crew member who manages this job. */
 export async function requirePlanner(slug: string, jobId: string) {

@@ -2,11 +2,9 @@ import Link from "next/link";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { canPlan, fieldWork, greetName, myStaffIds } from "@/lib/field";
-import { bookedCrewHours, hoursGrid, jobCrewIds, plannerDay, workHoursNeeded } from "@/lib/checklist";
+import { bookedCrewHours, jobCrewIds, jobWindow, workHoursNeeded } from "@/lib/checklist";
+import { crewHoursByPerson } from "@/lib/checklist-bookings";
 import { JobWindowForm } from "@/components/JobWindowForm";
-import { HoursGrid } from "@/components/HoursGrid";
-import { CrewDayPlanner } from "@/components/CrewDayPlanner";
-import { usualTravel } from "@/lib/travel";
 import { checklistFor } from "@/lib/checklist";
 import { JobChecklist } from "@/components/JobChecklist";
 import { PlanGantt } from "@/components/PlanGantt";
@@ -33,9 +31,8 @@ export const metadata = { title: "Job · Field app" };
 
 const CH: Record<string, string> = { sms: "Text", whatsapp: "WhatsApp", messenger: "Facebook", instagram: "Instagram", email: "Email" };
 
-export default async function FieldJob({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ day?: string; more?: string }> }) {
+export default async function FieldJob({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { day: dayParam, more } = await searchParams;
   const w = await fieldWork(id);
   const { business: b, contact: c, job, lead, user } = w;
   const tz = businessTz(b);
@@ -84,18 +81,16 @@ export default async function FieldJob({ params, searchParams }: { params: Promi
   // The office's instructions and the crew checklist (jobs only).
   const checklist = job ? await checklistFor(job) : [];
   const jobCrew = job ? await jobCrewIds(job.id, checklist) : [];
-  const crewList = job ? await db.select({ id: schema.staffMembers.id, name: schema.staffMembers.name }).from(schema.staffMembers).where(eq(schema.staffMembers.businessId, b.id)) : [];
+  const crewList = job ? await db.select({ id: schema.staffMembers.id, name: schema.staffMembers.name, color: schema.staffMembers.color }).from(schema.staffMembers).where(and(eq(schema.staffMembers.businessId, b.id), eq(schema.staffMembers.active, true))) : [];
   const tickers = [...new Set(checklist.map((i) => i.doneById).filter((x): x is string => Boolean(x)))];
   const tickedBy = new Map((tickers.length ? await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, tickers)) : []).map((u) => [u.id, u.name]));
   const meIds = job ? await myStaffIds(user, [b]) : [];
   // A crew member who manages this job runs its plan from here (the office uses the job's plan page).
   const managing = Boolean(job && isCrew(user) && canPlan(user, job));
-  const plan = managing && job ? await plannerDay(b, job, dayParam) : null;
-  const extra = Math.min(30, Math.max(0, Number(more) || 0));
-  const hours = managing && job ? await hoursGrid(b, job, checklist, extra) : null;
   const needed = job ? await workHoursNeeded(job) : null;
   const booked = job && needed ? await bookedCrewHours(b, job.id) : 0;
-  const window = hours && job ? { from: job.startDate ?? hours.days[0], to: job.endDate ?? hours.days[hours.days.length - 1] } : null;
+  const perPerson = job ? await crewHoursByPerson(job.id, tz) : new Map<string, number>();
+  const window = job ? jobWindow(job, checklist, localDay(new Date(), tz)) : null;
 
   const maps = address ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}` : null;
   const replyVia: [string, string][] = [...(c.phone ? [["sms", "Text"] as [string, string]] : []), ...(c.email ? [["email", "Email"] as [string, string]] : [])];
@@ -140,7 +135,7 @@ export default async function FieldJob({ params, searchParams }: { params: Promi
       {managing && job && (
         <section className="card space-y-1 border-accent/50 bg-accent/5 text-sm" id="manage">
           <div className="card-title mb-0">📋 You manage this job</div>
-          <p className="text-xs text-muted">Book the crew&apos;s hours and keep the checklist up to date: it&apos;s the crew&apos;s instructions, with a time and a person for each item.</p>
+          <p className="text-xs text-muted">Keep the checklist up to date: it&apos;s the crew&apos;s instructions and schedule. An item with a time and crew books those people.</p>
         </section>
       )}
 
@@ -183,29 +178,9 @@ export default async function FieldJob({ params, searchParams }: { params: Promi
             </div>
             {!isCrew(user) && <Link className="shrink-0 text-xs text-accent hover:underline" href={`/b/${b.slug}/jobs/${job.id}`}>Edit the plan →</Link>}
           </div>
-          {checklist.some((i) => i.startDate) && <PlanGantt list={checklist} staff={crewList} today={localDay(new Date(), tz)} from={hours?.days[0] ?? job.startDate} to={hours?.days[hours.days.length - 1] ?? job.endDate} />}
-          <JobChecklist hours={needed ? { needed: needed.hours, booked, editHref: managing ? "#hours" : undefined } : null} jobCrew={jobCrew} jobId={job.id} list={checklist} canEdit={managing} people={tickedBy} staff={crewList} meStaffIds={meIds} />
-        </section>
-      )}
-
-      {hours && plan && job && (
-        <section className="card space-y-3 text-sm" id="hours">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <div className="card-title mb-0">Crew hours</div>
-              <p className="text-xs text-muted">Each person&apos;s hours on site per day, in 30-minute steps.</p>
-            </div>
-            <a className="btn-ghost shrink-0 text-xs" href={`?more=${extra + 7}#hours`}>+ 7 days</a>
-          </div>
-          <JobWindowForm slug={b.slug} jobId={job.id} start={window!.from} end={window!.to} workHours={job.workHours} quoteHours={needed?.fromQuote ? needed.hours : null} />
-          <HoursGrid slug={b.slug} jobId={job.id} days={hours.days} staff={plan.staff} cells={hours.cells} today={localDay(new Date(), tz)} needed={needed} window={window!} />
-        </section>
-      )}
-
-      {plan && job && (
-        <section className="card space-y-3 text-sm" id="planner">
-          <div className="card-title mb-0">Crew schedule</div>
-          <CrewDayPlanner slug={b.slug} jobId={job.id} day={plan.day} staff={plan.staff} blocks={plan.blocks} tasks={checklist.filter((i) => !i.doneAt).map((i) => ({ id: i.id, label: i.label }))} planDays={plan.planDays} usual={await usualTravel(b.id, job.id)} />
+          {managing && window && <JobWindowForm slug={b.slug} jobId={job.id} start={window.from} end={window.to} workHours={job.workHours} quoteHours={needed?.fromQuote ? needed.hours : null} />}
+          {checklist.some((i) => i.startDate) && <PlanGantt list={checklist} staff={crewList} today={localDay(new Date(), tz)} from={window?.from} to={window?.to} />}
+          <JobChecklist perPerson={perPerson} hours={needed ? { needed: needed.hours, booked, editHref: managing ? "#crew" : undefined } : null} jobCrew={jobCrew} jobId={job.id} list={checklist} canEdit={managing} people={tickedBy} staff={crewList} meStaffIds={meIds} />
         </section>
       )}
 

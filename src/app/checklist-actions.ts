@@ -5,9 +5,11 @@ import { and, eq, inArray, max, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { FormState } from "@/app/auth-actions";
 import { canPlan, fieldWork } from "@/lib/field";
-import { can, getSession, isCrew } from "@/lib/session";
-import { SECTIONS, addSuggestedTimeline, checklistFor, fillPlan, planStart } from "@/lib/checklist";
-import { businessTz, localDay } from "@/lib/calendar";
+import { can, getSession } from "@/lib/session";
+import { SECTIONS, addSuggestedTimeline, bookedCrewHours, checklistFor, crewOf, fillPlan, jobWindow, planStart, workHoursNeeded } from "@/lib/checklist";
+import { addDays as addDay, businessTz, localDay } from "@/lib/calendar";
+import { bookingNote, syncChecklistBookings, workedDays } from "@/lib/checklist-bookings";
+import { DEFAULT_PREP, usualTravel } from "@/lib/travel";
 
 /*
  * Crew checklist and plan (the checklist is the crew's instructions). Anyone who can open the job
@@ -27,6 +29,13 @@ const done = (w: Awaited<ReturnType<typeof access>>) => {
   revalidatePath(`/field/${w.job!.id}`);
   revalidatePath(`/b/${w.business.slug}`, "layout");
 };
+
+/** Re-book the crew from the checklist; returns a note for the saved message. */
+async function rebook(w: Awaited<ReturnType<typeof access>>) {
+  const r = await syncChecklistBookings(w.job!.id, { userId: w.user.id });
+  const note = bookingNote(r);
+  return note ? ` ${note}` : "";
+}
 
 const day = (v: FormDataEntryValue | null) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v ?? "")) ? String(v) : null);
 const addDays = (d: string, n: number) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400e3).toISOString().slice(0, 10);
@@ -126,8 +135,9 @@ export async function addItems(jobId: string, _: FormState, form: FormData): Pro
     };
   });
   await db.insert(items).values(rows);
+  const note = await rebook(w);
   done(w);
-  return { ok: rows.length === 1 ? "Added." : `Added ${rows.length} items.` };
+  return { ok: (rows.length === 1 ? "Added." : `Added ${rows.length} items.`) + note };
 }
 
 /** Change an item: wording, specifics, dates, who. */
@@ -146,13 +156,15 @@ export async function updateItem(jobId: string, itemId: string, _: FormState, fo
     .update(items)
     .set({ ...(moved ? { startDay: null, endDay: null } : {}), label, detail: String(form.get("detail") ?? "").trim().slice(0, 1000) || null, ...t, ...(await crewPicked(w.business.id, form)), ...(section ? { section } : {}) })
     .where(and(eq(items.id, itemId), eq(items.jobId, jobId)));
+  const note = await rebook(w);
   done(w);
-  return { ok: "Saved." };
+  return { ok: "Saved." + note };
 }
 
 export async function removeItem(jobId: string, itemId: string) {
   const w = await access(jobId, true);
   await db.delete(items).where(and(eq(items.id, itemId), eq(items.jobId, jobId)));
+  await rebook(w);
   done(w);
 }
 
@@ -202,15 +214,17 @@ export async function saveList(jobId: string, _: FormState, form: FormData): Pro
     for (const id of removes) await tx.delete(items).where(and(eq(items.id, id), eq(items.jobId, jobId)));
     if (adds.length) await tx.insert(items).values(adds);
   });
+  const note = await rebook(w);
   done(w);
   const parts = [updates.length && `${updates.length} changed`, adds.length && `${adds.length} added`, removes.length && `${removes.length} removed`].filter(Boolean);
-  return { ok: `Saved: ${parts.join(", ")}.` };
+  return { ok: `Saved: ${parts.join(", ")}.${note}` };
 }
 
 /** Put the undated items on the timeline by section, so every item shows on the Gantt chart. */
 export async function fillTimeline(jobId: string, _: FormState): Promise<FormState> {
   const w = await access(jobId, true);
   const n = await fillPlan(w.job!, localDay(new Date(), businessTz(w.business)));
+  await rebook(w);
   done(w);
   return { ok: n ? `Put ${n} item${n === 1 ? "" : "s"} on the timeline. Change any times or people as needed.` : "Everything is already on the timeline." };
 }
@@ -232,6 +246,83 @@ export async function saveAsTemplate(jobId: string, _: FormState): Promise<FormS
 export async function addTimeline(jobId: string, _: FormState): Promise<FormState> {
   const w = await access(jobId, true);
   const rows = await addSuggestedTimeline(w.job!, localDay(new Date(), businessTz(w.business)));
+  await rebook(w);
   done(w);
   return { ok: `Added ${rows.length} timeline items. Change any dates or people as needed.` };
+}
+
+const HALF_T = /^([01]\d|2[0-3]):(00|30)$/;
+const toHm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+/**
+ * Fill the remaining crew hours: daily "Work" items for the people picked, on the free days
+ * between the job's dates (start time, hours a day, weekends or not), with prep and travel before
+ * each day. They book the crew like any other checklist item.
+ */
+export async function fillHours(jobId: string, _: FormState, form: FormData): Promise<FormState> {
+  const w = await access(jobId, true);
+  const job = w.job!;
+  const tz = businessTz(w.business);
+  const need = await workHoursNeeded(job);
+  if (!need) return { error: "Set the work hours needed first (or add labour to the quote)." };
+  const booked = await bookedCrewHours(w.business, jobId);
+  let left = need.hours - booked;
+  if (left < 0.5) return { error: "All the work hours are already assigned." };
+  const picked = await db.select({ id: schema.staffMembers.id }).from(schema.staffMembers).where(and(eq(schema.staffMembers.businessId, w.business.id), inArray(schema.staffMembers.id, form.getAll("who").map(String).filter((v) => /^[0-9a-f-]{36}$/.test(v)))));
+  const staff = form.getAll("who").map(String).filter((id) => picked.some((p) => p.id === id));
+  if (!staff.length) return { error: "Tick who to assign." };
+  const start = String(form.get("start") ?? "08:00");
+  if (!HALF_T.test(start)) return { error: "Pick a start time." };
+  const perDay = Math.min(14, Math.max(0.5, Math.round(Number(form.get("perDay")) * 2) / 2 || 8));
+  const skipWeekends = form.get("skipWeekends") === "on";
+  const travel = form.get("travel") === "on";
+  const { from, to } = jobWindow(job, await db.select().from(items).where(eq(items.jobId, jobId)), localDay(new Date(), tz));
+  const busy = await workedDays(jobId, tz);
+  const s0 = +start.slice(0, 2) * 60 + +start.slice(3);
+  const cap = Math.min(perDay * 60, 22 * 60 - s0);
+  const what = job.name.split(" – ")[0];
+  const list = await db.select().from(items).where(eq(items.jobId, jobId));
+  const [{ top }] = await db.select({ top: max(items.position) }).from(items).where(eq(items.jobId, jobId));
+  let pos = top ?? 0;
+  const go = travel ? (await usualTravel(w.business.id, jobId)).minutes : 0;
+  const adds: (typeof items.$inferInsert)[] = [];
+  let daysUsed = 0;
+  for (let d = from; d <= to && left >= 0.5; d = addDay(d, 1)) {
+    if (skipWeekends && [0, 6].includes(new Date(`${d}T12:00:00Z`).getUTCDay())) continue;
+    // Same hours for everyone free that day → one item with all of them.
+    const groups = new Map<number, string[]>();
+    for (const id of staff) {
+      if (left < 0.5 || busy.has(`${id}|${d}`)) continue;
+      const m = Math.min(cap, Math.floor(left * 2) * 30);
+      if (m < 30) continue;
+      groups.set(m, [...(groups.get(m) ?? []), id]);
+      left -= m / 60;
+    }
+    if (!groups.size) continue;
+    daysUsed++;
+    for (const [m, ids] of groups)
+      adds.push({ jobId, section: "Scope", label: `Work: ${what}`, startDate: d, dueDate: d, startTime: start, endTime: toHm(s0 + m), assigneeIds: ids, assigneeId: ids[0], position: (pos += 10) });
+    if (travel) {
+      const crew = [...groups.values()].flat();
+      const t0 = s0 - go;
+      const p0 = t0 - DEFAULT_PREP;
+      const today = list.filter((i) => i.startDate === d && !i.doneAt);
+      const fix = async (re: RegExp, a: number, z: number, label: string) => {
+        if (a < 0) return;
+        const has = today.find((i) => re.test(i.label));
+        if (has) {
+          // The day's own prep/travel item (nobody ticked) moves to just before the work.
+          if (!crewOf(has).length) await db.update(items).set({ startTime: toHm(a), endTime: toHm(z) }).where(eq(items.id, has.id));
+        } else adds.push({ jobId, section: "Set-up", label, startDate: d, dueDate: d, startTime: toHm(a), endTime: toHm(z), assigneeIds: crew, assigneeId: crew[0], position: (pos += 10) });
+      };
+      await fix(/^\s*(prep|load)/i, p0, t0, "Prep / load the truck");
+      await fix(/^\s*travel/i, t0, s0, "Travel to site");
+    }
+  }
+  if (!adds.some((a) => a.label!.startsWith("Work:"))) return { error: "No free days left between the job's dates for them. Tick more crew, allow weekends or widen the dates." };
+  await db.insert(items).values(adds);
+  const note = await rebook(w);
+  done(w);
+  const rest = left >= 0.5 ? ` ${Math.round(left * 10) / 10} h still don't fit: tick more crew, more hours a day, weekends or widen the dates.` : "";
+  return { ok: `Planned the work over ${daysUsed} day${daysUsed === 1 ? "" : "s"}.${rest}${note}` };
 }

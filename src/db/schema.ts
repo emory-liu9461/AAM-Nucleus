@@ -267,7 +267,8 @@ export const jobs = pgTable(
     datesSet: boolean("dates_set").notNull().default(false),
     // The person who runs this job: its schedule, timing and checklist. Can be anyone on the team,
     // including a crew lead (who then manages the job's plan from the Field app).
-    managerId: uuid("manager_id").references(() => users.id, { onDelete: "set null" }),
+    managerId: uuid("manager_id").references(() => users.id, { onDelete: "set null" }), // the first of managerIds
+    managerIds: uuid("manager_ids").array().notNull().default(sql`'{}'::uuid[]`), // everyone who runs this job
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("jobs_business_idx").on(t.businessId)],
@@ -383,6 +384,8 @@ export const scheduleEvents = pgTable(
     // Bumped on every change so calendar apps replace the old copy of an emailed invite.
     sequence: integer("sequence").notNull().default(0),
     createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    // Booked from the job's checklist (an item with a time and crew); kept in step with it.
+    fromChecklist: boolean("from_checklist").notNull().default(false),
   },
   (t) => [index("events_business_idx").on(t.businessId), index("events_start_idx").on(t.startsAt)],
 );

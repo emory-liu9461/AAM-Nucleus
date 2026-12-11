@@ -95,6 +95,7 @@ export async function winLead(b: Business, leadId: string, opts: { userId?: stri
       address: [c?.address, c?.city].filter(Boolean).join(", ") || null,
       // Whoever won it runs it until someone else is picked on the job's plan page.
       managerId: opts.managerId ?? opts.userId ?? null,
+      managerIds: (opts.managerId ?? opts.userId) ? [(opts.managerId ?? opts.userId)!] : [],
     })
     .returning({ id: jobs.id });
   // Its checklist and a suggested timeline (materials, prep, travel, work days, finish).

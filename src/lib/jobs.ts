@@ -1,4 +1,5 @@
 import { redatePlan } from "./checklist";
+import { syncChecklistBookings } from "./checklist-bookings";
 import { and, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Business } from "@/db/schema";
@@ -34,7 +35,8 @@ export async function syncJobDates(b: Business, jobId: string | null | undefined
     .update(jobs)
     .set({ startDate, endDate })
     .where(and(eq(jobs.id, jobId), eq(jobs.businessId, b.id), sql`${jobs.status} not in ('completed','cancelled')`));
-  await redatePlan(jobId);
+  // Planned items moved with the dates: their crew bookings move too.
+  if (await redatePlan(jobId)) await syncChecklistBookings(jobId, { skipDates: true });
 }
 
 /** Scheduled jobs whose work has started -> In progress. Returns how many changed. */

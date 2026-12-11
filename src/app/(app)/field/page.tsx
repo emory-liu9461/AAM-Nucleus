@@ -1,3 +1,4 @@
+import { managedBy } from "@/lib/field";
 import Link from "next/link";
 import { requireSession, isCrew } from "@/lib/session";
 import { fieldVisits, myStaffIds, type Visit } from "@/lib/field";
@@ -5,7 +6,7 @@ import { customerWaiting } from "@/lib/field-alerts";
 import { addDays, atLocal, businessTz, fmtDay, fmtTime, fmtYmd, localDay, BLOCK_KINDS } from "@/lib/calendar";
 import { label } from "@/lib/format";
 import { prettyPhone } from "@/lib/twilio";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { progressFor } from "@/lib/checklist";
 
@@ -31,7 +32,7 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
     ? await db
         .select({ id: schema.jobs.id, name: schema.jobs.name, number: schema.jobs.number, status: schema.jobs.status, startDate: schema.jobs.startDate, businessId: schema.jobs.businessId })
         .from(schema.jobs)
-        .where(and(eq(schema.jobs.managerId, s.user.id), inArray(schema.jobs.businessId, s.businesses.map((b) => b.id)), inArray(schema.jobs.status, ["scheduled", "in_progress"])))
+        .where(and(managedBy(s.user.id), inArray(schema.jobs.businessId, s.businesses.map((b) => b.id)), inArray(schema.jobs.status, ["scheduled", "in_progress"])))
         .orderBy(asc(schema.jobs.startDate))
     : [];
   const progress = await progressFor(managed.map((m) => m.id));

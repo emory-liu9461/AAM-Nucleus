@@ -1,8 +1,23 @@
 import type { ChecklistItem, StaffMember } from "@/db/schema";
 import { ActionForm } from "@/components/ActionForm";
-import { addItems, removeItem, saveList, toggleItem, updateItem } from "@/app/checklist-actions";
+import { addItems, fillHours, removeItem, saveList, toggleItem, updateItem } from "@/app/checklist-actions";
 import { HALF_HOURS, SECTIONS, SECTION_COLORS, checklistProgress, crewOf, hm12, planOrder } from "@/lib/checklist";
 import { fmtYmd } from "@/lib/calendar";
+
+type Person = Pick<StaffMember, "id" | "name"> & { color?: string | null };
+
+/** A crew member's name as a coloured tag. */
+function CrewTag({ p, you }: { p: Person | undefined; you?: boolean }) {
+  const c = p?.color || "#64748b";
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold" style={{ borderColor: c, background: `${c}1f` }}>
+      <span className="h-2 w-2 rounded-full" style={{ background: c }} />
+      {p?.name ?? "Someone"}{you ? " (you)" : ""}
+    </span>
+  );
+}
+
+const h1 = (n: number) => `${Math.round(n * 10) / 10}`;
 
 const dayName = (d: string) => fmtYmd(d, { weekday: "short", month: "short", day: "numeric" });
 
@@ -66,19 +81,23 @@ export function JobChecklist({
   meStaffIds = [],
   jobCrew = [],
   hours,
+  perPerson = new Map(),
 }: {
   jobId: string;
   list: ChecklistItem[];
   canEdit: boolean;
   people: Map<string, string>; // user id → name (who ticked it)
-  staff: Pick<StaffMember, "id" | "name">[];
+  staff: Person[];
   meStaffIds?: string[];
   jobCrew?: string[]; // crew booked on the job, listed first when picking who
-  hours?: { needed: number; booked: number; editHref?: string } | null; // crew hours estimated vs assigned
+  hours?: { needed: number; booked: number; editHref?: string; fromQuote?: boolean } | null; // crew hours estimated vs assigned
+  perPerson?: Map<string, number>; // crew hours booked per person on this job
 }) {
   const { done, total } = checklistProgress(list);
   const rows = planOrder(list).map((i, k) => ({ i, n: k + 1 }));
-  const who = new Map(staff.map((s) => [s.id, s.name]));
+  const who = new Map(staff.map((s) => [s.id, s]));
+  const onJob = staff.filter((p) => jobCrew.includes(p.id) || perPerson.has(p.id));
+  const left = hours ? hours.needed - hours.booked : 0;
   const groupOf = (i: ChecklistItem) => (i.startDate ? i.startDate : i.position < 0 ? "first" : "none");
   const groups = [...new Set(rows.map((r) => groupOf(r.i)))];
   const title = (g: string) => (g === "first" ? "Before you start" : g === "none" ? "No date yet" : dayName(g));
@@ -90,6 +109,45 @@ export function JobChecklist({
           {hours.editHref ? <a className="underline" href={hours.editHref}>Change the hours or the estimate</a> : "Ask the job's manager to change the hours or the estimate."}
         </div>
       )}
+      <div className="space-y-2 rounded-lg border border-line p-3" id="crew">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div className="text-sm font-semibold">👷 Crew on this job</div>
+          {hours && (
+            <span className={`text-sm font-semibold ${left < 0 ? "text-bad" : ""}`} data-tally>
+              Assigned {h1(hours.booked)} of {h1(hours.needed)} crew hours{left >= 0.5 ? ` · ${h1(left)} h left` : left < 0 ? ` · ${h1(-left)} h over` : " · all assigned ✓"}
+            </span>
+          )}
+        </div>
+        {hours && (
+          <div className="h-2 overflow-hidden rounded-full bg-bg">
+            <div className={`h-full rounded-full ${left < 0 ? "bg-bad" : "bg-good"}`} style={{ width: `${Math.min(100, Math.round((hours.booked / (hours.needed || 1)) * 100))}%` }} />
+          </div>
+        )}
+        <div className="flex flex-wrap gap-2">
+          {onJob.length ? onJob.map((p) => (
+            <span key={p.id} className="inline-flex items-center gap-1.5">
+              <CrewTag p={p} you={meStaffIds.includes(p.id)} />
+              <span className="text-xs text-muted">{perPerson.get(p.id) ? `${h1(perPerson.get(p.id)!)} h` : "no hours yet"}</span>
+            </span>
+          )) : <span className="text-sm text-muted">Nobody yet. Tick crew on the items below (with a time) to book them.</span>}
+        </div>
+        {canEdit && hours && staff.length > 0 && (
+          <details id="fill">
+            <summary className="cursor-pointer text-sm font-semibold text-accent">{left >= 0.5 ? `Fill the remaining ${h1(left)} hours` : "Add more work days"}</summary>
+            <ActionForm action={fillHours.bind(null, jobId)} submit="Add work days to the checklist" pendingText="Planning…" className="mt-2 flex flex-wrap items-end gap-3 text-xs">
+              <WhoPick name="who" value={onJob.map((p) => p.id).slice(0, 2)} staff={staff} jobCrew={jobCrew} compact />
+              <label className="field">Start each day
+                <select name="start" className="input" defaultValue="08:00">{HALF_HOURS.filter((t) => t >= "06:00" && t <= "18:00").map((t) => <option key={t} value={t}>{hm12(t)}</option>)}</select>
+              </label>
+              <label className="field">Hours a day<input name="perDay" type="number" className="input w-20" min={0.5} max={14} step={0.5} defaultValue={8} /></label>
+              <label className="flex items-center gap-1.5 pb-2"><input type="checkbox" name="skipWeekends" defaultChecked />Skip weekends</label>
+              <label className="flex items-center gap-1.5 pb-2"><input type="checkbox" name="travel" defaultChecked />Prep and travel before each day</label>
+            </ActionForm>
+            <p className="mt-1 text-xs text-muted">Adds a &ldquo;Work&rdquo; item per day on the free days between the job&apos;s dates, which books those people. Edit or remove them like any item.</p>
+          </details>
+        )}
+      </div>
+
       <div>
         <div className="flex items-center justify-between text-xs text-muted">
           <span>{done} of {total} done</span>
@@ -109,7 +167,6 @@ export function JobChecklist({
               {these.map(({ i, n }) => {
                 const crew = crewOf(i);
                 const mine = crew.some((id) => meStaffIds.includes(id));
-                const names = crew.map((id) => `${who.get(id) ?? "Someone"}${meStaffIds.includes(id) ? " (you)" : ""}`).join(", ");
                 const when = whenText(i);
                 return (
                   <li key={i.id} className={`rounded-lg border px-2.5 py-2 ${i.doneAt ? "border-line bg-bg/60" : mine ? "border-accent/50 bg-accent/5" : "border-line"}`}>
@@ -131,7 +188,7 @@ export function JobChecklist({
                         {i.detail && <div className="mt-0.5 whitespace-pre-wrap rounded bg-amber-500/10 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-200">{i.detail}</div>}
                         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">
                           <span className="font-semibold">🕘 {when || "Any time"}</span>
-                          <span className={crew.length ? "font-semibold" : "text-muted"}>👷 {crew.length ? names : "Anyone on the job"}</span>
+                          {crew.length ? <span className="flex flex-wrap gap-1">{crew.map((id) => <CrewTag key={id} p={who.get(id)} you={meStaffIds.includes(id)} />)}</span> : <span className="text-muted">👷 Anyone on the job</span>}
                         </div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted">
                           <span className="flex items-center gap-1"><span className={`h-2 w-2 rounded-sm ${SECTION_COLORS[i.section] ?? "bg-gray-500"}`} />{i.section}</span>

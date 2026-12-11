@@ -1,6 +1,7 @@
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
-import { addDays, atLocal, businessTz, localDay, localTime, occurrences } from "./calendar";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { addDays, businessTz, localDay, occurrences } from "./calendar";
 import { db, schema } from "@/db";
+import { syncChecklistBookings } from "./checklist-bookings";
 import type { Business, ChecklistItem, ChecklistTemplate, Job } from "@/db/schema";
 
 /*
@@ -184,9 +185,11 @@ export function slotFor(section: string, days: number): Slot {
 const planDays = (list: Pick<ChecklistItem, "startDay" | "endDay">[]) => Math.max(1, ...list.map((i) => i.endDay ?? i.startDay ?? 1));
 
 /** Put the job's undated, not-done items on the timeline by section (Set-up first morning, Finish last afternoon…). */
-export async function fillPlan(job: Pick<Job, "id" | "startDate" | "endDate">, today: string) {
+export async function fillPlan(job: Pick<Job, "id" | "startDate" | "endDate" | "datesSet">, today: string) {
   const list = await db.select().from(items).where(eq(items.jobId, job.id));
-  const days = jobSpan(job) ?? planDays(list);
+  // Same rule as redatePlan: dates set by hand decide; dates from bookings only lengthen the plan.
+  const span = jobSpan(job);
+  const days = span == null ? planDays(list) : job.datesSet ? span : Math.max(span, planDays(list));
   const start = planStart(job, today);
   const todo = list.filter((i) => !i.startDate && !i.doneAt && i.position >= 0);
   for (const i of todo) {
@@ -200,6 +203,16 @@ export async function fillPlan(job: Pick<Job, "id" | "startDate" | "endDate">, t
 
 /** Everyone assigned to an item (older items only have assigneeId). */
 export const crewOf = (i: Pick<ChecklistItem, "assigneeId" | "assigneeIds">) => (i.assigneeIds?.length ? i.assigneeIds : i.assigneeId ? [i.assigneeId] : []);
+
+/**
+ * The job's window: its start date (or the assumed one) to whichever is later, its end date or the
+ * plan's last working day, so a job booked only on day 1 still shows the days its plan covers.
+ */
+export function jobWindow(job: Pick<Job, "startDate" | "endDate">, list: Pick<ChecklistItem, "startDay" | "dueDate">[], today: string) {
+  const from = planStart(job, today);
+  const ends = [from, ...(job.endDate ? [job.endDate] : []), ...list.filter((i) => (i.startDay ?? 1) >= 1 && i.dueDate).map((i) => i.dueDate!)].sort();
+  return { from, to: ends[ends.length - 1] };
+}
 
 /** Crew hours booked on site for the job (each person's on-site time, all days). */
 export async function bookedCrewHours(b: Business, jobId: string) {
@@ -302,7 +315,10 @@ export async function checklistFor(job: Pick<Job, "id" | "leadId" | "businessId"
   const have = await db.select().from(items).where(eq(items.jobId, job.id)).orderBy(asc(items.position), asc(items.createdAt));
   if (have.length) {
     // Catch up with the job's dates (e.g. booked for more days since the plan was made).
-    if (await redatePlan(job.id)) return planOrder(await db.select().from(items).where(eq(items.jobId, job.id)));
+    if (await redatePlan(job.id)) {
+      await syncChecklistBookings(job.id, { skipDates: true });
+      return planOrder(await db.select().from(items).where(eq(items.jobId, job.id)));
+    }
     return planOrder(have);
   }
   const [b] = await db.select().from(schema.businesses).where(eq(schema.businesses.id, job.businessId));
@@ -352,74 +368,4 @@ export async function progressFor(jobIds: string[]) {
     .where(inArray(items.jobId, jobIds))
     .groupBy(items.jobId);
   return new Map(rows.map((r) => [r.jobId, { done: r.done, total: r.total }]));
-}
-
-/* ---------- one day of the crew schedule, for the plan page and the Field app ---------- */
-
-export type PlannerDay = {
-  day: string;
-  planDays: string[];
-  staff: { id: string; name: string; title: string | null }[];
-  blocks: { eventId: string; staffId: string; type: string; title: string; from: number; to: number; thisJob: boolean }[];
-};
-
-export async function plannerDay(b: Business, job: Pick<Job, "id" | "startDate">, dayParam: string | undefined): Promise<PlannerDay> {
-  const { scheduleEvents, eventStaff, staffMembers } = schema;
-  const tz = businessTz(b);
-  const today = localDay(new Date(), tz);
-  const jobEvents = await db.select().from(scheduleEvents).where(eq(scheduleEvents.jobId, job.id)).orderBy(asc(scheduleEvents.startsAt));
-  const planDays = [...new Set(jobEvents.flatMap((e) => occurrences(e, tz).map((o) => o.day)))].sort();
-  const day = dayParam && /^\d{4}-\d{2}-\d{2}$/.test(dayParam) ? dayParam : planDays.includes(today) ? today : planDays.find((d) => d > today) ?? job.startDate ?? today;
-  const dayStart = atLocal(day, "00:00", tz);
-  const dayEnd = atLocal(addDays(day, 1), "00:00", tz);
-  const staff = await db.select({ id: staffMembers.id, name: staffMembers.name, title: staffMembers.title }).from(staffMembers).where(and(eq(staffMembers.businessId, b.id), eq(staffMembers.active, true))).orderBy(asc(staffMembers.name));
-  const booked = await db
-    .select({ e: scheduleEvents, staffId: eventStaff.staffId })
-    .from(eventStaff)
-    .innerJoin(scheduleEvents, eq(scheduleEvents.id, eventStaff.eventId))
-    .where(and(eq(scheduleEvents.businessId, b.id), lt(scheduleEvents.startsAt, dayEnd), gt(scheduleEvents.endsAt, dayStart)));
-  const mins = (d: Date) => Math.round((d.getTime() - dayStart.getTime()) / 60000);
-  const blocks = booked.flatMap(({ e, staffId }) =>
-    occurrences(e, tz)
-      .filter((o) => o.day === day)
-      .map((o) => ({ eventId: e.id, staffId, type: e.type, title: e.title, from: Math.max(0, mins(o.start)), to: Math.min(24 * 60, mins(o.end)), thisJob: e.jobId === job.id })),
-  );
-  return { day, planDays, staff, blocks };
-}
-
-/* ---------- hours grid: each person's hours on site per day ---------- */
-
-export type HoursCell = { from: string; to: string; parts: number; by: string | null };
-
-/**
- * The job's working days (start date through the timeline's last day or the last booked day,
- * plus `extra`) and each person's hours on site on each, with who assigned them.
- */
-export async function hoursGrid(b: Business, job: Pick<Job, "id" | "startDate" | "endDate">, list: ChecklistItem[], extra = 0) {
-  const { scheduleEvents, eventStaff, users } = schema;
-  const tz = businessTz(b);
-  const today = localDay(new Date(), tz);
-  const work = await db
-    .select({ e: scheduleEvents, staffId: eventStaff.staffId, by: users.name })
-    .from(eventStaff)
-    .innerJoin(scheduleEvents, eq(scheduleEvents.id, eventStaff.eventId))
-    .leftJoin(users, eq(users.id, scheduleEvents.createdById))
-    .where(and(eq(scheduleEvents.jobId, job.id), eq(scheduleEvents.type, "job_work")));
-  const workDays = work.flatMap((w) => occurrences(w.e, tz).map((o) => o.day));
-  const start = [job.startDate ?? planStart(job, today), ...workDays].sort()[0];
-  const ends = [start, job.endDate ?? start, ...workDays, ...list.filter((i) => (i.startDay ?? 1) >= 1 && i.dueDate).map((i) => i.dueDate!)].sort();
-  let end = ends[ends.length - 1];
-  for (let k = 0; k < extra; k++) end = addDays(end, 1);
-  const days: string[] = [];
-  for (let d = start; d <= end && days.length < 45; d = addDays(d, 1)) days.push(d);
-  const cells = new Map<string, HoursCell>();
-  for (const w of work)
-    for (const o of occurrences(w.e, tz)) {
-      const key = `${w.staffId}_${o.day}`;
-      const from = localTime(o.start, tz);
-      const to = localTime(o.end, tz);
-      const c = cells.get(key);
-      cells.set(key, c ? { from: from < c.from ? from : c.from, to: to > c.to ? to : c.to, parts: c.parts + 1, by: c.by ?? w.by } : { from, to, parts: 1, by: w.by });
-    }
-  return { days, cells };
 }
