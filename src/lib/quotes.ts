@@ -56,6 +56,8 @@ export function quoteSettings(b: Pick<Business, "quoteSettings" | "trade">) {
   const q: QuoteSettings = b.quoteSettings ?? {};
   return {
     hourlyCost: q.hourlyCost ?? 35,
+    perKm: q.perKm ?? 0.7,
+    travelMinutes: q.travelMinutes ?? 30,
     marginPercent: q.marginPercent ?? 30,
     materials: q.materials?.length ? q.materials : defaultMaterials(b.trade),
     validDays: q.validDays ?? 30,

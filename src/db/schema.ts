@@ -661,13 +661,18 @@ export const quotes = pgTable(
   (t) => [index("quotes_business_idx").on(t.businessId, t.createdAt), index("quotes_lead_idx").on(t.leadId)],
 );
 
+export type LabourKind = "work" | "setup" | "prep" | "pickup" | "cleanup" | "other";
+export type QuoteTravel = { trips: number; workers: number; minutes: number; km: number; perKm: number; rate: number }; // round trips; minutes and km each way; dollars
 export type QuoteItems = {
-  labour: { description: string; workers: number; hours: number; rate: number }[]; // rate = cost per worker-hour, dollars
+  labour: { description: string; workers: number; hours: number; rate: number; kind?: LabourKind }[]; // rate = cost per worker-hour, dollars
   materials: { name: string; unit: string; qty: number; unitCost: number }[]; // dollars
   other: { description: string; amount: number }[]; // dollars
+  travel?: QuoteTravel | null; // getting the crew to the job and back: their time plus the vehicle
 };
 export type QuoteSettings = {
   hourlyCost?: number; // default cost per worker-hour, dollars
+  perKm?: number; // vehicle cost per km, dollars
+  travelMinutes?: number; // usual drive to a job, each way
   marginPercent?: number; // default profit margin, % of the price
   materials?: { name: string; unit: string; unitCost: number }[];
   validDays?: number;

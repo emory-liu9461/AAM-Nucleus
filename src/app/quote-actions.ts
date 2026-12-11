@@ -189,6 +189,8 @@ export async function saveQuoteSettings(slug: string, _: FormState, form: FormDa
     .map(([name, unit, cost]) => ({ name: name.slice(0, 100), unit: (unit || "each").slice(0, 30), unitCost: Math.max(0, Number(String(cost ?? "").replace(/[$,]/g, "")) || 0) }));
   const s: QuoteSettings = {
     hourlyCost: num("hourlyCost", 1000),
+    perKm: num("perKm", 20),
+    travelMinutes: num("travelMinutes", 600),
     marginPercent: num("marginPercent", 90),
     materials: materials.length ? materials : undefined,
     validDays: num("validDays", 365),

@@ -126,6 +126,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
           discountType: q.discountType, discountValue: q.discountValue, includeTax: q.includeTax, validUntil: q.validUntil ?? "",
         }}
         hourlyCost={s.hourlyCost}
+        travelDefaults={{ perKm: s.perKm, minutes: s.travelMinutes }}
         priceList={s.materials ?? []}
         taxRate={Number(b.taxRate ?? 0)}
         taxLabel={b.taxLabel || "Tax"}

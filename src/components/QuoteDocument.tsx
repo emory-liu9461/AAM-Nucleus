@@ -1,5 +1,5 @@
 import type { Business, Contact, Quote } from "@/db/schema";
-import { quoteTotals } from "@/lib/quote-math";
+import { LABOUR_KINDS, kindOf, quoteTotals } from "@/lib/quote-math";
 import { fmtDate, moneyExact } from "@/lib/format";
 import { fullName, shownTitle } from "@/lib/names";
 
@@ -57,12 +57,30 @@ export function QuoteDocument({ q, b, c, variant, logo, terms }: { q: Quote; b: 
 
       {variant === "internal" ? (
         <>
+          <section data-hours>
+            <h2 className="mb-1 font-semibold">Hours · {hrs(t.hours + t.travelHours)} worker-hours</h2>
+            <div className="flex flex-wrap gap-2">
+              {LABOUR_KINDS.filter(([k]) => t.byKind[k] > 0).map(([k, name]) => <span key={k} className="rounded-md border border-line px-2 py-1"><span className="text-muted">{name}</span> <b>{hrs(t.byKind[k])}</b></span>)}
+              {t.travelHours > 0 && <span className="rounded-md border border-line px-2 py-1"><span className="text-muted">Travel</span> <b>{hrs(t.travelHours)}</b></span>}
+            </div>
+          </section>
           <Table
             title={`Labour · ${t.hours} worker-hours`}
-            head={["Work", "Workers", "Hours each", "Cost / worker-hour", "Cost"]}
-            rows={q.items.labour.map((l) => [l.description || "Labour", String(l.workers || 1), String(l.hours), d(l.rate), d((l.workers || 1) * l.hours * l.rate)])}
+            head={["Work", "Type", "Workers", "Hours each", "Cost / worker-hour", "Cost"]}
+            rows={q.items.labour.map((l) => [l.description || "Labour", kindName(kindOf(l)), String(l.workers || 1), String(l.hours), d(l.rate), d((l.workers || 1) * l.hours * l.rate)])}
             total={moneyExact(t.labour)}
           />
+          {q.items.travel && (
+            <Table
+              title={`Travel · ${q.items.travel.trips} round trip${q.items.travel.trips === 1 ? "" : "s"}, ${q.items.travel.minutes} min and ${q.items.travel.km} km each way`}
+              head={["", "Quantity", "Rate", "Cost"]}
+              rows={[
+                ["Crew time", `${hrs(t.travelHours)} (${q.items.travel.workers} worker${q.items.travel.workers === 1 ? "" : "s"})`, `${d(q.items.travel.rate)}/h`, moneyExact(t.travelTime)],
+                ["Vehicle", `${Math.round(t.travelKm)} km`, `${d(q.items.travel.perKm)}/km`, moneyExact(t.vehicle)],
+              ]}
+              total={moneyExact(t.travel)}
+            />
+          )}
           <Table
             title="Materials"
             head={["Item", "Units", "Unit", "Cost / unit", "Cost"]}
@@ -106,6 +124,9 @@ export function QuoteDocument({ q, b, c, variant, logo, terms }: { q: Quote; b: 
     </article>
   );
 }
+
+const hrs = (h: number) => `${Math.round(h * 10) / 10} h`;
+const kindName = (k: string) => LABOUR_KINDS.find(([x]) => x === k)?.[1] ?? "Work on site";
 
 function Table({ title, head, rows, total }: { title: string; head: string[]; rows: string[][]; total: string }) {
   return (

@@ -11,6 +11,7 @@ import { quoteTotals } from "./quote-math";
  *   labour    = every crew hour booked on the job (work, prep, travel, pickups) × that person's cost per hour
  *               (Crew page), or the quote's labour rate when a person has none
  *   other     = other expenses entered on the job
+ * The quote's estimate counts its travel time as labour and its vehicle cost as other.
  * All amounts are cents.
  */
 
@@ -54,7 +55,8 @@ export async function jobCosting(job: Pick<Job, "id" | "leadId" | "contractValue
   const labourHours = perPerson.reduce((s, p) => s + p.hours, 0);
   const labour = perPerson.reduce((s, p) => s + p.cost, 0);
   const total = materials + labour + other;
-  const estimate = est ? { materials: est.materials, labour: est.labour, other: est.other, hours: est.hours, total: est.cost } : job.estimatedCost ? { materials: 0, labour: 0, other: 0, hours: 0, total: job.estimatedCost } : null;
+  // The quote's travel: crew time counts as labour, the vehicle as other.
+  const estimate = est ? { materials: est.materials, labour: est.labour + est.travelTime, other: est.other + est.vehicle, hours: est.hours + est.travelHours, total: est.cost } : job.estimatedCost ? { materials: 0, labour: 0, other: 0, hours: 0, total: job.estimatedCost } : null;
   const price = job.contractValue;
   return {
     costs,

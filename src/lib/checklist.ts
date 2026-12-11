@@ -3,6 +3,7 @@ import { addDays, businessTz, localDay, occurrences } from "./calendar";
 import { db, schema } from "@/db";
 import { syncChecklistBookings } from "./checklist-bookings";
 import type { Business, ChecklistItem, ChecklistTemplate, Job } from "@/db/schema";
+import { ON_SITE, kindOf } from "./quote-math";
 
 /*
  * Crew checklists. Every job gets one when it's first opened: the business's template (or the
@@ -85,7 +86,7 @@ async function scopeLines(job: Pick<Job, "id" | "leadId">) {
     const t = l.replace(/^\s*([-*•·]|\d+[.)])\s*/, "").trim();
     if (t) lines.push({ label: t.slice(0, 300) });
   }
-  if (!lines.length) for (const l of q?.items.labour ?? []) if (l.description?.trim()) lines.push({ label: l.description.trim().slice(0, 300) });
+  if (!lines.length) for (const l of (q?.items.labour ?? []).filter((x) => ON_SITE.includes(kindOf(x)))) if (l.description?.trim()) lines.push({ label: l.description.trim().slice(0, 300) });
   for (const co of await db.select().from(schema.changeOrders).where(and(eq(schema.changeOrders.jobId, job.id), eq(schema.changeOrders.status, "accepted"))))
     lines.push({ label: `Change order ${co.number}: ${co.title}`, detail: co.description ?? undefined });
   return lines;
@@ -127,7 +128,8 @@ export async function jobQuote(job: Pick<Job, "id" | "leadId">) {
 
 /** Crew hours (person-hours) and crew size on the job's quote. */
 export async function quoteLabour(job: Pick<Job, "id" | "leadId">) {
-  const labour = (await jobQuote(job))?.items.labour ?? [];
+  // On-site work only: prep at the shop, pickups and travel are booked around it.
+  const labour = ((await jobQuote(job))?.items.labour ?? []).filter((l) => ON_SITE.includes(kindOf(l)));
   return {
     personHours: labour.reduce((s, l) => s + (Number(l.workers) || 1) * (Number(l.hours) || 0), 0),
     crew: Math.max(1, ...labour.map((l) => Number(l.workers) || 1)),
@@ -143,7 +145,7 @@ export async function workHoursNeeded(job: Pick<Job, "id" | "leadId" | "workHour
 
 export async function suggestedTimeline(job: Pick<Job, "id" | "leadId" | "name"> & Partial<Pick<Job, "startDate" | "endDate" | "workHours">>) {
   const q = await jobQuote(job);
-  const labour = q?.items.labour ?? [];
+  const labour = (q?.items.labour ?? []).filter((l) => ON_SITE.includes(kindOf(l)));
   const quoted = labour.reduce((s, l) => s + (Number(l.workers) || 1) * (Number(l.hours) || 0), 0);
   const personHours = job.workHours != null && Number(job.workHours) > 0 ? Number(job.workHours) : quoted;
   const crew = Math.max(1, ...labour.map((l) => Number(l.workers) || 1));

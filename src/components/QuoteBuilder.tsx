@@ -2,8 +2,8 @@
 
 import { useActionState, useMemo, useState } from "react";
 import type { FormState } from "@/app/auth-actions";
-import type { QuoteItems } from "@/db/schema";
-import { quoteTotals } from "@/lib/quote-math";
+import type { LabourKind, QuoteItems, QuoteTravel } from "@/db/schema";
+import { LABOUR_KINDS, kindOf, quoteTotals, travelTotals } from "@/lib/quote-math";
 
 /* Build a quote from labour and materials; totals update as you type. The server recomputes on save. */
 
@@ -22,6 +22,7 @@ type Props = {
     validUntil: string;
   };
   hourlyCost: number;
+  travelDefaults: { perKm: number; minutes: number };
   priceList: { name: string; unit: string; unitCost: number }[];
   taxRate: number;
   taxLabel: string;
@@ -30,13 +31,14 @@ type Props = {
 const fmt = (c: number) => new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(c / 100);
 const lineFmt = (d: number) => new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(d);
 
-export function QuoteBuilder({ action, editable, initial, hourlyCost, priceList, taxRate, taxLabel }: Props) {
+export function QuoteBuilder({ action, editable, initial, hourlyCost, travelDefaults, priceList, taxRate, taxLabel }: Props) {
   const [state, formAction, pending] = useActionState(action, null);
   const [title, setTitle] = useState(initial.title);
   const [scope, setScope] = useState(initial.scope);
   const [labour, setLabour] = useState(initial.items.labour);
   const [materials, setMaterials] = useState(initial.items.materials);
   const [other, setOther] = useState(initial.items.other);
+  const [travel, setTravel] = useState<QuoteTravel | null>(initial.items.travel ?? null);
   const [marginType, setMarginType] = useState(initial.marginType);
   const [marginValue, setMarginValue] = useState(initial.marginValue);
   const [discountType, setDiscountType] = useState(initial.discountType);
@@ -44,11 +46,19 @@ export function QuoteBuilder({ action, editable, initial, hourlyCost, priceList,
   const [includeTax, setIncludeTax] = useState(initial.includeTax);
   const [validUntil, setValidUntil] = useState(initial.validUntil);
 
-  const items = { labour, materials, other };
+  const items = { labour, materials, other, travel };
   const t = useMemo(
-    () => quoteTotals({ labour, materials, other }, { marginType, marginValue, discountType, discountValue, includeTax, taxRate }),
-    [labour, materials, other, marginType, marginValue, discountType, discountValue, includeTax, taxRate],
+    () => quoteTotals({ labour, materials, other, travel }, { marginType, marginValue, discountType, discountValue, includeTax, taxRate }),
+    [labour, materials, other, travel, marginType, marginValue, discountType, discountValue, includeTax, taxRate],
   );
+  const tr = travelTotals(travel);
+  const setT = (patch: Partial<QuoteTravel>) => setTravel(travel ? { ...travel, ...patch } : travel);
+  // A first guess at the trips: one a day for the on-site work, with the biggest crew.
+  const addTravel = () => {
+    const crew = Math.max(1, ...labour.map((l) => l.workers || 1));
+    setTravel({ trips: Math.max(1, Math.ceil(t.onSiteHours / (crew * 8))), workers: crew, minutes: travelDefaults.minutes, km: 15, perKm: travelDefaults.perKm, rate: hourlyCost });
+  };
+  const hrs = (h: number) => `${Math.round(h * 10) / 10} h`;
   const set = <T,>(list: T[], setList: (v: T[]) => void, i: number, patch: Partial<T>) => setList(list.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   const ro = !editable;
 
@@ -65,10 +75,13 @@ export function QuoteBuilder({ action, editable, initial, hourlyCost, priceList,
 
         <section className="card space-y-3">
           <div className="card-title mb-0">Labour</div>
-          <div className="hidden grid-cols-[1fr_80px_90px_120px_100px_28px] gap-2 text-xs text-muted sm:grid"><span>Work</span><span>Workers</span><span>Hours each</span><span>Cost / worker-hour</span><span className="text-right">Line cost</span><span /></div>
+          <div className="hidden grid-cols-[1fr_150px_80px_90px_120px_100px_28px] gap-2 text-xs text-muted sm:grid"><span>Work</span><span>Type</span><span>Workers</span><span>Hours each</span><span>Cost / worker-hour</span><span className="text-right">Line cost</span><span /></div>
           {labour.map((l, i) => (
-            <div key={i} className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_80px_90px_120px_100px_28px] sm:items-center">
+            <div key={i} className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_150px_80px_90px_120px_100px_28px] sm:items-center" data-labour>
               <input className="input col-span-2 sm:col-span-1" aria-label="Work" placeholder="e.g. Prep and painting" value={l.description} onChange={(e) => set(labour, setLabour, i, { description: e.target.value })} disabled={ro} />
+              <select className="input col-span-2 sm:col-span-1" aria-label="Type of work" value={kindOf(l)} onChange={(e) => set(labour, setLabour, i, { kind: e.target.value as LabourKind })} disabled={ro}>
+                {LABOUR_KINDS.map(([k, name]) => <option key={k} value={k}>{name}</option>)}
+              </select>
               <input className="input" aria-label="Workers" type="number" min={1} step={1} value={l.workers} onChange={(e) => set(labour, setLabour, i, { workers: Number(e.target.value) })} disabled={ro} />
               <input className="input" aria-label="Hours each" type="number" min={0} step={0.5} value={l.hours} onChange={(e) => set(labour, setLabour, i, { hours: Number(e.target.value) })} disabled={ro} />
               <input className="input" aria-label="Cost per worker-hour" type="number" min={0} step={0.5} value={l.rate} onChange={(e) => set(labour, setLabour, i, { rate: Number(e.target.value) })} disabled={ro} />
@@ -76,7 +89,35 @@ export function QuoteBuilder({ action, editable, initial, hourlyCost, priceList,
               {editable ? <button type="button" className="text-muted hover:text-bad" aria-label="Remove line" onClick={() => setLabour(labour.filter((_, j) => j !== i))}>×</button> : <span />}
             </div>
           ))}
-          {editable && <button type="button" className="btn-ghost text-sm" onClick={() => setLabour([...labour, { description: "", workers: 1, hours: 8, rate: hourlyCost }])}>+ Add labour</button>}
+          {editable && <button type="button" className="btn-ghost text-sm" onClick={() => setLabour([...labour, { description: "", workers: 1, hours: 8, rate: hourlyCost, kind: "work" }])}>+ Add labour</button>}
+          <p className="text-xs text-muted">The type sorts the hours (work on site, set-up, prep, pickups, clean-up). The crew plan counts on-site hours: work, set-up, clean-up and other.</p>
+        </section>
+
+        <section className="card space-y-3" id="travel">
+          <div className="flex items-center justify-between gap-2">
+            <div className="card-title mb-0">Travel</div>
+            {travel && editable && <button type="button" className="text-xs text-bad hover:underline" onClick={() => setTravel(null)}>Remove travel</button>}
+          </div>
+          {!travel ? (
+            <>
+              <p className="text-xs text-muted">The crew&apos;s time driving to the job and back, and the vehicle cost, for every trip.</p>
+              {editable && <button type="button" className="btn-ghost text-sm" onClick={addTravel}>+ Add travel</button>}
+            </>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <label className="field">Round trips<input className="input" aria-label="Round trips" type="number" min={1} step={1} value={travel.trips} onChange={(e) => setT({ trips: Number(e.target.value) })} disabled={ro} /></label>
+                <label className="field">Workers each trip<input className="input" aria-label="Workers each trip" type="number" min={1} step={1} value={travel.workers} onChange={(e) => setT({ workers: Number(e.target.value) })} disabled={ro} /></label>
+                <label className="field">Minutes each way<input className="input" aria-label="Minutes each way" type="number" min={0} step={5} value={travel.minutes} onChange={(e) => setT({ minutes: Number(e.target.value) })} disabled={ro} /></label>
+                <label className="field">km each way<input className="input" aria-label="km each way" type="number" min={0} step={1} value={travel.km} onChange={(e) => setT({ km: Number(e.target.value) })} disabled={ro} /></label>
+                <label className="field">Vehicle $ per km<input className="input" aria-label="Vehicle cost per km" type="number" min={0} step={0.01} value={travel.perKm} onChange={(e) => setT({ perKm: Number(e.target.value) })} disabled={ro} /></label>
+                <label className="field">Cost / worker-hour<input className="input" aria-label="Travel cost per worker-hour" type="number" min={0} step={0.5} value={travel.rate} onChange={(e) => setT({ rate: Number(e.target.value) })} disabled={ro} /></label>
+              </div>
+              <p className="text-sm" data-travel>
+                {hrs(tr.hours)} of crew travel time ({lineFmt(tr.time)}) + {Math.round(tr.km)} km driven ({lineFmt(tr.vehicle)}) = <b>{lineFmt(tr.time + tr.vehicle)}</b>
+              </p>
+            </>
+          )}
         </section>
 
         <section className="card space-y-3">
@@ -144,7 +185,14 @@ export function QuoteBuilder({ action, editable, initial, hourlyCost, priceList,
         </section>
 
         <section className="card space-y-1 text-sm">
+          <div className="rounded-md bg-bg p-2 text-xs" data-hours>
+            <div className="mb-1 font-semibold text-ink">Hours</div>
+            {LABOUR_KINDS.filter(([k]) => t.byKind[k] > 0).map(([k, name]) => <Row key={k} k={name} v={hrs(t.byKind[k])} />)}
+            {t.travelHours > 0 && <Row k="Travel" v={hrs(t.travelHours)} />}
+            <Row k="Total worker-hours" v={hrs(t.hours + t.travelHours)} strong />
+          </div>
           <Row k={`Labour (${t.hours} worker-hours)`} v={fmt(t.labour)} />
+          {t.travel > 0 && <Row k={`Travel (${hrs(t.travelHours)} + ${Math.round(t.travelKm)} km)`} v={fmt(t.travel)} />}
           <Row k="Materials" v={fmt(t.materials)} />
           {t.other > 0 && <Row k="Other costs" v={fmt(t.other)} />}
           <Row k="Your cost" v={fmt(t.cost)} strong />
