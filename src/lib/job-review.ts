@@ -31,7 +31,7 @@ export function reviewState(job: Pick<Job, "status" | "reviewedAt">, list: Pick<
   const total = list.length;
   const done = list.filter((i) => i.doneAt).length;
   const stage: ReviewStage =
-    job.status === "completed" ? "completed" : job.reviewedAt ? "checked" : total > 0 && done === total ? "ready" : "working";
+    job.status === "completed" || job.status === "closed" ? "completed" : job.reviewedAt ? "checked" : total > 0 && done === total ? "ready" : "working";
   return { stage, done, total };
 }
 
@@ -45,7 +45,7 @@ export function nextStepFor(user: Who, job: Managed, stage: ReviewStage) {
 
 /** After an item is ticked: if that finished the checklist, tell the managers in the team chat (once). */
 export async function noteIfReady(b: Business, job: Job, leadId: string | null) {
-  if (job.status === "completed") return;
+  if (job.status === "completed" || job.status === "closed") return;
   const list = await db.select({ doneAt: schema.jobChecklistItems.doneAt }).from(schema.jobChecklistItems).where(eq(schema.jobChecklistItems.jobId, job.id));
   if (reviewState(job, list).stage !== "ready") return;
   const ids = managersOf(job);

@@ -1,6 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Business, Invoice, PaymentSettings } from "@/db/schema";
+import { syncInvoiceJob } from "./job-paid";
 
 const { invoices, payments } = schema;
 
@@ -28,6 +29,7 @@ export async function syncInvoiceStatus(inv: Pick<Invoice, "id" | "amount" | "st
   if (inv.status === "void") return Number(paid);
   const status = Number(paid) >= inv.amount ? "paid" : Number(paid) > 0 ? "partial" : inv.status === "draft" ? "draft" : "sent";
   await db.update(invoices).set({ status }).where(eq(invoices.id, inv.id));
+  await syncInvoiceJob(inv.id); // fully paid? a completed job moves to Closed
   return Number(paid);
 }
 

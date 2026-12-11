@@ -15,6 +15,7 @@ import { crewFor } from "@/lib/staff";
 import { transcript } from "@/lib/assistant";
 import { prettyPhone } from "@/lib/twilio";
 import { STEPS } from "@/lib/workflow";
+import { isDone } from "@/lib/job-paid";
 
 /*
  * One lead or customer: who they are, what they've asked for, the work we've done, what
@@ -120,7 +121,7 @@ export default async function ContactProfile({ params }: { params: Promise<{ slu
       <section className={`grid gap-3 ${money ? "grid-cols-2 md:grid-cols-5" : "grid-cols-2 md:grid-cols-3"}`}>
         {money && <Tile label="Total spent" value={moneyExact(spent)} />}
         {money && <Tile label="Owing" value={moneyExact(owing)} tone={owing > 0 ? "bad" : undefined} />}
-        <Tile label="Jobs" value={`${jobRows.filter((j) => j.status === "completed").length} done · ${activeJobs.length} active`} />
+        <Tile label="Jobs" value={`${jobRows.filter((j) => isDone(j.status)).length} done · ${activeJobs.length} active`} />
         {money && <Tile label="Lifetime job value" value={moneyExact(lifetime)} />}
         <Tile label="Open inquiries" value={String(openLeads.length)} />
       </section>

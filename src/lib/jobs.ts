@@ -34,7 +34,7 @@ export async function syncJobDates(b: Business, jobId: string | null | undefined
   await db
     .update(jobs)
     .set({ startDate, endDate })
-    .where(and(eq(jobs.id, jobId), eq(jobs.businessId, b.id), sql`${jobs.status} not in ('completed','cancelled')`));
+    .where(and(eq(jobs.id, jobId), eq(jobs.businessId, b.id), sql`${jobs.status} not in ('completed','closed','cancelled')`));
   // Planned items moved with the dates: their crew bookings move too.
   if (await redatePlan(jobId)) await syncChecklistBookings(jobId, { skipDates: true });
 }

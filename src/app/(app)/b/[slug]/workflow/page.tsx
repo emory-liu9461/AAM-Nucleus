@@ -12,6 +12,7 @@ import { crewFor } from "@/lib/staff";
 import { STEPS, defaultPrepGuide, portalPath, portalUrl, stepsSent, workflowSettings } from "@/lib/workflow";
 import { reviewSettings } from "@/lib/reviews";
 import type { Business } from "@/db/schema";
+import { isDone } from "@/lib/job-paid";
 
 const { jobs, contacts, scheduleEvents, jobUpdates, jobPhotos } = schema;
 
@@ -42,8 +43,8 @@ async function JobsView({ b, owner }: { b: Business; owner: boolean }) {
     .select({ job: jobs, contact: contacts })
     .from(jobs)
     .innerJoin(contacts, eq(contacts.id, jobs.contactId))
-    .where(and(eq(jobs.businessId, b.id), or(sql`${jobs.status} in ('scheduled','in_progress')`, and(eq(jobs.status, "completed"), sql`coalesce(${jobs.endDate}, ${jobs.createdAt}::date) > now() - interval '30 days'`))))
-    .orderBy(sql`case when ${jobs.status} = 'completed' then 1 else 0 end`, desc(jobs.createdAt))
+    .where(and(eq(jobs.businessId, b.id), or(sql`${jobs.status} in ('scheduled','in_progress')`, and(sql`${jobs.status} in ('completed','closed')`, sql`coalesce(${jobs.endDate}, ${jobs.createdAt}::date) > now() - interval '30 days'`))))
+    .orderBy(sql`case when ${jobs.status} in ('completed','closed') then 1 else 0 end`, desc(jobs.createdAt))
     .limit(100);
   const ids = rows.map((r) => r.job.id);
   const [events, updates, photos, sent] = await Promise.all([
@@ -72,7 +73,7 @@ async function JobsView({ b, owner }: { b: Business; owner: boolean }) {
                 <span className="ml-2 text-xs text-muted">{contact.firstName} {contact.lastName}{contact.phone ? ` · ${contact.phone}` : ""}</span>
               </span>
               <Badge value={job.status} />
-              <span className="text-xs text-muted">{next ? `Next: ${whenLabel(next, tz)}` : job.status === "completed" ? "" : "Not on the schedule yet"}</span>
+              <span className="text-xs text-muted">{next ? `Next: ${whenLabel(next, tz)}` : isDone(job.status) ? "" : "Not on the schedule yet"}</span>
             </summary>
 
             <div className="mt-4 space-y-4">
@@ -109,7 +110,7 @@ async function JobsView({ b, owner }: { b: Business; owner: boolean }) {
                       <div className="text-muted">{crew.length ? crew.map((c) => `${c.name}${c.role ? ` (${c.role})` : ""}`).join(", ") : "No crew assigned"} · <Link className="text-accent hover:underline" href={`/b/${b.slug}/staff?edit=${next.id}#edit`}>Change</Link></div>
                     </div>
                   )}
-                  {job.status !== "completed" && (
+                  {!isDone(job.status) && (
                     <ActionForm action={onTheWay.bind(null, b.slug, job.id)} submit="On our way" pendingText="Sending…" className="flex flex-wrap items-end gap-2">
                       <label className="field">Arriving in
                         <select className="input" name="eta" defaultValue="30">

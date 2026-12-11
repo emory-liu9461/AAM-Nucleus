@@ -50,6 +50,7 @@ export const jobStatus = pgEnum("job_status", [
   "scheduled",
   "in_progress",
   "completed",
+  "closed", // completed and fully paid
   "cancelled",
 ]);
 
@@ -255,6 +256,12 @@ export const jobs = pgTable(
     confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
     confirmedById: uuid("confirmed_by_id").references(() => users.id, { onDelete: "set null" }),
     confirmNote: text("confirm_note"),
+    // Fully paid: set automatically when the job's invoices cover the contract and are paid (confirmed
+    // payments), or by hand (paidManually) for money taken outside Nucleus. Completed + fully paid = Closed.
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    paidById: uuid("paid_by_id").references(() => users.id, { onDelete: "set null" }),
+    paidManually: boolean("paid_manually").notNull().default(false),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
     contractValue: integer("contract_value").notNull().default(0),
     estimatedCost: integer("estimated_cost").notNull().default(0),
     actualCost: integer("actual_cost").notNull().default(0),

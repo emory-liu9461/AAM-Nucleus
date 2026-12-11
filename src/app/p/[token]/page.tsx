@@ -2,13 +2,15 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { and, asc, desc, eq, notInArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { CREW_ONLY_TYPES, businessTz, fmtTime, localDay, occurrences, whenLabel } from "@/lib/calendar";
+import { CREW_ONLY_TYPES, businessTz, fmtTime, fmtYmd, localDay, occurrences } from "@/lib/calendar";
+import type { ScheduleEvent } from "@/db/schema";
 import { crewFor } from "@/lib/staff";
-import { arrivalText, workflowSettings } from "@/lib/workflow";
+import { workflowSettings } from "@/lib/workflow";
 import { guaranteeDays, guaranteeWithin, logoFor, logoUrl } from "@/lib/site-defaults";
 import { moneyExact } from "@/lib/format";
 import { reviewSettings } from "@/lib/reviews";
 import { greetingName, jobLabel } from "@/lib/names";
+import { isDone } from "@/lib/job-paid";
 
 /*
  * The customer's private project page (/p/<token>), linked from every workflow message:
@@ -32,6 +34,55 @@ function onPage(message: string | null) {
     .replace(/\s*(Details and prep checklist:|Questions\?.*?)?\s*(https?:\/\/[^\s/]+)?\/p\/[a-f0-9]{32}\S*\s*$/, "")
     .replace(/^(Schedule change: )?Hi [^,]+, /, "$1");
   return t.replace(/^(Schedule change: )?([a-z])/, (_, pre: string | undefined, c: string) => (pre ?? "") + c.toUpperCase());
+}
+
+type Slot = { from: string; until: string; to: string; crew: { name: string; role: string | null }[] };
+type VisitDayT = { day: string; slots: Slot[] };
+
+/** Upcoming work by day; on each day, people on the same hours share one line. */
+function groupVisits(events: ScheduleEvent[], crews: Map<string, { name: string; role: string | null }[]>, tz: string, now: Date, windowMin: number): VisitDayT[] {
+  const days = new Map<string, Map<string, Slot>>();
+  for (const e of events)
+    for (const o of occurrences(e, tz)) {
+      if (o.end <= now) continue;
+      const key = `${o.start.getTime()}-${o.end.getTime()}`;
+      const slots = days.get(o.day) ?? new Map<string, Slot>();
+      const slot = slots.get(key) ?? { from: fmtTime(o.start, tz), until: fmtTime(new Date(o.start.getTime() + windowMin * 60000), tz), to: fmtTime(o.end, tz), crew: [] };
+      for (const c of crews.get(e.id) ?? []) {
+        const first = c.name.split(" ")[0];
+        if (!slot.crew.some((x) => x.name === first)) slot.crew.push({ name: first, role: c.role });
+      }
+      slots.set(key, slot);
+      days.set(o.day, slots);
+    }
+  return [...days.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([day, slots]) => ({ day, slots: [...slots.entries()].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })).map(([, v]) => ({ ...v, crew: v.crew.sort((x, y) => x.name.localeCompare(y.name)) })) }));
+}
+
+const joinAnd = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+/** "Dakota and Joseph (Painters)", or "Dakota (Painter) and Sam (Helper)". */
+function crewLine(crew: Slot["crew"]) {
+  const roles = [...new Set(crew.map((c) => c.role ?? ""))];
+  if (roles.length === 1) {
+    const r = roles[0];
+    return `${joinAnd(crew.map((c) => c.name))}${r ? ` (${crew.length > 1 && !/s$/i.test(r) ? `${r}s` : r})` : ""}`;
+  }
+  return joinAnd(crew.map((c) => (c.role ? `${c.name} (${c.role})` : c.name)));
+}
+
+function VisitDay({ d, color, today }: { d: VisitDayT; color: string; today: string }) {
+  return (
+    <div className="rounded-lg border border-line p-3" style={{ borderLeft: `4px solid ${color}` }} data-visit-day={d.day}>
+      <div className="font-medium">{fmtYmd(d.day, { weekday: "short", month: "short", day: "numeric" })}{d.day === today && <span className="ml-2 rounded bg-surface px-1.5 text-xs">Today</span>}</div>
+      {d.slots.map((s, i) => (
+        <div key={i} className={i ? "mt-2 border-t border-line pt-2" : ""}>
+          <div className="text-sm">Crew arrives between {s.from} and {s.until}, and works until about {s.to}.</div>
+          {s.crew.length > 0 && <div className="mt-0.5 text-sm text-muted" data-crew>Your crew: {crewLine(s.crew)}</div>}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export default async function ProjectPage({ params }: { params: Promise<{ token: string }> }) {
@@ -71,7 +122,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ token:
   const started = events.some((e) => e.startsAt <= now);
   const itemsDone = checklist.filter((i) => i.doneAt).length;
   const allDone = checklist.length > 0 && itemsDone === checklist.length;
-  const stage = job.status === "completed" ? 4 : allDone || job.reviewedAt ? 3 : job.status === "in_progress" || started || itemsDone > 0 ? 2 : events.length ? 1 : 0;
+  const stage = isDone(job.status) ? 4 : allDone || job.reviewedAt ? 3 : job.status === "in_progress" || started || itemsDone > 0 ? 2 : events.length ? 1 : 0;
   const pct = checklist.length ? Math.round((itemsDone / checklist.length) * 100) : 0;
   const shown = checklist.filter((i) => SHOWN.includes(i.section));
   // Updates: progress posts (with their photos) and schedule changes, texted or not (quiet updates put them here instead).
@@ -81,6 +132,8 @@ export default async function ProjectPage({ params }: { params: Promise<{ token:
   const reviewHref = review ? `/r/${review.token}` : reviewSettings(b).link || null;
   const logo = logoFor(b);
   const today = localDay(now, tz);
+  // One entry per day: everyone on the same hours together ("Dakota and Joseph"), not a card per person.
+  const visitDays = groupVisits(upcoming, crews, tz, now, w.arrivalWindowMinutes);
 
   return (
     <div className="min-h-screen bg-surface">
@@ -113,7 +166,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ token:
           ))}
         </ol>
 
-        {job.status === "completed" ? (
+        {isDone(job.status) ? (
           <section className="card space-y-2">
             <h2 className="font-semibold">Your project is complete 🎉</h2>
             <p className="text-sm">Thank you for choosing {b.name}.{guarantee ? ` Our guarantee: if anything isn't right, tell us within ${guaranteeWithin(guarantee)} of finishing and we'll come back and make it right.` : " If anything isn't right, just call or reply to our message and we'll make it right."}</p>
@@ -125,27 +178,22 @@ export default async function ProjectPage({ params }: { params: Promise<{ token:
             {upcoming.length === 0 ? (
               <p className="text-sm text-muted">We&apos;ll let you know as soon as your project is on the schedule.</p>
             ) : (
-              <ul className="space-y-3">
-                {upcoming.map((e) => {
-                  const crew = crews.get(e.id) ?? [];
-                  const occ = occurrences(e, tz);
-                  const isToday = occ.some((o) => o.day === today);
-                  return (
-                    <li key={e.id} className="rounded-lg border border-line p-3" style={{ borderLeft: `4px solid ${b.color}` }}>
-                      <div className="font-medium">{whenLabel(e, tz).replace(/, \d{1,2}:\d{2}.*$/, "")}{isToday && <span className="ml-2 rounded bg-surface px-1.5 text-xs">Today</span>}</div>
-                      <div className="text-sm">Crew arrives between {arrivalText(b, e)}{e.days > 1 ? " each day" : ""}, and works until about {fmtTime(occ[0].end, tz)}.</div>
-                      {crew.length > 0 && (
-                        <div className="mt-1 text-sm text-muted">Your crew: {crew.map((c) => `${c.name.split(" ")[0]}${c.role ? ` (${c.role})` : ""}`).join(", ")}</div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
+              <div className="space-y-3">
+                {visitDays.slice(0, 7).map((d) => <VisitDay key={d.day} d={d} color={b.color} today={today} />)}
+                {visitDays.length > 7 && (
+                  <details className="space-y-3">
+                    <summary className="cursor-pointer text-sm font-medium" style={{ color: b.color }}>{visitDays.length - 7} more day{visitDays.length - 7 === 1 ? "" : "s"}</summary>
+                    <div className="mt-3 space-y-3">
+                      {visitDays.slice(7).map((d) => <VisitDay key={d.day} d={d} color={b.color} today={today} />)}
+                    </div>
+                  </details>
+                )}
+              </div>
             )}
           </section>
         )}
 
-        {job.status !== "completed" && w.prepGuide.length > 0 && (
+        {!isDone(job.status) && w.prepGuide.length > 0 && (
           <section className="card space-y-2">
             <h2 className="font-semibold">Before we arrive</h2>
             <p className="text-sm text-muted">A few things that help the work go quickly and safely:</p>
@@ -168,7 +216,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ token:
             </div>
             <p className="text-sm text-muted">
               {itemsDone} of {checklist.length} steps done
-              {job.status === "completed" ? "." : allDone ? ". The crew has finished: we're doing a final check of the work." : itemsDone ? ", including prep and clean-up." : ". The crew ticks off each step as they go."}
+              {isDone(job.status) ? "." : allDone ? ". The crew has finished: we're doing a final check of the work." : itemsDone ? ", including prep and clean-up." : ". The crew ticks off each step as they go."}
             </p>
             {shown.length > 0 && (
               <ul className="space-y-2">

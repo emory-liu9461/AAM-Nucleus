@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { and, desc, eq, lte, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lte, ne, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Business, SocialNetwork, SocialPhoto, SocialPost, SocialResult } from "@/db/schema";
 import { MetaError, metaConnected, metaSettings, publishFacebook, publishInstagram } from "@/lib/meta";
@@ -180,7 +180,7 @@ export async function postIdeas(businessId: string) {
     .from(jobs)
     .where(and(
       eq(jobs.businessId, businessId),
-      eq(jobs.status, "completed"),
+      inArray(jobs.status, ["completed", "closed"]),
       sql`exists (select 1 from job_photos jp where jp.job_id = ${jobs.id})`,
       sql`not exists (select 1 from social_posts sp where sp.job_id = ${jobs.id})`,
       sql`coalesce(${jobs.endDate}, ${jobs.createdAt}::date) > now() - interval '90 days'`,

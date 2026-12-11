@@ -19,6 +19,7 @@ import { PAYMENT_METHODS, joinWays, needsConfirming, paymentLabel, paymentWays, 
 import { businessTz } from "@/lib/calendar";
 import { zonedToUtc } from "@/lib/availability";
 import { greetingName, takeName } from "@/lib/names";
+import { syncInvoiceJob } from "@/lib/job-paid";
 
 const { businesses, invoices, payments, contacts } = schema;
 
@@ -167,7 +168,8 @@ export async function recordPayment(slug: string, invoiceId: string, _: FormStat
 export async function confirmPayment(slug: string, paymentId: string) {
   const { business: b, user } = await requireBusiness(slug, "manage_invoices");
   if (user.role !== "owner") throw new Error("Only an owner can confirm cash and cheques.");
-  await db.update(payments).set({ confirmedAt: new Date(), confirmedById: user.id }).where(and(eq(payments.id, paymentId), eq(payments.businessId, b.id), sql`${payments.confirmedAt} is null`));
+  const [p] = await db.update(payments).set({ confirmedAt: new Date(), confirmedById: user.id }).where(and(eq(payments.id, paymentId), eq(payments.businessId, b.id), sql`${payments.confirmedAt} is null`)).returning({ invoiceId: payments.invoiceId });
+  if (p) await syncInvoiceJob(p.invoiceId); // confirmed cash counts toward Fully paid
   revalidatePath(`/b/${slug}`, "layout");
 }
 

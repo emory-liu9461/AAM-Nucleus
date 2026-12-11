@@ -7,6 +7,7 @@ import { phoneSettings, sendBusinessSms, smsConversation } from "./sms";
 import { emailConversation, emailSettings, postmarkConfigured, sendBusinessEmail } from "./email";
 import { toE164, twilioConfigured } from "./twilio";
 import { greetingName } from "./names";
+import { syncJobPaid } from "./job-paid";
 
 const { changeOrders, jobs, quotes, teamMessages } = schema;
 
@@ -79,6 +80,7 @@ export async function acceptChangeOrder(b: Business, co: ChangeOrder, signedName
     .returning();
   if (!done) return;
   const [job] = await db.update(jobs).set({ contractValue: sql`${jobs.contractValue} + ${co.subtotal}` }).where(eq(jobs.id, co.jobId)).returning();
+  if (job) await syncJobPaid(job.id); // more to bill: no longer fully paid
   if (job) await changeOrderNote(job, `Change order ${co.number} ("${co.title}", ${moneyExact(co.amount)}) was approved by the customer (signed "${signedName}").`);
   await notify(b, "payment", { title: `Change order approved: ${co.number}`, detail: `"${co.title}" ${moneyExact(co.amount)}, signed by ${signedName}. Add it to the next invoice.`, path: `/b/${b.slug}/invoices` }).catch(() => {});
 }

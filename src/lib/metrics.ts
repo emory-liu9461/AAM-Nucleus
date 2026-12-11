@@ -99,8 +99,8 @@ export async function businessMetrics(businessId: string, from: Date, to: Date):
     db
       .select({
         active: sql`count(*) filter (where ${jobs.status} in ('scheduled','in_progress'))`,
-        rev: sql`coalesce(sum(${jobs.contractValue}) filter (where ${jobs.status} = 'completed' and ${jobs.endDate} between ${fromD} and ${toD}),0)`,
-        cost: sql`coalesce(sum(${jobs.actualCost}) filter (where ${jobs.status} = 'completed' and ${jobs.endDate} between ${fromD} and ${toD}),0)`,
+        rev: sql`coalesce(sum(${jobs.contractValue}) filter (where ${jobs.status} in ('completed','closed') and ${jobs.endDate} between ${fromD} and ${toD}),0)`,
+        cost: sql`coalesce(sum(${jobs.actualCost}) filter (where ${jobs.status} in ('completed','closed') and ${jobs.endDate} between ${fromD} and ${toD}),0)`,
       })
       .from(jobs)
       .where(eq(jobs.businessId, businessId)),

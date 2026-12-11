@@ -6,6 +6,7 @@ import type { Business, Invoice } from "@/db/schema";
 import { open } from "./secret-box";
 import { notify } from "./alerts";
 import { moneyExact } from "./format";
+import { syncInvoiceJob } from "./job-paid";
 
 /*
  * Card payments through each business's own Stripe account (payouts go straight to that
@@ -92,6 +93,7 @@ export async function recordCheckout(b: Business, s: CheckoutSession) {
   if (!inserted.length) return 0; // already recorded
   const [{ paid }] = await db.select({ paid: sql<number>`coalesce(sum(${payments.amount}),0)` }).from(payments).where(eq(payments.invoiceId, inv.id));
   await db.update(invoices).set({ status: Number(paid) >= inv.amount ? "paid" : "partial" }).where(eq(invoices.id, inv.id));
+  await syncInvoiceJob(inv.id);
   await notify(b, "payment", { title: `Paid online: ${moneyExact(s.amount_total)} on ${inv.number}`, detail: Number(paid) >= inv.amount ? "Invoice paid in full" : `Balance left ${moneyExact(inv.amount - Number(paid))}`, path: `/b/${b.slug}/invoices` });
   return s.amount_total;
 }

@@ -16,6 +16,7 @@ import { emailConversation, emailSettings, postmarkConfigured, sendBusinessEmail
 import { moneyExact } from "@/lib/format";
 import { notify } from "@/lib/alerts";
 import { greetingName, isPlaceholderTitle, shownTitle, takeName } from "@/lib/names";
+import { syncJobPaid } from "@/lib/job-paid";
 
 // Quotes show costs and margins, so only owners and managers build, approve and send them.
 const { quotes, leads, contacts, businesses } = schema;
@@ -244,6 +245,7 @@ export async function invoicePayment(slug: string, quoteId: string, index: numbe
       status: "sent", issuedAt: today, dueAt: today, createdById: user.id,
     })
     .returning({ id: schema.invoices.id });
+  await syncJobPaid(job.id);
   const stages = (plan.stages ?? []).map((x, i) => (i === index ? { ...x, invoiceId: inv.id } : x));
   await db.update(quotes).set({ paymentPlan: { ...plan, stages } }).where(eq(quotes.id, q.id));
   refresh(slug);

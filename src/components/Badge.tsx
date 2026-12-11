@@ -10,6 +10,7 @@ const TONES: Record<string, string> = {
   scheduled: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
   in_progress: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
   completed: "bg-green-500/15 text-green-700 dark:text-green-300",
+  closed: "bg-slate-500/15 text-slate-700 dark:text-slate-300",
   cancelled: "bg-gray-500/15 text-gray-600 dark:text-gray-400",
   draft: "bg-gray-500/15 text-gray-600 dark:text-gray-400",
   sent: "bg-sky-500/15 text-sky-700 dark:text-sky-300",

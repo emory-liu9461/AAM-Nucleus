@@ -231,7 +231,7 @@ export async function sendScheduled(b: Business, eventId: string, opts: { userId
   if (!e?.jobId || e.endsAt < new Date() || isCrewOnly(e.type)) return null;
   const s = workflowSettings(b).steps.scheduled;
   const ctx = await context(b, e.jobId);
-  if (!ctx || !s.enabled || ["completed", "cancelled"].includes(ctx.job.status)) return null;
+  if (!ctx || !s.enabled || ["completed", "closed", "cancelled"].includes(ctx.job.status)) return null;
   const text = fill(s.message, await eventVars(ctx, e));
   const msg = opts.changed ? `Schedule change: ${text}` : text;
   // Quiet updates: text the first schedule, and changes to work in the next 2 days; the rest is on the project page.
@@ -245,7 +245,7 @@ export async function sendVisitCancelled(b: Business, eventId: string, opts: { u
   if (!e?.jobId || e.startsAt < new Date() || isCrewOnly(e.type)) return null;
   const s = workflowSettings(b).steps.visit_cancelled;
   const ctx = await context(b, e.jobId);
-  if (!ctx || !s.enabled || ["completed", "cancelled"].includes(ctx.job.status)) return null;
+  if (!ctx || !s.enabled || ["completed", "closed", "cancelled"].includes(ctx.job.status)) return null;
   const text = fill(s.message, await eventVars(ctx, e));
   if (workflowSettings(b).quiet && e.startsAt.getTime() - Date.now() > SOON_MS) return pageOnly(ctx, "visit_cancelled", text, { userId: opts.userId });
   return deliver(ctx, "visit_cancelled", text, { userId: opts.userId });
@@ -269,14 +269,14 @@ export async function sendOnTheWay(b: Business, jobId: string, etaMinutes: numbe
 export async function sendStarted(b: Business, jobId: string, opts: { userId?: string | null } = {}) {
   const s = workflowSettings(b).steps.started;
   const ctx = await context(b, jobId);
-  if (!ctx || !s.enabled || ["completed", "cancelled"].includes(ctx.job.status) || (await already(jobId, "started"))) return null;
+  if (!ctx || !s.enabled || ["completed", "closed", "cancelled"].includes(ctx.job.status) || (await already(jobId, "started"))) return null;
   return deliver(ctx, "started", fill(s.message, base(ctx)), { userId: opts.userId ?? null, oneChannel: true });
 }
 
 /** The crew started on the job (ticked the first item, or it was set to In progress): In progress + the "started" message. */
 export async function workStarted(b: Business, job: Pick<Job, "id" | "status">, userId?: string | null) {
   if (job.status === "scheduled") await db.update(jobs).set({ status: "in_progress" }).where(eq(jobs.id, job.id));
-  if (job.status === "completed" || job.status === "cancelled") return null;
+  if (job.status === "completed" || job.status === "closed" || job.status === "cancelled") return null;
   return sendStarted(b, job.id, { userId }).catch((e) => (console.error("started message:", e), null));
 }
 
@@ -372,7 +372,7 @@ export async function sendReminders() {
     for (const e of events) {
       if (await already(e.jobId!, "reminder", e.id)) continue;
       const ctx = await context(b, e.jobId!);
-      if (!ctx || ["completed", "cancelled"].includes(ctx.job.status)) continue;
+      if (!ctx || ["completed", "closed", "cancelled"].includes(ctx.job.status)) continue;
       // Quiet updates: remind before the first visit only (the project page has the rest).
       if (w.quiet && (await sentBefore(e.jobId!, "reminder"))) continue;
       await deliver(ctx, "reminder", fill(w.steps.reminder.message, await eventVars(ctx, e)), { eventId: e.id });

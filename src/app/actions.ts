@@ -30,6 +30,7 @@ import { sendMetaReply } from "@/lib/meta-inbox";
 import { isGenericTitle, isPlaceholderTitle, realName, refreshJobNames } from "@/lib/names";
 import { copyIdentity, matchAllPast, mergeContacts } from "@/lib/contact-match";
 import { redatePlan } from "@/lib/checklist";
+import { isDone, setJobPaid, syncInvoiceJob, syncJobPaid } from "@/lib/job-paid";
 
 // Every action checks the signed-in user's access first. requireBusiness() 404s
 // if the user isn't assigned to that business; the optional permission argument
@@ -245,14 +246,18 @@ export async function updateJob(slug: string, jobId: string, form: FormData) {
   const asked = req(form, "status") as (typeof schema.jobStatus.enumValues)[number];
   const [prev] = await db.select({ status: jobs.status }).from(jobs).where(and(eq(jobs.id, jobId), eq(jobs.businessId, b.id)));
   // Only an owner confirms a job is done (the second of the two checks); others keep the job's status.
-  const status = asked === "completed" && prev?.status !== "completed" && user.role !== "owner" ? prev?.status ?? "in_progress" : asked;
+  // Closed follows from Completed + Fully paid, so picking Closed means Completed (it closes once it's paid).
+  const wanted = asked === "closed" ? "completed" : asked;
+  const wasDone = prev ? isDone(prev.status) : false;
+  // Only an owner confirms a job is done (the second of the two checks); others keep the job's status.
+  const status = wanted === "completed" && !wasDone && user.role !== "owner" ? prev?.status ?? "in_progress" : wanted === "completed" && prev?.status === "closed" ? "closed" : wanted;
   const confirmed =
-    status === "completed" && prev?.status !== "completed" ? { confirmedAt: new Date(), confirmedById: user.id } :
-    status !== "completed" && prev?.status === "completed" ? { confirmedAt: null, confirmedById: null, confirmNote: null, reviewedAt: null, reviewedById: null, reviewNote: null } : {};
+    isDone(status) && !wasDone ? { confirmedAt: new Date(), confirmedById: user.id } :
+    !isDone(status) && wasDone ? { confirmedAt: null, confirmedById: null, confirmNote: null, reviewedAt: null, reviewedById: null, reviewNote: null, closedAt: null } : {};
   const dates = {
     status,
     startDate: str(form, "startDate"),
-    endDate: str(form, "endDate") ?? (status === "completed" ? new Date().toISOString().slice(0, 10) : null),
+    endDate: str(form, "endDate") ?? (isDone(status) ? new Date().toISOString().slice(0, 10) : null),
   };
   // Staff can move a job along but never see or change money fields.
   const money = can(user, "view_financials")
@@ -272,7 +277,14 @@ export async function updateJob(slug: string, jobId: string, form: FormData) {
   await redatePlan(jobId);
   // Just finished: the customer workflow's "completed" message (with the review link), or,
   // if that's turned off, the plain review request (Settings → Review requests).
-  if (status === "completed" && before?.status !== "completed") await afterCompleted(b, jobId, user.id);
+  if (isDone(status) && !wasDone) await afterCompleted(b, jobId, user.id);
+  // Fully paid: ticked by hand (money taken outside Nucleus) or worked out from the invoices; Completed + paid = Closed.
+  if (can(user, "manage_invoices") && form.has("paidShown")) {
+    const [j] = await db.select({ paidManually: jobs.paidManually, paidAt: jobs.paidAt }).from(jobs).where(eq(jobs.id, jobId));
+    const ticked = form.get("paid") === "on";
+    if (j && ticked !== Boolean(j.paidAt)) await setJobPaid(jobId, ticked, user.id);
+  }
+  await syncJobPaid(jobId);
   // Work started: the customer gets the link to follow the job's progress (once).
   if (status === "in_progress" && before?.status !== "in_progress") await sendStarted(b, jobId, { userId: user.id }).catch((e) => console.error("started message:", e));
   revalidatePath(`/b/${slug}`, "layout");
@@ -313,6 +325,7 @@ export async function createInvoice(slug: string, form: FormData) {
     createdById: user.id,
   }).returning({ id: invoices.id });
   if (cos.length) await db.update(schema.changeOrders).set({ invoiceId: inv.id }).where(inArray(schema.changeOrders.id, cos.map((c) => c.id)));
+  await syncJobPaid(job.id); // a new bill: the job isn't fully paid until it's paid
   revalidatePath(`/b/${slug}`, "layout");
   revalidatePath("/");
 }
@@ -328,6 +341,7 @@ export async function voidInvoice(slug: string, invoiceId: string) {
   const [gone] = await db.update(invoices).set({ status: "void" }).where(and(eq(invoices.id, invoiceId), eq(invoices.businessId, b.id))).returning({ id: invoices.id });
   // Its change orders can go on another invoice.
   if (gone) await db.update(schema.changeOrders).set({ invoiceId: null }).where(eq(schema.changeOrders.invoiceId, gone.id));
+  if (gone) await syncInvoiceJob(gone.id);
   revalidatePath(`/b/${slug}`, "layout");
   revalidatePath("/");
 }

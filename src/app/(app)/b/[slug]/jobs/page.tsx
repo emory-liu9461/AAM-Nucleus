@@ -12,6 +12,7 @@ import { businessTz, whenLabel } from "@/lib/calendar";
 import { crewFor } from "@/lib/staff";
 import { progressFor } from "@/lib/checklist";
 import { nextStepFor, type ReviewStage } from "@/lib/job-review";
+import { isDone } from "@/lib/job-paid";
 import { checkWork, completeJob } from "@/app/checklist-actions";
 
 const { jobs, contacts, invoices, payments, jobStatus, scheduleEvents, staffMembers } = schema;
@@ -21,6 +22,7 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
   const { business: b, user } = await requireBusinessPage(slug);
   await tidyJobNames(b.id);
   const money = can(user, "view_financials");
+  const payer = can(user, "manage_invoices");
   const filter =
     view === "active" ? sql`${jobs.status} in ('scheduled','in_progress')` :
     view === "mine" ? sql`${jobs.status} in ('scheduled','in_progress') and ${user.id}::uuid = any(${jobs.managerIds})` :
@@ -64,8 +66,8 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-1 text-sm">
-        {["active", "mine", "ready", "completed", "cancelled", "all"].map((v) => (
-          <a key={v} href={`?view=${v}`} className={`rounded-lg px-3 py-1 ${view === v ? "bg-panel font-semibold border border-line" : "text-muted"}`}>{v === "mine" ? "Managed by me" : v === "ready" ? "Ready to check" : label(v)}</a>
+        {["active", "mine", "ready", "completed", "closed", "cancelled", "all"].map((v) => (
+          <a key={v} href={`?view=${v}`} className={`rounded-lg px-3 py-1 ${view === v ? "bg-panel font-semibold border border-line" : "text-muted"}`}>{v === "mine" ? "Managed by me" : v === "ready" ? "Ready to check" : v === "completed" ? "Completed (unpaid)" : label(v)}</a>
         ))}
       </div>
       {readyForMe > 0 && view !== "ready" && (
@@ -85,6 +87,11 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
                   <a className="ml-2 rounded bg-accent/10 px-1.5 py-0.5 text-xs font-medium text-accent hover:underline" href={`/b/${b.slug}/jobs/${job.id}`}>Plan &amp; checklist{progress.get(job.id) ? ` ${progress.get(job.id)!.done}/${progress.get(job.id)!.total}` : ""} →</a>
                   <span className={`ml-2 text-xs font-normal ${managersOf(job).length ? "text-muted" : "text-bad"}`}>👤 {managersOf(job).length ? managersOf(job).map((id) => managers.get(id) ?? "Manager").join(", ") : "No manager"}</span></span>
                 <Badge value={job.status} />
+                {isDone(job.status) && money && (
+                  <span className={`text-xs font-medium ${job.paidAt ? "text-good" : "text-bad"}`} data-pay-state={job.paidAt ? "paid" : "owing"}>
+                    {job.paidAt ? "✓ Fully paid" : Number(invoiced) - Number(paid) > 0 ? `${fmtMoney(Number(invoiced) - Number(paid))} owing` : "Not all billed yet"}
+                  </span>
+                )}
                 {money && <span className="text-sm">{fmtMoney(job.contractValue)}</span>}
                 {money && <span className="text-xs text-muted">Billed {fmtMoney(Number(invoiced))} · Paid {fmtMoney(Number(paid))} · Margin {pct(margin)}{job.actualCost ? "" : " (est.)"}</span>}
                 {!money && (job.startDate || job.endDate) && <span className="text-xs text-muted">{job.startDate ?? "?"} → {job.endDate ?? "?"}</span>}
@@ -107,10 +114,14 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
                   );
                 })()}
               </summary>
-              <form action={updateJob.bind(null, b.slug, job.id)} className="mt-4 grid gap-3 sm:grid-cols-3 lg:grid-cols-7">
+              <form action={updateJob.bind(null, b.slug, job.id)} className="mt-4 grid gap-3 sm:grid-cols-3 lg:grid-cols-8">
                 <label className="field">Status
                   <select className="input" name="status" defaultValue={job.status}>
-                    {jobStatus.enumValues.map((s) => <option key={s} value={s} disabled={s === "completed" && job.status !== "completed" && user.role !== "owner"}>{label(s)}{s === "completed" && job.status !== "completed" && user.role !== "owner" ? " (owner confirms)" : ""}</option>)}
+                    {jobStatus.enumValues.map((s) => {
+                      const ownerOnly = s === "completed" && !isDone(job.status) && user.role !== "owner";
+                      const auto = s === "closed" && job.status !== "closed";
+                      return <option key={s} value={s} disabled={ownerOnly || auto}>{label(s)}{ownerOnly ? " (owner confirms)" : auto ? " (completed + fully paid)" : ""}</option>;
+                    })}
                   </select>
                 </label>
                 {money && (
@@ -122,6 +133,12 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
                 )}
                 <label className="field">Start<input className="input" type="date" name="startDate" defaultValue={job.startDate ?? ""} title="Set automatically from the schedule once work is assigned" /></label>
                 <label className="field">End<input className="input" type="date" name="endDate" defaultValue={job.endDate ?? ""} title="Set automatically from the schedule once work is assigned" /></label>
+                {payer && (
+                  <label className="flex items-end gap-2 pb-2 text-sm" title={job.paidManually ? "Ticked by hand" : "Ticks itself when the invoices cover the contract and are paid; tick it for money taken outside Nucleus"}>
+                    <input type="hidden" name="paidShown" value="1" />
+                    <input type="checkbox" name="paid" defaultChecked={Boolean(job.paidAt)} className="h-4 w-4" data-paid={job.id} /> Fully paid
+                  </label>
+                )}
                 <div className="flex items-end"><button className="btn w-full">Save</button></div>
               </form>
               {job.address && <p className="mt-2 text-xs text-muted">Site: {job.address}</p>}
@@ -161,7 +178,7 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
                   </details>
                 )}
               </div>
-              {job.status === "completed" && (
+              {isDone(job.status) && (
                 <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-line pt-3 text-sm">
                   <span className="font-medium">Review</span>
                   {review ? (

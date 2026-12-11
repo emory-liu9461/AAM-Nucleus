@@ -157,7 +157,7 @@ async function ThreadDetail({ t, focus, linkTo }: { t: MessageThread; focus?: st
   // Which messages belong to which job: same business, and the same request when we know it
   // (calls and messages not tied to another request of that business belong to every one there).
   const focused = work.find((w) => w.key === focus) ?? null;
-  const isClosedSt = (st: string) => st === "completed" || st === "cancelled" || st === "lost";
+  const isClosedSt = (st: string) => st === "completed" || st === "closed" || st === "cancelled" || st === "lost";
   /**
    * Each message, call or form goes under one job: the job/request it's linked to, otherwise the newest
    * open job or request with that business (most messages are about the work in progress).
@@ -172,7 +172,7 @@ async function ThreadDetail({ t, focus, linkTo }: { t: MessageThread; focus?: st
   };
   const belongs = (bizId: string, leadId: string | null | undefined) => !focused || assign(bizId, leadId)?.key === focused.key;
   const convLead = new Map(convs.map((cv) => [cv.id, cv.leadId]));
-  const isClosed = (st: string) => st === "completed" || st === "cancelled" || st === "lost";
+  const isClosed = (st: string) => st === "completed" || st === "closed" || st === "cancelled" || st === "lost";
   // Open: requests still being quoted. Active: booked jobs (scheduled or underway). Closed: done, cancelled or lost.
   const openWork = work.filter((w) => w.kind === "Request" && !isClosed(w.status));
   const activeWork = work.filter((w) => w.kind === "Job" && !isClosed(w.status));
