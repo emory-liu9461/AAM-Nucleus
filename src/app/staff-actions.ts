@@ -44,6 +44,10 @@ export async function saveStaffMember(slug: string, staffId: string | null, _: F
     color,
     notes: str(form, "notes")?.slice(0, 1000) ?? null,
     sendInvites: form.get("sendInvites") === "on",
+    hourlyCost: (() => {
+      const v = String(form.get("hourlyCost") ?? "").replace(/[$,\s]/g, "");
+      return v && Number(v) > 0 && Number(v) < 10000 ? Math.round(Number(v) * 100) : null;
+    })(),
   };
   if (staffId) {
     const active = form.get("active") === "on";

@@ -306,6 +306,30 @@ export const jobChecklistItems = pgTable(
   },
   (t) => [index("job_checklist_job_idx").on(t.jobId, t.position)],
 );
+/** A cost on a job: a receipt or invoice (photographed by the crew at a material pickup) or another expense. Cents. */
+export const jobCosts = pgTable(
+  "job_costs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    businessId: uuid("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    jobId: uuid("job_id")
+      .notNull()
+      .references(() => jobs.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull().default("material"), // material | other
+    vendor: text("vendor"),
+    amount: integer("amount").notNull().default(0),
+    spentOn: date("spent_on"),
+    note: text("note"),
+    photoIds: uuid("photo_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("job_costs_job_idx").on(t.jobId)],
+);
+export type JobCost = typeof jobCosts.$inferSelect;
+
 export type ChecklistItem = typeof jobChecklistItems.$inferSelect;
 export type ChecklistTemplate = { section: string; label: string; detail?: string }[];
 
@@ -408,6 +432,7 @@ export const staffMembers = pgTable(
     phone: text("phone"),
     email: text("email"),
     color: text("color").notNull().default("#2563eb"),
+    hourlyCost: integer("hourly_cost"), // what they cost per hour, in cents (wage + burden), for job costing
     notes: text("notes"),
     sendInvites: boolean("send_invites").notNull().default(true),
     active: boolean("active").notNull().default(true),

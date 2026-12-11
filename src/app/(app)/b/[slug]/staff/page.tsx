@@ -182,6 +182,7 @@ function StaffForm({ slug, s, defaultColor = "#2563eb" }: { slug: string; s?: St
       </label>
       <label className="field">Mobile phone<input className="input" name="phone" type="tel" defaultValue={s?.phone ?? ""} /></label>
       <label className="field">Email (for calendar invites)<input className="input" name="email" type="email" defaultValue={s?.email ?? ""} /></label>
+      <label className="field">Cost per hour ($, wage + extras)<input className="input" name="hourlyCost" inputMode="decimal" placeholder="e.g. 32.50" defaultValue={s?.hourlyCost != null ? (s.hourlyCost / 100).toFixed(2) : ""} /><span className="text-xs font-normal text-muted">For job costing. Blank = the quote&apos;s labour rate.</span></label>
       <label className="field">Colour on the schedule<input className="input h-10 p-1" name="color" type="color" defaultValue={s?.color ?? defaultColor} /></label>
       <label className="field sm:col-span-2">Notes (licences, certifications, availability…)<input className="input" name="notes" defaultValue={s?.notes ?? ""} /></label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="sendInvites" defaultChecked={s?.sendInvites ?? true} /> Email calendar invites when they&apos;re scheduled</label>

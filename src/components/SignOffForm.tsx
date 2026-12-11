@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { signOffItem } from "@/app/checklist-actions";
-import { resize } from "./PhotoUploader";
+import { uploadJobPhotos } from "./upload-photos";
 
 /**
  * Sign off one checklist item: photos of the finished work (taken with the phone's camera or picked),
@@ -18,23 +18,8 @@ export function SignOffForm({ slug, jobId, itemId, label, at, done }: { slug: st
     const form = e.currentTarget;
     const data = new FormData(form);
     const files = Array.from((form.elements.namedItem("photos") as HTMLInputElement).files ?? []).slice(0, 6);
-    const ids: string[] = [];
     try {
-      for (const [k, f] of files.entries()) {
-        setState({ busy: true, msg: `Uploading photo ${k + 1} of ${files.length}…` });
-        const { blob, width, height } = await resize(f);
-        const fd = new FormData();
-        fd.set("b", slug);
-        fd.set("job", jobId);
-        fd.set("kind", "signoff");
-        fd.set("file", new File([blob], "photo.jpg", { type: "image/jpeg" }));
-        fd.set("width", String(width));
-        fd.set("height", String(height));
-        const res = await fetch("/api/job-photos", { method: "POST", body: fd });
-        const json = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(json.error ?? "Upload failed");
-        ids.push(json.id);
-      }
+      const ids = await uploadJobPhotos(slug, jobId, files, "signoff", (msg) => setState({ busy: true, msg }));
       setState({ busy: true, msg: "Signing off…" });
       const r = await signOffItem(jobId, itemId, { finishedAt: String(data.get("finishedAt") ?? ""), photoIds: ids, note: String(data.get("note") ?? "") });
       if (r?.error) return setState({ busy: false, error: r.error });

@@ -115,7 +115,7 @@ export function jobSpan(job: Pick<Job, "startDate" | "endDate">) {
 }
 
 /** The job's quote (accepted first, else the latest). */
-async function jobQuote(job: Pick<Job, "id" | "leadId">) {
+export async function jobQuote(job: Pick<Job, "id" | "leadId">) {
   const [q] = await db
     .select()
     .from(schema.quotes)

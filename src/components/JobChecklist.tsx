@@ -4,7 +4,7 @@ import { SignOffForm } from "@/components/SignOffForm";
 import { addItems, fillHours, removeItem, saveList, toggleItem, updateItem } from "@/app/checklist-actions";
 import { HALF_HOURS, SECTIONS, SECTION_COLORS, checklistProgress, crewOf, hm12, planOrder } from "@/lib/checklist";
 import { fmtYmd } from "@/lib/calendar";
-import type { CrewReply } from "@/lib/checklist-bookings";
+import { itemKind, type CrewReply } from "@/lib/checklist-bookings";
 
 type Person = Pick<StaffMember, "id" | "name"> & { color?: string | null };
 
@@ -234,6 +234,7 @@ export function JobChecklist({
                             ))}
                           </div>
                         )}
+                        {slug && itemKind(i) === "materials" && <a href="#receipts" className="mt-1 inline-block text-xs font-medium text-accent hover:underline">🧾 Add the receipt for this pickup</a>}
                         {slug && (
                           <details className="mt-1 text-xs">
                             <summary className="cursor-pointer font-medium text-accent">{i.doneAt ? "Add photos or change the finish time" : "📷 Sign off with a photo and time"}</summary>

@@ -84,7 +84,7 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
                   <>
                     <label className="field">Contract ($)<input className="input" name="contractValue" defaultValue={job.contractValue / 100} /></label>
                     <label className="field">Est. cost ($)<input className="input" name="estimatedCost" defaultValue={job.estimatedCost / 100} /></label>
-                    <label className="field">Actual cost ($)<input className="input" name="actualCost" defaultValue={job.actualCost / 100} /></label>
+                    <label className="field" title="Filled in from receipts and crew hours once the job has any (Plan → Job costing)">Actual cost ($)<input className="input" name="actualCost" defaultValue={job.actualCost / 100} /></label>
                   </>
                 )}
                 <label className="field">Start<input className="input" type="date" name="startDate" defaultValue={job.startDate ?? ""} title="Set automatically from the schedule once work is assigned" /></label>

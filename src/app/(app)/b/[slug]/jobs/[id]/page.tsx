@@ -16,6 +16,8 @@ import { addTimeline, fillTimeline, saveAsTemplate } from "@/app/checklist-actio
 import { setJobManager } from "@/app/staff-actions";
 import { JobWindowForm } from "@/components/JobWindowForm";
 import { managersOf } from "@/lib/field";
+import { syncActualCost } from "@/lib/job-costing";
+import { JobCostCard } from "@/components/JobCostCard";
 
 export const metadata = { title: "Job plan" };
 
@@ -48,6 +50,10 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
   const tickers = [...new Set(list.map((i) => i.doneById).filter((x): x is string => Boolean(x)))];
   const people = new Map((tickers.length ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, tickers)) : []).map((u) => [u.id, u.name]));
   const progress = checklistProgress(list);
+  const money = can(user, "view_financials");
+  const costing = await syncActualCost(job, tz);
+  const costBy = [...new Set(costing.costs.map((x) => x.createdById).filter((x): x is string => Boolean(x)))];
+  const costNames = new Map((costBy.length ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, costBy)) : []).map((u) => [u.id, u.name]));
   // Anyone on the team with access to this business can run the job.
   const team = await db
     .selectDistinct({ id: users.id, name: users.name, role: users.role })
@@ -114,6 +120,16 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
         <JobWindowForm slug={b.slug} jobId={job.id} start={window.from} end={window.to} workHours={job.workHours} quoteHours={needed?.fromQuote ? needed.hours : null} />
         <PlanGantt list={list} staff={staff} today={today} from={window.from} to={window.to} />
         <JobChecklist hours={needed ? { needed: needed.hours, booked, editHref: "#crew", fromQuote: needed.fromQuote } : null} perPerson={perPerson} jobCrew={jobCrew} jobId={job.id} list={list} canEdit people={people} staff={staff} replies={replies} slug={b.slug} tz={tz} />
+      </section>
+
+      <section className="card min-w-0 space-y-3" id="costing">
+        <div>
+          <div className="card-title mb-0">{money ? "💰 Job costing" : "🧾 Receipts"}</div>
+          <p className="text-xs text-muted">
+            {money ? "What the job really costs: receipts the crew photograph (materials and other) plus every crew hour booked on it × their cost per hour, against the quote's estimate. It's saved as the job's actual cost." : "Receipts and invoices for this job."}
+          </p>
+        </div>
+        <JobCostCard slug={b.slug} jobId={job.id} c={costing} money={money} meId={user.id} manage names={costNames} today={today} />
       </section>
 
       <p className="text-xs text-muted">Status: {label(job.status)}. Change it on the Jobs page.</p>

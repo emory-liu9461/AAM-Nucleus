@@ -5,6 +5,8 @@ import { canPlan, fieldWork, greetName, myStaffIds } from "@/lib/field";
 import { bookedCrewHours, jobCrewIds, jobWindow, workHoursNeeded } from "@/lib/checklist";
 import { crewHoursByPerson, crewReplies } from "@/lib/checklist-bookings";
 import { JobWindowForm } from "@/components/JobWindowForm";
+import { syncActualCost } from "@/lib/job-costing";
+import { JobCostCard } from "@/components/JobCostCard";
 import { checklistFor } from "@/lib/checklist";
 import { JobChecklist } from "@/components/JobChecklist";
 import { PlanGantt } from "@/components/PlanGantt";
@@ -95,6 +97,9 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
   const perPerson = job ? await crewHoursByPerson(job.id, tz) : new Map<string, number>();
   const replies = job ? await crewReplies(job.id, tz) : undefined;
   const window = job ? jobWindow(job, checklist, localDay(new Date(), tz)) : null;
+  const costing = job ? await syncActualCost(job, tz) : null;
+  const costBy = [...new Set((costing?.costs ?? []).map((x) => x.createdById).filter((x): x is string => Boolean(x)))];
+  const costNames = new Map((costBy.length ? await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, costBy)) : []).map((u) => [u.id, u.name]));
 
   const maps = address ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}` : null;
   const replyVia: [string, string][] = [...(c.phone ? [["sms", "Text"] as [string, string]] : []), ...(c.email ? [["email", "Email"] as [string, string]] : [])];
@@ -227,6 +232,16 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
           {managing && window && <JobWindowForm slug={b.slug} jobId={job.id} start={window.from} end={window.to} workHours={job.workHours} quoteHours={needed?.fromQuote ? needed.hours : null} />}
           {checklist.some((i) => i.startDate) && <PlanGantt list={checklist} staff={crewList} today={localDay(new Date(), tz)} from={window?.from} to={window?.to} />}
           <JobChecklist perPerson={perPerson} hours={needed ? { needed: needed.hours, booked, editHref: managing ? "#crew" : undefined } : null} jobCrew={jobCrew} jobId={job.id} list={checklist} canEdit={managing} people={tickedBy} staff={crewList} meStaffIds={meIds} replies={replies} slug={b.slug} tz={tz} />
+        </section>
+      )}
+
+      {job && costing && (
+        <section className="card min-w-0 space-y-2 text-sm" id="costs">
+          <div>
+            <div className="card-title mb-0">🧾 Receipts &amp; invoices</div>
+            <p className="text-xs text-muted">Picked up materials or paid for something on this job? Photograph the receipt and add it, so the office can track the job&apos;s costs.</p>
+          </div>
+          <JobCostCard slug={b.slug} jobId={job.id} c={costing} money={false} meId={user.id} manage={canPlan(user, job)} names={costNames} today={localDay(new Date(), tz)} />
         </section>
       )}
 
