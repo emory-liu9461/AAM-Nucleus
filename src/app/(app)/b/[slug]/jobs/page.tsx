@@ -11,8 +11,8 @@ import { WorkForm } from "@/components/WorkForm";
 import { businessTz, whenLabel } from "@/lib/calendar";
 import { crewFor } from "@/lib/staff";
 import { progressFor } from "@/lib/checklist";
-import { canApprove } from "@/lib/job-review";
-import { completeJob } from "@/app/checklist-actions";
+import { nextStepFor, type ReviewStage } from "@/lib/job-review";
+import { checkWork, completeJob } from "@/app/checklist-actions";
 
 const { jobs, contacts, invoices, payments, jobStatus, scheduleEvents, staffMembers } = schema;
 
@@ -24,7 +24,7 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
   const filter =
     view === "active" ? sql`${jobs.status} in ('scheduled','in_progress')` :
     view === "mine" ? sql`${jobs.status} in ('scheduled','in_progress') and ${user.id}::uuid = any(${jobs.managerIds})` :
-    view === "ready" ? sql`${jobs.status} in ('scheduled','in_progress') and exists (select 1 from job_checklist_items i where i.job_id = ${jobs.id}) and not exists (select 1 from job_checklist_items i where i.job_id = ${jobs.id} and i.done_at is null)` :
+    view === "ready" ? sql`${jobs.status} in ('scheduled','in_progress') and (${jobs.reviewedAt} is not null or (exists (select 1 from job_checklist_items i where i.job_id = ${jobs.id}) and not exists (select 1 from job_checklist_items i where i.job_id = ${jobs.id} and i.done_at is null)))` :
     view === "all" ? sql`true` : sql`${jobs.status} = ${view}`;
   const rows = await db
     .select({
@@ -48,26 +48,29 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
   ]);
   const crews = await crewFor(events.map((e) => e.id));
   const progress = await progressFor(ids);
-  const managerIds = [...new Set(rows.flatMap((r) => managersOf(r.job)))];
+  const managerIds = [...new Set(rows.flatMap((r) => [...managersOf(r.job), ...(r.job.reviewedById ? [r.job.reviewedById] : [])]))];
   const managers = new Map((managerIds.length ? await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, managerIds)) : []).map((u) => [u.id, u.name]));
   const openJobs = rows.filter((r) => ["scheduled", "in_progress"].includes(r.job.status)).map((r) => ({ id: r.job.id, name: r.job.name }));
   const now = new Date();
-  const isReady = (job: (typeof rows)[number]["job"]) => {
+  // The two checks once the crew finish the checklist: the manager checks the work, then the owner confirms it's done.
+  const stageOf = (job: (typeof rows)[number]["job"]): ReviewStage | null => {
+    if (!["scheduled", "in_progress"].includes(job.status)) return null;
+    if (job.reviewedAt) return "checked";
     const p = progress.get(job.id);
-    return Boolean(p && p.total > 0 && p.done === p.total && ["scheduled", "in_progress"].includes(job.status));
+    return p && p.total > 0 && p.done === p.total ? "ready" : null;
   };
-  const readyForMe = rows.filter((r) => isReady(r.job) && canApprove(user, r.job)).length;
+  const readyForMe = rows.filter((r) => { const st = stageOf(r.job); return st && nextStepFor(user, r.job, st); }).length;
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-1 text-sm">
         {["active", "mine", "ready", "completed", "cancelled", "all"].map((v) => (
-          <a key={v} href={`?view=${v}`} className={`rounded-lg px-3 py-1 ${view === v ? "bg-panel font-semibold border border-line" : "text-muted"}`}>{v === "mine" ? "Managed by me" : v === "ready" ? "Ready to complete" : label(v)}</a>
+          <a key={v} href={`?view=${v}`} className={`rounded-lg px-3 py-1 ${view === v ? "bg-panel font-semibold border border-line" : "text-muted"}`}>{v === "mine" ? "Managed by me" : v === "ready" ? "Ready to check" : label(v)}</a>
         ))}
       </div>
       {readyForMe > 0 && view !== "ready" && (
         <a href="?view=ready" className="card block border-good/50 bg-good/10 text-sm" data-ready-count={readyForMe}>
-          <span className="font-semibold text-good">✅ {readyForMe} job{readyForMe === 1 ? " is" : "s are"} ready for your check</span>: the crew finished every checklist item. Check the work and complete {readyForMe === 1 ? "it" : "them"} →
+          <span className="font-semibold text-good">✅ {readyForMe} job{readyForMe === 1 ? " is" : "s are"} waiting for your check</span>: the crew finished the checklist. The manager checks the work, then the owner confirms it&apos;s done →
         </a>
       )}
       <div className="space-y-3">
@@ -86,22 +89,28 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
                 {money && <span className="text-xs text-muted">Billed {fmtMoney(Number(invoiced))} · Paid {fmtMoney(Number(paid))} · Margin {pct(margin)}{job.actualCost ? "" : " (est.)"}</span>}
                 {!money && (job.startDate || job.endDate) && <span className="text-xs text-muted">{job.startDate ?? "?"} → {job.endDate ?? "?"}</span>}
                 <JobCrewSummary events={events.filter((e) => e.jobId === job.id)} crews={crews} now={now} tz={tz} />
-                {isReady(job) && (
-                  <div className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-good/50 bg-good/10 px-3 py-2 text-sm" data-ready={job.id}>
-                    <span className="min-w-0 flex-1 font-medium text-good">✅ Checklist complete: all {progress.get(job.id)!.total} items done{canApprove(user, job) ? "" : `. Waiting for ${managersOf(job).map((id) => managers.get(id)).filter(Boolean).join(" or ") || "a manager"} to check the work`}</span>
-                    {canApprove(user, job) && (
-                      <>
-                        <a className="text-xs text-accent hover:underline" href={`/b/${b.slug}/jobs/${job.id}#checklist`}>Check the work</a>
-                        <ActionForm action={completeJob.bind(null, job.id)} submit="✓ Job done: mark complete" pendingText="Completing…" confirm={`Confirm ${job.name} is done and move it to Completed? The customer gets the completed message and review link if they're on.`}>{null}</ActionForm>
-                      </>
-                    )}
-                  </div>
-                )}
+                {(() => {
+                  const st = stageOf(job);
+                  if (!st) return null;
+                  const step = nextStepFor(user, job, st);
+                  const mgr = managersOf(job).map((id) => managers.get(id)).filter(Boolean).join(" or ") || "a manager";
+                  const text = st === "ready"
+                    ? `✅ Checklist complete: all ${progress.get(job.id)?.total ?? 0} items done. ${step ? "Ready for your check" : `Waiting for ${mgr} to check the work`}`
+                    : `🔎 Work checked by ${(job.reviewedById && managers.get(job.reviewedById)) || "the manager"}. ${step ? "Confirm the job is done" : "Waiting for the owner to confirm it's done"}`;
+                  return (
+                    <div className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-good/50 bg-good/10 px-3 py-2 text-sm" data-ready={job.id} data-stage={st}>
+                      <span className="min-w-0 flex-1 font-medium text-good">{text}</span>
+                      {step && <a className="text-xs text-accent hover:underline" href={`/b/${b.slug}/jobs/${job.id}#review`}>Check the work</a>}
+                      {step === "check" && <ActionForm action={checkWork.bind(null, job.id)} submit="✓ Work checked" pendingText="Saving…" confirm={`Mark the work on ${job.name} checked? The owner then confirms the job is done.`}>{null}</ActionForm>}
+                      {(step === "confirm" || step === "both") && <ActionForm action={completeJob.bind(null, job.id)} submit="✓ Confirm job done" pendingText="Completing…" confirm={`Confirm ${job.name} is done and move it to Completed? The customer gets the completed message and review link if they're on.`}>{null}</ActionForm>}
+                    </div>
+                  );
+                })()}
               </summary>
               <form action={updateJob.bind(null, b.slug, job.id)} className="mt-4 grid gap-3 sm:grid-cols-3 lg:grid-cols-7">
                 <label className="field">Status
                   <select className="input" name="status" defaultValue={job.status}>
-                    {jobStatus.enumValues.map((s) => <option key={s} value={s}>{label(s)}</option>)}
+                    {jobStatus.enumValues.map((s) => <option key={s} value={s} disabled={s === "completed" && job.status !== "completed" && user.role !== "owner"}>{label(s)}{s === "completed" && job.status !== "completed" && user.role !== "owner" ? " (owner confirms)" : ""}</option>)}
                   </select>
                 </label>
                 {money && (

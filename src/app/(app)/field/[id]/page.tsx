@@ -2,7 +2,7 @@ import Link from "next/link";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { canPlan, fieldWork, greetName, managersOf, myStaffIds } from "@/lib/field";
-import { canApprove, reviewState } from "@/lib/job-review";
+import { canApprove, canCheck, canConfirm, confirmsBoth, reviewState } from "@/lib/job-review";
 import { JobReview } from "@/components/JobReview";
 import { bookedCrewHours, jobCrewIds, jobWindow, workHoursNeeded } from "@/lib/checklist";
 import { crewHoursByPerson, crewReplies } from "@/lib/checklist-bookings";
@@ -89,7 +89,7 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
   const checklist = job ? await checklistFor(job) : [];
   const jobCrew = job ? await jobCrewIds(job.id, checklist) : [];
   const crewList = job ? await db.select({ id: schema.staffMembers.id, name: schema.staffMembers.name, color: schema.staffMembers.color }).from(schema.staffMembers).where(and(eq(schema.staffMembers.businessId, b.id), eq(schema.staffMembers.active, true))) : [];
-  const tickers = [...new Set([...checklist.flatMap((i) => [i.doneById, i.returnedById]), job?.reviewedById].filter((x): x is string => Boolean(x)))];
+  const tickers = [...new Set([...checklist.flatMap((i) => [i.doneById, i.returnedById]), job?.reviewedById, job?.confirmedById].filter((x): x is string => Boolean(x)))];
   const managerNames = job ? (await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, [...managersOf(job), "00000000-0000-0000-0000-000000000000"]))).map((u) => u.name) : [];
   const tickedBy = new Map((tickers.length ? await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, tickers)) : []).map((u) => [u.id, u.name]));
   const meIds = job ? myCards : [];
@@ -109,8 +109,9 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
 
   const review = job ? reviewState(job, checklist) : null;
   const reviewBox = job && review ? (
-    <JobReview jobId={job.id} {...review} approver={!viewer && canApprove(user, job)} managers={managerNames}
-            reviewed={{ by: job.reviewedById ? tickedBy.get(job.reviewedById) ?? null : null, at: job.reviewedAt, note: job.reviewNote, when: job.reviewedAt ? job.reviewedAt.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null }} />
+    <JobReview jobId={job.id} {...review} me={{ check: !viewer && canCheck(user, job), confirm: !viewer && canConfirm(user), both: !viewer && confirmsBoth(user, job) }} managers={managerNames}
+      reviewed={{ by: job.reviewedById ? tickedBy.get(job.reviewedById) ?? null : null, note: job.reviewNote, when: job.reviewedAt ? job.reviewedAt.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null }}
+      confirmed={{ by: job.confirmedById ? tickedBy.get(job.confirmedById) ?? null : null, note: job.confirmNote, when: job.confirmedAt ? job.confirmedAt.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null }} />
   ) : null;
 
   return (
@@ -157,7 +158,7 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
         </section>
       )}
 
-      {review?.stage === "ready" && <section className="card" id="review">{reviewBox}</section>}
+      {(review?.stage === "ready" || review?.stage === "checked") && <section className="card" id="review">{reviewBox}</section>}
 
       {customerWaiting && (
         <a href="#customer" className={`card block border-accent/50 text-sm ${unseen ? "bg-accent/10" : ""}`}>
@@ -240,7 +241,7 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
             </div>
             {!isCrew(user) && <Link className="shrink-0 text-xs text-accent hover:underline" href={`/b/${b.slug}/jobs/${job.id}`}>Edit the plan →</Link>}
           </div>
-          {review?.stage !== "ready" && reviewBox}
+          {review?.stage !== "ready" && review?.stage !== "checked" && reviewBox}
           {managing && window && <JobWindowForm slug={b.slug} jobId={job.id} start={window.from} end={window.to} workHours={job.workHours} quoteHours={needed?.fromQuote ? needed.hours : null} />}
           {checklist.some((i) => i.startDate) && <PlanGantt list={checklist} staff={crewList} today={localDay(new Date(), tz)} from={window?.from} to={window?.to} />}
           <JobChecklist perPerson={perPerson} hours={needed ? { needed: needed.hours, booked, editHref: managing ? "#crew" : undefined } : null} jobCrew={jobCrew} jobId={job.id} list={checklist} canEdit={managing} people={tickedBy} staff={crewList} meStaffIds={meIds} replies={replies} slug={b.slug} tz={tz} reviewer={!viewer && canApprove(user, job)} />

@@ -248,10 +248,13 @@ export const jobs = pgTable(
     // e.g. "J-APC-1001": set automatically by the database when the job is created (see migration 0025).
     number: text("number"),
     status: jobStatus("status").notNull().default("scheduled"),
-    // The manager's final check of the work (approve and complete).
+    // Two checks once the checklist is done: the manager checks the work (reviewed_*), then the owner confirms the job is done (confirmed_*), which completes it.
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
     reviewedById: uuid("reviewed_by_id").references(() => users.id, { onDelete: "set null" }),
     reviewNote: text("review_note"),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    confirmedById: uuid("confirmed_by_id").references(() => users.id, { onDelete: "set null" }),
+    confirmNote: text("confirm_note"),
     contractValue: integer("contract_value").notNull().default(0),
     estimatedCost: integer("estimated_cost").notNull().default(0),
     actualCost: integer("actual_cost").notNull().default(0),

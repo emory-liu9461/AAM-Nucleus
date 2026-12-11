@@ -11,7 +11,7 @@ import { addDays as addDay, atLocal, businessTz, localDay } from "@/lib/calendar
 import { bookingNote, syncChecklistBookings, workedDays } from "@/lib/checklist-bookings";
 import { DEFAULT_PREP, usualTravel } from "@/lib/travel";
 import { postTeamNote } from "@/lib/team-chat";
-import { afterCompleted, canApprove, noteIfReady } from "@/lib/job-review";
+import { afterCompleted, canApprove, canCheck, canConfirm, confirmsBoth, noteIfReady } from "@/lib/job-review";
 
 /*
  * Crew checklist and plan (the checklist is the crew's instructions). Anyone who can open the job
@@ -91,6 +91,8 @@ export async function toggleItem(jobId: string, itemId: string, form: FormData) 
     .set(it.doneAt ? { doneAt: null, doneById: null } : { doneAt: new Date(), doneById: (await getSession())?.viewer ? null : w.user.id, returnedAt: null, ...(note ? { note } : {}) })
     .where(eq(items.id, itemId));
   if (!it.doneAt) await noteIfReady(w.business, w.job!, w.lead?.id ?? null);
+  // Un-ticking an item after the manager's check: the work needs checking again.
+  else if (w.job!.reviewedAt && w.job!.status !== "completed") await db.update(schema.jobs).set(UNCHECKED).where(eq(schema.jobs.id, jobId));
   done(w);
 }
 
@@ -129,16 +131,28 @@ export async function signOffItem(jobId: string, itemId: string, input: { finish
   return { ok: `Signed off${pics}.` };
 }
 
-/* ---------- the manager's final check ---------- */
+/* ---------- two checks: the manager checks the work, the owner confirms it's done ---------- */
 
-async function approver(jobId: string) {
+const UNCHECKED = { reviewedAt: null, reviewedById: null, reviewNote: null };
+const UNCONFIRMED = { confirmedAt: null, confirmedById: null, confirmNote: null };
+
+async function reviewer(jobId: string, may: (w: Awaited<ReturnType<typeof access>>) => boolean, who: string) {
   const w = await access(jobId);
-  if ((await getSession())?.viewer) throw new Error("You're previewing another role. Sign in as the manager to check the work.");
-  if (!canApprove(w.user, w.job!)) throw new Error("Only this job's managers (or an owner or manager) can check the work and complete the job.");
+  if ((await getSession())?.viewer) throw new Error("You're previewing another role. Sign in as yourself to check the work.");
+  if (!may(w)) throw new Error(who);
   return w;
 }
+const approver = (jobId: string) => reviewer(jobId, (w) => canApprove(w.user, w.job!), "Only this job's managers or an owner can check the work.");
 
-/** Send an item back to the crew: it's un-ticked, with what to fix. */
+async function openItems(jobId: string) {
+  const list = await db.select({ doneAt: items.doneAt }).from(items).where(eq(items.jobId, jobId));
+  return list.filter((i) => !i.doneAt).length;
+}
+const openError = (open: number, what: string) =>
+  ({ error: `${open} checklist item${open === 1 ? " isn't" : "s aren't"} done. Send ${open === 1 ? "it" : "them"} back to the crew, or tick “${what}”.` });
+const notTicked = (open: number) => (open ? ` (${open} item${open === 1 ? "" : "s"} not ticked.)` : "");
+
+/** Send an item back to the crew: it's un-ticked, with what to fix. The work needs checking again. */
 export async function sendBackItem(jobId: string, itemId: string, _: FormState, form: FormData): Promise<FormState> {
   const w = await approver(jobId);
   const why = String(form.get("why") ?? "").trim().slice(0, 500);
@@ -146,25 +160,52 @@ export async function sendBackItem(jobId: string, itemId: string, _: FormState, 
   const [it] = await db.select().from(items).where(and(eq(items.id, itemId), eq(items.jobId, jobId)));
   if (!it) return { error: "That item is gone. Refresh the page." };
   await db.update(items).set({ doneAt: null, doneById: null, returnedAt: new Date(), returnedNote: why, returnedById: w.user.id }).where(eq(items.id, itemId));
-  if (w.job!.status === "completed") await db.update(schema.jobs).set({ status: "in_progress", reviewedAt: null }).where(eq(schema.jobs.id, jobId));
+  await db.update(schema.jobs).set({ ...UNCHECKED, ...UNCONFIRMED, ...(w.job!.status === "completed" ? { status: "in_progress" as const } : {}) }).where(eq(schema.jobs.id, jobId));
   await postTeamNote(w.business.id, { jobId, leadId: w.lead?.id ?? null }, `↩️ ${w.user.name} sent back "${it.label}": ${why}`);
   done(w);
   revalidatePath("/chat");
   return { ok: "Sent back to the crew." };
 }
 
-/** The manager approves the work and completes the job (the customer gets the completed message and review link). */
-export async function completeJob(jobId: string, _: FormState, form: FormData): Promise<FormState> {
-  const w = await approver(jobId);
+/** Step 1: the manager has checked the work. Next, the owner confirms the job is done. */
+export async function checkWork(jobId: string, _: FormState, form: FormData): Promise<FormState> {
+  const w = await reviewer(jobId, (w) => canCheck(w.user, w.job!), "Only this job's managers can check the work.");
   const job = w.job!;
   if (job.status === "completed") return { error: "This job is already complete." };
-  const list = await db.select({ doneAt: items.doneAt }).from(items).where(eq(items.jobId, jobId));
-  const open = list.filter((i) => !i.doneAt).length;
-  if (open && form.get("anyway") !== "on") return { error: `${open} checklist item${open === 1 ? " isn't" : "s aren't"} done. Send ${open === 1 ? "it" : "them"} back to the crew, or tick “Complete anyway”.` };
+  if (job.reviewedAt) return { error: "The work is already checked. It's waiting for the owner to confirm." };
+  const open = await openItems(jobId);
+  if (open && form.get("anyway") !== "on") return openError(open, "Mark it checked anyway");
+  const note = String(form.get("note") ?? "").trim().slice(0, 1000) || null;
+  await db.update(schema.jobs).set({ reviewedAt: new Date(), reviewedById: w.user.id, reviewNote: note }).where(eq(schema.jobs.id, jobId));
+  await postTeamNote(w.business.id, { jobId, leadId: w.lead?.id ?? null }, `🔎 ${w.user.name} checked the work.${notTicked(open)}${note ? ` ${note}` : ""} Waiting for the owner to confirm the job is done.`);
+  done(w);
+  revalidatePath("/chat");
+  return { ok: "Work checked. The owner confirms the job is done next." };
+}
+
+/**
+ * Step 2: the owner confirms the job is done and completes it (the customer gets the completed
+ * message and review link). Needs the manager's check first, unless the owner manages the job
+ * (or nobody does), or ticks "without the manager's check".
+ */
+export async function completeJob(jobId: string, _: FormState, form: FormData): Promise<FormState> {
+  const w = await reviewer(jobId, (w) => canConfirm(w.user), "Only an owner can confirm the job is done.");
+  const job = w.job!;
+  if (job.status === "completed") return { error: "This job is already complete." };
+  const both = confirmsBoth(w.user, job);
+  const skip = !job.reviewedAt && !both;
+  if (skip && form.get("skip") !== "on") return { error: "The manager hasn't checked the work yet. Wait for their check, or tick “Without the manager's check”." };
+  const open = await openItems(jobId);
+  if (open && form.get("anyway") !== "on") return openError(open, "Complete anyway");
   const note = String(form.get("note") ?? "").trim().slice(0, 1000) || null;
   const today = localDay(new Date(), businessTz(w.business));
-  await db.update(schema.jobs).set({ status: "completed", endDate: today, reviewedAt: new Date(), reviewedById: w.user.id, reviewNote: note }).where(eq(schema.jobs.id, jobId));
-  await postTeamNote(w.business.id, { jobId, leadId: w.lead?.id ?? null }, `✅ ${w.user.name} checked the work and completed the job.${open ? ` (${open} item${open === 1 ? "" : "s"} not ticked.)` : ""}${note ? ` ${note}` : ""}`);
+  const now = new Date();
+  await db
+    .update(schema.jobs)
+    .set({ status: "completed", endDate: today, confirmedAt: now, confirmedById: w.user.id, confirmNote: note, ...(job.reviewedAt ? {} : { reviewedAt: both ? now : null, reviewedById: both ? w.user.id : null }) })
+    .where(eq(schema.jobs.id, jobId));
+  const how = job.reviewedAt ? "confirmed the job is done" : both ? "checked the work and confirmed the job is done" : "confirmed the job is done without the manager's check";
+  await postTeamNote(w.business.id, { jobId, leadId: w.lead?.id ?? null }, `✅ ${w.user.name} ${how}. Job complete.${notTicked(open)}${note ? ` ${note}` : ""}`);
   await afterCompleted(w.business, jobId, w.user.id);
   done(w);
   revalidatePath("/chat");
@@ -172,10 +213,19 @@ export async function completeJob(jobId: string, _: FormState, form: FormData): 
   return { ok: "Job complete. The customer gets the completed message and review link (if those are on in Settings)." };
 }
 
-/** Undo a completion: back to In progress. */
+/** Undo the manager's check (before the owner confirms). */
+export async function uncheckWork(jobId: string) {
+  const w = await approver(jobId);
+  if (w.job!.status === "completed" || !w.job!.reviewedAt) return;
+  await db.update(schema.jobs).set(UNCHECKED).where(eq(schema.jobs.id, jobId));
+  await postTeamNote(w.business.id, { jobId, leadId: w.lead?.id ?? null }, `${w.user.name} took back the manager's check.`);
+  done(w);
+}
+
+/** Undo a completion: back to In progress, both checks cleared. */
 export async function reopenJob(jobId: string) {
   const w = await approver(jobId);
-  await db.update(schema.jobs).set({ status: "in_progress", reviewedAt: null }).where(eq(schema.jobs.id, jobId));
+  await db.update(schema.jobs).set({ status: "in_progress", ...UNCHECKED, ...UNCONFIRMED }).where(eq(schema.jobs.id, jobId));
   await postTeamNote(w.business.id, { jobId, leadId: w.lead?.id ?? null }, `${w.user.name} reopened the job.`);
   done(w);
 }

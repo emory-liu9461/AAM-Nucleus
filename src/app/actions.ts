@@ -242,7 +242,13 @@ export async function callContact(slug: string, contactId: string, _: { error?: 
 
 export async function updateJob(slug: string, jobId: string, form: FormData) {
   const { business: b, user } = await requireBusiness(slug);
-  const status = req(form, "status") as (typeof schema.jobStatus.enumValues)[number];
+  const asked = req(form, "status") as (typeof schema.jobStatus.enumValues)[number];
+  const [prev] = await db.select({ status: jobs.status }).from(jobs).where(and(eq(jobs.id, jobId), eq(jobs.businessId, b.id)));
+  // Only an owner confirms a job is done (the second of the two checks); others keep the job's status.
+  const status = asked === "completed" && prev?.status !== "completed" && user.role !== "owner" ? prev?.status ?? "in_progress" : asked;
+  const confirmed =
+    status === "completed" && prev?.status !== "completed" ? { confirmedAt: new Date(), confirmedById: user.id } :
+    status !== "completed" && prev?.status === "completed" ? { confirmedAt: null, confirmedById: null, confirmNote: null, reviewedAt: null, reviewedById: null, reviewNote: null } : {};
   const dates = {
     status,
     startDate: str(form, "startDate"),
@@ -261,7 +267,7 @@ export async function updateJob(slug: string, jobId: string, form: FormData) {
   const datesSet = before && (before.startDate !== dates.startDate || before.endDate !== dates.endDate) ? Boolean(dates.startDate && dates.endDate) : before?.datesSet;
   await db
     .update(jobs)
-    .set({ ...dates, ...money, ...(datesSet !== undefined ? { datesSet } : {}) })
+    .set({ ...dates, ...money, ...confirmed, ...(datesSet !== undefined ? { datesSet } : {}) })
     .where(and(eq(jobs.id, jobId), eq(jobs.businessId, b.id)));
   await redatePlan(jobId);
   // Just finished: the customer workflow's "completed" message (with the review link), or,

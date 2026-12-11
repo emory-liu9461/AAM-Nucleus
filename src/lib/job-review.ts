@@ -7,19 +7,40 @@ import { reviewSettings, sendReviewRequest } from "./reviews";
 import { sendCompleted, workflowSettings } from "./workflow";
 
 /*
- * The final check: once every checklist item is done, the job's managers check the work. They
- * send items back to the crew (with what to fix) or approve the work and complete the job.
+ * Two checks once every checklist item is done:
+ *   1. The manager checks the work: sends items back to the crew (with what to fix), or marks the work checked.
+ *   2. The owner confirms the job is done, which completes it (and sends the customer the completed message).
+ * An owner who manages the job, or a job with no managers, takes both steps in one.
  */
 
-/** Who can approve the work and complete the job: its managers, and owners and managers in the office. */
-export const canApprove = (user: Pick<User, "id" | "role">, job: Pick<Job, "managerId" | "managerIds">) =>
-  managersOf(job).includes(user.id) || user.role === "owner" || user.role === "manager";
+type Who = Pick<User, "id" | "role">;
+type Managed = Pick<Job, "managerId" | "managerIds">;
 
-export function reviewState(job: Pick<Job, "status">, list: Pick<ChecklistItem, "doneAt">[]) {
+/** Step 1: the job's managers, and managers in the office. */
+export const canCheck = (user: Who, job: Managed) => managersOf(job).includes(user.id) || user.role === "manager";
+/** Step 2: owners. */
+export const canConfirm = (user: Who) => user.role === "owner";
+/** An owner who manages the job (or a job nobody manages) checks and confirms in one step. */
+export const confirmsBoth = (user: Who, job: Managed) => canConfirm(user) && (managersOf(job).includes(user.id) || managersOf(job).length === 0);
+/** Can check the work at all (send items back, reopen). */
+export const canApprove = (user: Who, job: Managed) => canCheck(user, job) || canConfirm(user);
+
+export type ReviewStage = "working" | "ready" | "checked" | "completed";
+
+export function reviewState(job: Pick<Job, "status" | "reviewedAt">, list: Pick<ChecklistItem, "doneAt">[]) {
   const total = list.length;
   const done = list.filter((i) => i.doneAt).length;
-  if (job.status === "completed") return { stage: "completed" as const, done, total };
-  return { stage: total > 0 && done === total ? ("ready" as const) : ("working" as const), done, total };
+  const stage: ReviewStage =
+    job.status === "completed" ? "completed" : job.reviewedAt ? "checked" : total > 0 && done === total ? "ready" : "working";
+  return { stage, done, total };
+}
+
+/** What this person should do next on the job, if anything: "check" (step 1) or "confirm" (step 2). */
+export function nextStepFor(user: Who, job: Managed, stage: ReviewStage) {
+  if (stage === "ready" && confirmsBoth(user, job)) return "both" as const;
+  if (stage === "ready" && canCheck(user, job)) return "check" as const;
+  if (stage === "checked" && canConfirm(user)) return "confirm" as const;
+  return null;
 }
 
 /** After an item is ticked: if that finished the checklist, tell the managers in the team chat (once). */
@@ -29,8 +50,8 @@ export async function noteIfReady(b: Business, job: Job, leadId: string | null) 
   if (reviewState(job, list).stage !== "ready") return;
   const ids = managersOf(job);
   const names = ids.length ? (await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users)).filter((u) => ids.includes(u.id)).map((u) => u.name) : [];
-  const who = names.length ? names.join(" or ") : "a manager";
-  await postTeamNote(b.id, { jobId: job.id, leadId }, `📋 All ${list.length} checklist items are done. Ready for ${who} to check the work and complete the job.`);
+  const next = names.length ? `${names.join(" or ")} to check the work, then the owner confirms the job is done` : "the owner to check the work and confirm the job is done";
+  await postTeamNote(b.id, { jobId: job.id, leadId }, `📋 All ${list.length} checklist items are done. Ready for ${next}.`);
 }
 
 /** The job is finished: the customer workflow's "completed" message (with the review link), or the plain review request. */
