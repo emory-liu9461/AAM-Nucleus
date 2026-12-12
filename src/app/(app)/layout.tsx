@@ -24,7 +24,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </main>
     );
   }
-  const { user, businesses, viewer } = await requireSession();
+  const { user, businesses, viewer, previewPerson } = await requireSession();
   if (isCrew(user)) {
     const path = (await headers()).get("x-nucleus-path") ?? "/";
     if (!CREW_PATHS.some((p) => path === p || path.startsWith(p + "/"))) redirect("/field");
@@ -36,7 +36,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   ]);
   return (
     <>
-      {viewer && <ViewAsBanner role={user.role} />}
+      {viewer && <ViewAsBanner role={user.role} person={previewPerson} />}
       <div className="flex min-h-screen flex-col md:flex-row">
         <Sidebar businesses={businesses} user={user} unread={unread} chatUnread={chatUnread} fieldWaiting={fieldWaiting} previewing={Boolean(viewer)} />
         <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>

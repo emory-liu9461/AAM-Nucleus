@@ -6,7 +6,7 @@ import { db, schema } from "@/db";
 import type { Business, Role, User } from "@/db/schema";
 import { SESSION_COOKIE, verifySession } from "./auth";
 
-const { users, businesses, userBusinesses } = schema;
+const { users, businesses, userBusinesses, staffMembers } = schema;
 
 /*
  * What each role can do. Owners: everything. Managers: full access to their
@@ -55,7 +55,33 @@ export const isPreviewRole = (r: unknown): r is PreviewRole => PREVIEW_ROLES.inc
  * `viewer` is set while an owner previews a role: it's the owner, and `user` is the owner with that
  * role (so it sees that role's menus and permissions over all the owner's businesses).
  */
-export type Session = { user: User; businesses: Business[]; viewer?: User };
+export type Session = { user: User; businesses: Business[]; viewer?: User; previewPerson?: string };
+
+/**
+ * "View as" one person: the cookie holds `user:<id>` (someone with a login) or `staff:<id>` (a crew
+ * card with no login yet, seen as crew). Returns who to show, or null if it doesn't check out.
+ */
+export const PERSON_PREVIEW = /^(user|staff):([0-9a-f-]{36})$/;
+async function previewOf(cookie: string): Promise<{ user: User; businesses: Business[] } | null> {
+  const m = cookie.match(PERSON_PREVIEW);
+  if (!m) return null;
+  if (m[1] === "user") {
+    const [u] = await db.select().from(users).where(eq(users.id, m[2]));
+    if (!u || !u.active || u.role === "owner") return null;
+    const bs = await businessesFor(u);
+    return bs.length ? { user: u, businesses: bs } : null;
+  }
+  const [row] = await db
+    .select({ st: staffMembers, b: businesses })
+    .from(staffMembers)
+    .innerJoin(businesses, eq(businesses.id, staffMembers.businessId))
+    .where(and(eq(staffMembers.id, m[2]), eq(staffMembers.active, true), eq(businesses.archived, false)));
+  if (!row?.st.email) return null;
+  // A crew card without a login: shown as crew, matched to their bookings by email (as they would be).
+  const now = new Date();
+  const u = { id: row.st.id, name: row.st.name, email: row.st.email, passwordHash: "", role: "crew", active: true, sessionVersion: 0, createdAt: now, canSendQuotes: false } as unknown as User;
+  return { user: u, businesses: [row.b] };
+}
 
 /** The signed-in person themselves, ignoring any "View as" preview. */
 export const getRealUser = cache(async (): Promise<User | null> => {
@@ -72,6 +98,10 @@ export const getSession = cache(async (): Promise<Session | null> => {
   if (!real) return null;
   const all = await businessesFor(real);
   const as = real.role === "owner" ? (await cookies()).get(VIEW_AS_COOKIE)?.value : undefined;
+  if (as && PERSON_PREVIEW.test(as)) {
+    const p = await previewOf(as);
+    if (p) return { ...p, viewer: real, previewPerson: p.user.name };
+  }
   if (isPreviewRole(as)) {
     const name = { manager: "Manager", staff: "Staff", crew: "Crew" }[as];
     return { user: { ...real, role: as, name: `${name} preview`, canSendQuotes: as === "manager" }, businesses: all, viewer: real };

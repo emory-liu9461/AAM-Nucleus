@@ -240,11 +240,14 @@ The website sends one small, cookie-free beacon per page view to `POST /api/publ
 
 ## Field app and team chat
 
+- **View as a particular person (owners).** Team → See Nucleus as someone else → **View as a person**: pick anyone with a login (or a crew card with an email but no login yet) and see Nucleus exactly as they do: their businesses, the jobs they're booked on and their tasks for the day. Crew land in the Field app, office people on Messages. Like the role preview it's read-only, and owners can't be previewed.
+
 Workers get their own area for when they're out on a job: **Field app** and **Team chat**, under *Team* in the sidebar.
 
 - **Give a worker a login:** Team → add them with the **Crew** role and the businesses they work for. Crew only see the field app, team chat and their account (no leads, prices, invoices or Messages).
 - **Link them to the schedule:** add them on the business's **Crew** page with the same email they sign in with. That's how Nucleus knows which visits are theirs.
 - **Assign them:** on a request, the **Site visit and team** card books a site visit and assigns people (they get a calendar invite). Job work is assigned from **Schedule** as before.
+- **Checking off a task: picture, note, time.** Tapping a task's box doesn't tick it straight away: it opens three steps (1 📷 take a picture of the finished work, 2 📝 leave a note, 3 🕘 the completion time, which defaults to the nearest half hour) and **✓ Confirm check off**. The picture and note are optional (not every task can be photographed); the time is required. Unticking a done task is still one tap.
 - **Your tasks today.** Each crew member signs in to their own Field app: it lists only the jobs they're booked on, and a **Your tasks today** card with the checklist items they do today across those jobs (their own, plus shared ones, never the ones they were unticked from), with how many are done. A crew member can't open a job they're not on.
 - **One card per task on the Field schedule.** When several people have the same task at the same time (same kind, hours, title and notes), it's one card listing everyone. A task is only split per person when it differs for them.
 - **Each day's checklist on the Field schedule (owners and managers).** Owners, managers and the job's own managers see, under each day, that day's checklist items: which are checked off, by whom and when, and which are still open or were sent back. Plain crew don't see this box.

@@ -5,7 +5,7 @@ import type { Business, Role } from "@/db/schema";
 import { createUser, resetUserPassword, setUserActive, updateUser } from "@/app/auth-actions";
 import { ActionForm } from "@/components/ActionForm";
 import { fmtDate, label } from "@/lib/format";
-import { ViewAsPicker } from "@/components/ViewAs";
+import { ViewAsPerson, ViewAsPicker } from "@/components/ViewAs";
 import { ROLE_INFO, can, homeFor, requireSession } from "@/lib/session";
 import { emailsOnCrew } from "@/lib/crew-link";
 
@@ -23,6 +23,16 @@ export default async function TeamPage() {
   const owner = session.user.role === "owner";
   const biz = session.businesses;
   const bizName = Object.fromEntries(biz.map((b) => [b.id, b]));
+  // Everyone the owner can see Nucleus as: people with a login (not owners), then crew cards with an
+  // email but no login yet (seen as crew).
+  const logins = new Set(people.map((p) => p.email.toLowerCase()));
+  const cards = owner
+    ? await db.select({ id: schema.staffMembers.id, name: schema.staffMembers.name, email: schema.staffMembers.email, businessId: schema.staffMembers.businessId }).from(schema.staffMembers).where(sql`${schema.staffMembers.active} and ${schema.staffMembers.email} is not null`).orderBy(asc(schema.staffMembers.name))
+    : [];
+  const previewable = [
+    ...people.filter((p) => p.active && p.role !== "owner" && access.some((a) => a.userId === p.id)).map((p) => ({ value: `user:${p.id}`, label: `${p.name} (${label(p.role)})` })),
+    ...cards.filter((c) => c.email && !logins.has(c.email.toLowerCase()) && biz.some((b) => b.id === c.businessId)).map((c) => ({ value: `staff:${c.id}`, label: `${c.name} (Crew card, no login yet · ${biz.find((b) => b.id === c.businessId)?.name ?? ""})` })),
+  ];
   const accessOf = (userId: string) => access.filter((a) => a.userId === userId).map((a) => a.businessId);
 
   return (
@@ -49,6 +59,10 @@ export default async function TeamPage() {
           <h2 className="text-sm font-semibold">See Nucleus as someone else</h2>
           <p className="text-sm text-muted">Preview the menus, pages and permissions each role gets, across all your businesses. It&apos;s read-only, so nothing is saved or sent while you look around.</p>
           <ViewAsPicker />
+          <div className="border-t border-line pt-3">
+            <ViewAsPerson people={previewable} />
+            <p className="mt-1 text-xs text-muted">See exactly what one person sees: their businesses, the jobs they&apos;re booked on and their tasks for the day.</p>
+          </div>
         </section>
       )}
 

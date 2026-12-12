@@ -6,8 +6,8 @@ import { signOffItem } from "@/app/checklist-actions";
 import { uploadJobPhotos } from "./upload-photos";
 
 /**
- * Sign off one checklist item: photos of the finished work (taken with the phone's camera or picked),
- * when it was finished and a note. Photos upload first, then the item is ticked with them.
+ * Check off one checklist item in three steps: a picture of the finished work (the phone's camera or
+ * a picked photo), a note, and the completion time; then confirm. Photos upload first, then the item is ticked with them.
  */
 export function SignOffForm({ slug, jobId, itemId, label, at, done }: { slug: string; jobId: string; itemId: string; label: string; at: string; done: boolean }) {
   const router = useRouter();
@@ -32,18 +32,21 @@ export function SignOffForm({ slug, jobId, itemId, label, at, done }: { slug: st
   }
 
   return (
-    <form onSubmit={onSubmit} className="mt-2 grid min-w-0 gap-2 sm:grid-cols-2" aria-label={`Sign off ${label}`}>
-      <label className="field min-w-0">Finished at
-        <input className="input w-full min-w-0" type="datetime-local" name="finishedAt" defaultValue={at} step={60} required />
-      </label>
-      <label className="field min-w-0">Photos of the finished work
+    <form onSubmit={onSubmit} className="mt-2 min-w-0 space-y-2.5 rounded-lg border border-line bg-bg/40 p-2.5" aria-label={`Sign off ${label}`} data-signoff-steps>
+      <label className="field min-w-0" data-signoff-step="photo">
+        <span className="font-semibold"><span className="mr-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-accent text-[11px] text-white">1</span>📷 Take a picture of the finished work</span>
         <input className="w-full min-w-0 text-sm" type="file" name="photos" accept="image/jpeg,image/png,image/webp,image/heic" capture="environment" multiple />
       </label>
-      <label className="field min-w-0 sm:col-span-2">Note (optional)
+      <label className="field min-w-0" data-signoff-step="note">
+        <span className="font-semibold"><span className="mr-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-accent text-[11px] text-white">2</span>📝 Leave a note</span>
         <input className="input w-full min-w-0" name="note" maxLength={500} placeholder="e.g. Customer approved the colour on the east wall" />
       </label>
-      <div className="flex items-center gap-3 sm:col-span-2">
-        <button className="btn" disabled={state.busy}>{state.busy ? state.msg : done ? "Update sign-off" : "✓ Sign off"}</button>
+      <label className="field min-w-0" data-signoff-step="time">
+        <span className="font-semibold"><span className="mr-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-accent text-[11px] text-white">3</span>🕘 Completion time</span>
+        <input className="input w-full min-w-0" type="datetime-local" name="finishedAt" defaultValue={at} step={60} required />
+      </label>
+      <div className="flex flex-wrap items-center gap-3">
+        <button className="btn" disabled={state.busy}>{state.busy ? state.msg : done ? "Update sign-off" : "✓ Confirm check off"}</button>
         {state.error && <span className="text-sm text-bad" role="alert">{state.error}</span>}
         {state.ok && <span className="text-sm text-good">{state.ok}</span>}
       </div>

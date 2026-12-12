@@ -1,5 +1,6 @@
 import type { ChecklistItem, StaffMember } from "@/db/schema";
 import { ActionForm } from "@/components/ActionForm";
+import { OpenSignOff } from "./OpenSignOff";
 import { SignOffForm } from "@/components/SignOffForm";
 import { addItems, fillHours, removeItem, saveList, sendBackItem, toggleItem, updateItem } from "@/app/checklist-actions";
 import { HALF_HOURS, SECTIONS, SECTION_COLORS, checklistProgress, hm12, itemCrew, planOrder } from "@/lib/checklist";
@@ -208,15 +209,19 @@ export function JobChecklist({
                 return (
                   <li key={i.id} className={`rounded-lg border px-2.5 py-2 ${i.doneAt ? "border-line bg-bg/60" : mine ? "border-accent/50 bg-accent/5" : "border-line"}`}>
                     <div className="flex items-start gap-2.5">
+                      {slug && !i.doneAt ? (
+                        <div className="pt-0.5"><OpenSignOff itemId={i.id} label={i.label} /></div>
+                      ) : (
                       <form action={toggleItem.bind(null, jobId, i.id)} className="pt-0.5">
-                        <button
-                          className={`flex h-6 w-6 items-center justify-center rounded-md border-2 text-sm font-bold ${i.doneAt ? "border-good bg-good text-white" : "border-line bg-panel hover:border-good"}`}
-                          aria-label={i.doneAt ? `Mark "${i.label}" not done` : `Mark "${i.label}" done`}
-                          title={i.doneAt ? "Mark not done" : "Mark done"}
-                        >
-                          {i.doneAt ? "✓" : ""}
-                        </button>
-                      </form>
+                          <button
+                            className={`flex h-6 w-6 items-center justify-center rounded-md border-2 text-sm font-bold ${i.doneAt ? "border-good bg-good text-white" : "border-line bg-panel hover:border-good"}`}
+                            aria-label={i.doneAt ? `Mark "${i.label}" not done` : `Mark "${i.label}" done`}
+                            title={i.doneAt ? "Mark not done" : "Mark done"}
+                          >
+                            {i.doneAt ? "✓" : ""}
+                          </button>
+                        </form>
+                      )}
                       <div className="min-w-0 flex-1">
                         <div className={i.doneAt ? "text-muted line-through" : "font-medium"}>
                           <span className="mr-1.5 font-mono text-xs text-muted">{n}.</span>
@@ -260,8 +265,8 @@ export function JobChecklist({
                         )}
                         {slug && itemKind(i) === "materials" && <a href="#receipts" className="mt-1 inline-block text-xs font-medium text-accent hover:underline">🧾 Add the receipt for this pickup</a>}
                         {slug && (
-                          <details className="mt-1 text-xs">
-                            <summary className="cursor-pointer font-medium text-accent">{i.doneAt ? "Add photos or change the finish time" : "📷 Sign off with a photo and time"}</summary>
+                          <details className="mt-1 text-xs" id={`signoff-${i.id}`} data-signoff={i.id}>
+                            <summary className="cursor-pointer font-medium text-accent">{i.doneAt ? "Add photos or change the finish time" : "☑️ Check off: 📷 picture · 📝 note · 🕘 time"}</summary>
                             <SignOffForm slug={slug} jobId={jobId} itemId={i.id} label={i.label} at={local(i.doneAt ?? nearestHalfHour())} done={Boolean(i.doneAt)} />
                           </details>
                         )}

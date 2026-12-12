@@ -18,7 +18,7 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
   const crew = isCrew(s.user);
   const linked = (await myStaffIds(s.user, s.businesses)).length > 0;
   // An owner previewing the Crew role isn't on any crew, so they see every crew's work.
-  const view = crew ? (s.viewer ? "all" : "mine") : ((await searchParams).view ?? (linked ? "mine" : "all"));
+  const view = crew ? (s.viewer && !s.previewPerson ? "all" : "mine") : ((await searchParams).view ?? (linked ? "mine" : "all"));
   const tz = s.businesses[0] ? businessTz(s.businesses[0]) : "America/Toronto";
   const today = localDay(new Date(), tz);
   const from = atLocal(today, "00:00", tz);
