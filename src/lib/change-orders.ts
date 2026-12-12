@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Business, ChangeOrder, Contact, Job, User } from "@/db/schema";
 import { moneyExact } from "./format";
@@ -33,7 +33,8 @@ export const changeOrdersForJob = (jobId: string) => db.select().from(changeOrde
 
 /** The accepted quote's total plus approved change orders (incl. tax), for "revised total" lines. */
 export async function revisedTotal(jobId: string) {
-  const [q] = await db.select({ total: quotes.total }).from(quotes).where(and(eq(quotes.jobId, jobId), eq(quotes.status, "accepted")));
+  // The latest accepted quote: a price change replaces the original.
+  const [q] = await db.select({ total: quotes.total }).from(quotes).where(and(eq(quotes.jobId, jobId), eq(quotes.status, "accepted"))).orderBy(desc(quotes.acceptedAt)).limit(1);
   const cos = await db.select({ amount: changeOrders.amount }).from(changeOrders).where(and(eq(changeOrders.jobId, jobId), eq(changeOrders.status, "accepted")));
   const extra = cos.reduce((s, c) => s + c.amount, 0);
   return { quoteTotal: q?.total ?? null, changes: extra, total: q ? q.total + extra : null };

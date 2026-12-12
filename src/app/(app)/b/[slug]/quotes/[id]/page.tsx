@@ -160,7 +160,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
       )}
 
       {q.jobId && (
-        <section className="card space-y-2">
+        <section className="card space-y-2" id="change-orders">
           <div className="card-title mb-0">Change orders</div>
           <p className="text-xs text-muted">Extras (or credits) the customer agreed to during the job. Approved ones add to the job&apos;s total and go on the next invoice.</p>
           <ChangeOrders jobId={q.jobId} list={await changeOrdersForJob(q.jobId)} canSend={canSendChangeOrders(user)} meId={user.id} b={b} c={c} totals={await revisedTotal(q.jobId)} />

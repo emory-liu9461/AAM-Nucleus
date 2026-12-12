@@ -20,6 +20,7 @@ import { PlanGantt } from "@/components/PlanGantt";
 import { addTimeline, fillTimeline, saveAsTemplate } from "@/app/checklist-actions";
 import { setJobManager } from "@/app/staff-actions";
 import { reviseJobPrice } from "@/app/quote-actions";
+import { changeOrdersForJob } from "@/lib/change-orders";
 import { JobWindowForm } from "@/components/JobWindowForm";
 import { canPlan, managersOf } from "@/lib/field";
 import { syncActualCost } from "@/lib/job-costing";
@@ -76,6 +77,12 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
     ? await db.select({ id: schema.quotes.id, number: schema.quotes.number, status: schema.quotes.status, price: schema.quotes.price }).from(schema.quotes)
         .where(and(eq(schema.quotes.jobId, job.id), eq(schema.quotes.revisesJob, true), inArray(schema.quotes.status, ["draft", "approved", "sent"]))).orderBy(desc(schema.quotes.createdAt)).limit(1)
     : [];
+  // Change orders on the job (extras or credits), shown under the price; managed on the job's quote.
+  const cos = money ? (await changeOrdersForJob(job.id)).filter((x) => x.status !== "void") : [];
+  const [jobQuote] = money && cos.length
+    ? await db.select({ id: schema.quotes.id }).from(schema.quotes).where(and(eq(schema.quotes.jobId, job.id), eq(schema.quotes.status, "accepted"))).orderBy(desc(schema.quotes.acceptedAt)).limit(1)
+    : [];
+  const coAccepted = cos.filter((x) => x.status === "accepted").reduce((sum, x) => sum + x.subtotal, 0);
   const costing = await syncActualCost(job, tz);
   const costBy = [...new Set(costing.costs.map((x) => x.createdById).filter((x): x is string => Boolean(x)))];
   const costNames = new Map((costBy.length ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, costBy)) : []).map((u) => [u.id, u.name]));
@@ -160,6 +167,26 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
                 </>
               )}
             </dl>
+            {cos.length > 0 && (
+              <div className="order-last w-full border-t border-line pt-2 group-open:hidden" data-change-orders-row={cos.length}>
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span className="text-xs text-muted">Change orders</span>
+                  <span className="text-xs">Contract with approved changes: <b data-contract-with-changes>{dollars(job.contractValue + coAccepted)}</b> <span className="text-muted">before tax</span></span>
+                </div>
+                <ul className="mt-1 flex flex-wrap gap-1.5">
+                  {cos.map((x) => (
+                    <li key={x.id} data-co={x.status}>
+                      <Link href={jobQuote ? `/b/${b.slug}/quotes/${jobQuote.id}#change-orders` : "#"} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs hover:underline ${x.status === "accepted" ? "border-good/50 bg-good/10" : x.status === "declined" ? "border-line text-muted line-through" : "border-accent/50 bg-accent/10"}`}>
+                        <span className="font-mono">{x.number.replace(/^.*-(CO\d+)$/, "$1")}</span>
+                        <span>{x.title}</span>
+                        <b>{x.subtotal < 0 ? "−" : "+"}{dollars(Math.abs(x.subtotal))}</b>
+                        <span className="text-muted">· {x.status === "accepted" ? "approved" : x.status === "proposed" ? "not sent yet" : x.status === "sent" ? "waiting for the customer" : "declined"}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <span className="btn-ghost ml-auto group-open:hidden" data-edit-details>✏️ Edit</span>
             <span className="ml-auto hidden text-sm text-accent group-open:inline">Cancel</span>
           </summary>
