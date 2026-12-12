@@ -110,8 +110,21 @@ export async function winLead(b: Business, leadId: string, opts: { userId?: stri
 }
 
 /** The customer accepted the quote online: win the lead, create the job, tell the team. */
+/** A new price for a booked job is approved by an owner, or a manager who didn't make it. */
+export const canApproveRevision = (user: { id: string; role: string }, q: { revisesJob: boolean; createdById: string | null }) =>
+  !q.revisesJob || user.role === "owner" || q.createdById !== user.id;
+
 export async function acceptQuote(b: Business, q: Quote) {
   if (q.status === "accepted") return q.jobId;
+  if (q.revisesJob && q.jobId) {
+    // A new price for a booked job: the job's contract follows the quote the customer accepted.
+    const [was] = await db.select({ contractValue: schema.jobs.contractValue, name: schema.jobs.name }).from(schema.jobs).where(eq(schema.jobs.id, q.jobId));
+    await db.update(schema.jobs).set({ contractValue: q.price, estimatedCost: q.cost }).where(eq(schema.jobs.id, q.jobId));
+    await db.update(quotes).set({ status: "accepted", acceptedAt: new Date(), updatedAt: new Date() }).where(eq(quotes.id, q.id));
+    await db.update(quotes).set({ status: "declined", declinedAt: new Date() }).where(and(eq(quotes.jobId, q.jobId), eq(quotes.revisesJob, true), sql`${quotes.id} <> ${q.id}`, sql`${quotes.status} in ('draft','approved','sent')`));
+    await notify(b, "newLead", { title: `New price accepted: ${q.number} (${moneyExact(q.total)})`, detail: `The customer accepted the updated quote for ${was?.name ?? q.title}. The contract changed from ${moneyExact(was?.contractValue ?? 0)} to ${moneyExact(q.price)}.`, path: `/b/${b.slug}/jobs/${q.jobId}` });
+    return q.jobId;
+  }
   let jobId: string | null = null;
   if (q.leadId) jobId = await winLead(b, q.leadId, { contractValue: q.price, estimatedCost: q.cost, managerId: q.createdById });
   await db.update(quotes).set({ status: "accepted", acceptedAt: new Date(), jobId, updatedAt: new Date() }).where(eq(quotes.id, q.id));

@@ -65,7 +65,7 @@ export default async function CustomerQuote({ params, searchParams }: { params: 
       <main className="mx-auto max-w-2xl space-y-4 px-4 py-6">
         {q.status === "accepted" && (
           <div className="card border-good/40 bg-good/10 text-sm font-medium" data-accepted>
-            Thank you! You accepted this quote. We&apos;ll be in touch shortly to schedule the work.
+            {q.revisesJob ? "Thank you! You accepted the updated price. Your project page shows the new total." : <>Thank you! You accepted this quote. We&apos;ll be in touch shortly to schedule the work.</>}
             {firstPay && <span className="mt-1 block font-normal">First payment: <b>{firstPay.label} of {moneyExact(firstPay.amount)}</b>, {firstPay.when.charAt(0).toLowerCase() + firstPay.when.slice(1)}. You&apos;ll get an invoice with how to pay.</span>}
           </div>
         )}

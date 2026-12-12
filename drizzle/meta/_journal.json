@@ -344,6 +344,13 @@
       "when": 1797795441525,
       "tag": "0048_job_materials",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797795501525,
+      "tag": "0049_quote_revisions",
+      "breakpoints": true
     }
   ]
 }

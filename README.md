@@ -343,6 +343,10 @@ Every job has a plan page (Jobs → "Plan & checklist", or "Job plan & checklist
 
 Each open job on the Jobs page shows a timeline: one segment per work day (done, today, still to come), "Day 2 of 5", how many tasks are done, and a **Now** (or **Next**) line with the task happening and everyone on it. The same task at the same time for several people is one task with the whole team on it. The full schedule, crew and checklist are in the job (`src/lib/job-timeline.ts`, `src/components/JobTimeline.tsx`).
 
+## Changing a job's price
+
+The contract on a booked job can't be typed over. **💲 Change the price (new quote)** (Job details → Edit) copies the quote the customer accepted into a new draft for the job. Change its lines. A manager other than the person who made it (or an owner) approves it, then it's sent to the customer ("the price for your … has changed"). The job's contract and estimated cost change only when the customer accepts it. Until then the job shows **Price change pending: $800 → $900** and what it's waiting on. Migration 0049 adds `quotes.revises_job`.
+
 ## Change orders
 
 When a customer asks for something extra during a job, the crew taps **Request a change order** on the job in the field app, describes it and can add a rough estimate. The office gets a needs-reply alert and a note goes into the job's team chat.

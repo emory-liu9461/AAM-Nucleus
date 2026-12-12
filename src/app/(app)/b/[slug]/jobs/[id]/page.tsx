@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, asc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { can, requireBusinessPage } from "@/lib/session";
 import { bookedCrewHours, checklistFor, checklistProgress, jobCrewIds, jobWindow, workCrewIds, planStart, workHoursNeeded } from "@/lib/checklist";
@@ -19,6 +19,7 @@ import { JobChecklist } from "@/components/JobChecklist";
 import { PlanGantt } from "@/components/PlanGantt";
 import { addTimeline, fillTimeline, saveAsTemplate } from "@/app/checklist-actions";
 import { setJobManager } from "@/app/staff-actions";
+import { reviseJobPrice } from "@/app/quote-actions";
 import { JobWindowForm } from "@/components/JobWindowForm";
 import { canPlan, managersOf } from "@/lib/field";
 import { syncActualCost } from "@/lib/job-costing";
@@ -70,6 +71,11 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
   const people = new Map((tickers.length ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, tickers)) : []).map((u) => [u.id, u.name]));
   const progress = checklistProgress(list);
   const money = can(user, "view_financials");
+  // A new price waiting on a manager's approval or the customer's acceptance.
+  const [priceChange] = money
+    ? await db.select({ id: schema.quotes.id, number: schema.quotes.number, status: schema.quotes.status, price: schema.quotes.price }).from(schema.quotes)
+        .where(and(eq(schema.quotes.jobId, job.id), eq(schema.quotes.revisesJob, true), inArray(schema.quotes.status, ["draft", "approved", "sent"]))).orderBy(desc(schema.quotes.createdAt)).limit(1)
+    : [];
   const costing = await syncActualCost(job, tz);
   const costBy = [...new Set(costing.costs.map((x) => x.createdById).filter((x): x is string => Boolean(x)))];
   const costNames = new Map((costBy.length ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, costBy)) : []).map((u) => [u.id, u.name]));
@@ -133,6 +139,14 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
             {can(user, "manage_invoices") ? <>; invoices, payments and Fully paid are under <a className="text-accent hover:underline" href="#invoices">Invoices &amp; payments</a></> : null}.
           </p>
         </div>
+        {priceChange && (
+          <Link href={`/b/${b.slug}/quotes/${priceChange.id}`} className="flex flex-wrap items-center gap-2 rounded-lg border border-accent/50 bg-accent/10 px-3 py-2 text-sm" data-price-change={priceChange.status}>
+            <span className="font-semibold text-accent">💲 Price change pending</span>
+            <span>{dollars(job.contractValue)} → {dollars(priceChange.price)} ({priceChange.number}):</span>
+            <span className="text-muted">{priceChange.status === "draft" ? "waiting for a manager to approve it" : priceChange.status === "approved" ? "approved, ready to send to the customer" : "sent, waiting for the customer to accept it"}</span>
+            <span className="ml-auto text-accent">Open →</span>
+          </Link>
+        )}
         {/* Shown fixed; "Edit" opens the form so nothing changes by accident. */}
         <details className="group" data-job-details-box>
           <summary className="flex cursor-pointer list-none flex-wrap items-end gap-3 [&::-webkit-details-marker]:hidden">
@@ -162,13 +176,21 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
           </label>
           {money && (
             <>
-              <label className="field">Contract ($)<input className="input" name="contractValue" inputMode="decimal" defaultValue={job.contractValue / 100} /></label>
+              <div className="field">Contract ($)
+                <span className="input flex items-center bg-bg text-muted" data-contract-locked title="The price changes with a new quote the customer accepts">{dollars(job.contractValue)} 🔒</span>
+              </div>
               <label className="field">Est. cost ($)<input className="input" name="estimatedCost" inputMode="decimal" defaultValue={job.estimatedCost / 100} /></label>
               <label className="field" title="Filled in from receipts and crew hours once the job has any (Job costing below)">Actual cost ($)<input className="input" name="actualCost" inputMode="decimal" defaultValue={job.actualCost / 100} /></label>
             </>
           )}
           <div className="flex items-end"><button className="btn w-full">Save</button></div>
         </form>
+        {money && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-line p-3 text-sm" data-price-change-box>
+            <span className="min-w-0 flex-1 text-muted">To change the contract price, make an updated quote. A manager approves it, it&apos;s sent to the customer, and the contract changes once they accept it.</span>
+            {!priceChange && <form action={reviseJobPrice.bind(null, b.slug, job.id)}><button className="btn" data-change-price>💲 Change the price (new quote)</button></form>}
+          </div>
+        )}
         </details>
       </section>
 

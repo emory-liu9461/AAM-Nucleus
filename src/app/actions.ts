@@ -264,9 +264,9 @@ export async function updateJob(slug: string, jobId: string, form: FormData) {
     ? { status, startDate: str(form, "startDate"), endDate: str(form, "endDate") ?? (isDone(status) ? new Date().toISOString().slice(0, 10) : null) }
     : { status, ...(isDone(status) && !was?.endDate ? { endDate: new Date().toISOString().slice(0, 10) } : {}) };
   // Staff can move a job along but never see or change money fields.
-  const money = can(user, "view_financials") && form.has("contractValue")
+  const money = can(user, "view_financials") && form.has("estimatedCost")
     ? {
-        contractValue: dollarsToCents(form.get("contractValue")),
+        // The contract changes only through a new quote the customer accepts (reviseJobPrice).
         estimatedCost: dollarsToCents(form.get("estimatedCost")),
         actualCost: dollarsToCents(form.get("actualCost")),
       }

@@ -3,13 +3,13 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { FormState } from "@/app/auth-actions";
 import type { QuoteSettings } from "@/db/schema";
 import { requireBusiness } from "@/lib/session";
 import { PAYMENT_PRESETS, cleanItems, cleanPaymentPlan, paymentSchedule, quoteTotals } from "@/lib/quote-math";
-import { acceptQuote, nextQuoteNumber, quoteSettings } from "@/lib/quotes";
+import { acceptQuote, canApproveRevision, nextQuoteNumber, quoteSettings } from "@/lib/quotes";
 import { appBase, toE164, twilioConfigured } from "@/lib/twilio";
 import { phoneSettings, sendBusinessSms, smsConversation } from "@/lib/sms";
 import { emailConversation, emailSettings, postmarkConfigured, sendBusinessEmail } from "@/lib/email";
@@ -89,9 +89,46 @@ export async function saveQuote(slug: string, quoteId: string, _: FormState, for
 
 export async function approveQuote(slug: string, quoteId: string) {
   const { business: b, user } = await requireBusiness(slug, "view_financials");
+  // A new price for a booked job is approved by a manager other than the person who made it (or an owner).
+  const [q] = await db.select({ revisesJob: quotes.revisesJob, createdById: quotes.createdById }).from(quotes).where(and(eq(quotes.id, quoteId), eq(quotes.businessId, b.id)));
+  if (q && !canApproveRevision(user, q)) throw new Error("Another manager or an owner approves a price change.");
   // A quote needs its scope of work (what's included) before it can be approved and go out.
   await db.update(quotes).set({ status: "approved", approvedById: user.id, approvedAt: new Date(), updatedAt: new Date() }).where(and(eq(quotes.id, quoteId), eq(quotes.businessId, b.id), eq(quotes.status, "draft"), sql`trim(coalesce(${quotes.scope}, '')) <> ''`));
   refresh(slug);
+}
+
+/**
+ * Change a booked job's price: a new quote (copied from the one the customer accepted) that a
+ * manager approves and the customer accepts. The contract only changes when they accept it.
+ */
+export async function reviseJobPrice(slug: string, jobId: string) {
+  const { business: b, user } = await requireBusiness(slug, "view_financials");
+  const [job] = await db.select().from(schema.jobs).where(and(eq(schema.jobs.id, jobId), eq(schema.jobs.businessId, b.id)));
+  if (!job) throw new Error("Job not found");
+  const [open] = await db.select({ id: quotes.id }).from(quotes).where(and(eq(quotes.jobId, job.id), eq(quotes.revisesJob, true), sql`${quotes.status} in ('draft','approved','sent')`)).orderBy(desc(quotes.createdAt)).limit(1);
+  if (open) redirect(`/b/${slug}/quotes/${open.id}`);
+  const [base] = await db.select().from(quotes)
+    .where(and(eq(quotes.businessId, b.id), sql`(${quotes.jobId} = ${job.id} or (${job.leadId}::uuid is not null and ${quotes.leadId} = ${job.leadId}))`, eq(quotes.status, "accepted")))
+    .orderBy(desc(quotes.acceptedAt)).limit(1);
+  const s = quoteSettings(b);
+  const valid = new Date(Date.now() + s.validDays * 864e5).toISOString().slice(0, 10);
+  const items = base?.items ?? { labour: [], materials: [], other: [{ description: "Agreed price", amount: job.contractValue / 100 }] };
+  const opts = base
+    ? { marginType: base.marginType, marginValue: base.marginValue, discountType: base.discountType, discountValue: base.discountValue, includeTax: base.includeTax, taxRate: b.taxRate }
+    : { marginType: "amount" as const, marginValue: "0", includeTax: true, taxRate: b.taxRate };
+  const t = quoteTotals(items, opts);
+  const [q] = await db
+    .insert(quotes)
+    .values({
+      businessId: b.id, leadId: job.leadId, contactId: job.contactId, jobId: job.id, revisesJob: true, number: await nextQuoteNumber(b),
+      title: base?.title ?? job.name, scope: base?.scope ?? null, items, paymentPlan: base?.paymentPlan ?? s.paymentPlan,
+      marginType: opts.marginType, marginValue: String(opts.marginValue), discountType: base?.discountType ?? "percent", discountValue: base?.discountValue ?? "0", discount: t.discount, includeTax: opts.includeTax,
+      cost: t.cost, listPrice: t.listPrice, price: t.price, taxLabel: opts.includeTax && b.taxRate ? `${b.taxLabel || "Tax"} ${Number(b.taxRate)}%` : null, taxAmount: t.tax, total: t.total,
+      validUntil: valid, createdById: user.id,
+    })
+    .returning({ id: quotes.id });
+  refresh(slug);
+  redirect(`/b/${slug}/quotes/${q.id}`);
 }
 
 export async function reopenQuote(slug: string, quoteId: string) {
@@ -113,7 +150,9 @@ export async function sendQuote(slug: string, quoteId: string, _: FormState, for
   const link = `${appBase(await headers())}/q/${q.token}`;
   const named = (await takeName(c.id, form)) || c.firstName;
   const what = isPlaceholderTitle(q.title) ? ` for your ${shownTitle(q.title, b.trade).toLowerCase()}` : ` for ${q.title}`;
-  const text = `Hi ${greetingName({ firstName: named })}, here's your quote from ${b.name}${what}: ${moneyExact(q.total)}${q.taxAmount ? " incl. tax" : ""}. View the details and accept it online: ${link}`;
+  const text = q.revisesJob
+    ? `Hi ${greetingName({ firstName: named })}, the price for your ${shownTitle(q.title, b.trade).toLowerCase()} with ${b.name} has changed. Here's the updated quote: ${moneyExact(q.total)}${q.taxAmount ? " incl. tax" : ""}. Please review and accept it online: ${link}`
+    : `Hi ${greetingName({ firstName: named })}, here's your quote from ${b.name}${what}: ${moneyExact(q.total)}${q.taxAmount ? " incl. tax" : ""}. View the details and accept it online: ${link}`;
   const used: string[] = [];
   const problems: string[] = [];
   const phone = toE164(c.phone);
@@ -152,8 +191,9 @@ async function markSentNow(businessId: string, quoteId: string, leadId: string |
 
 export async function deleteQuote(slug: string, quoteId: string) {
   const { business: b } = await requireBusiness(slug, "view_financials");
-  const [q] = await db.delete(quotes).where(and(eq(quotes.id, quoteId), eq(quotes.businessId, b.id), sql`${quotes.status} in ('draft','approved')`)).returning({ leadId: quotes.leadId });
+  const [q] = await db.delete(quotes).where(and(eq(quotes.id, quoteId), eq(quotes.businessId, b.id), sql`${quotes.status} in ('draft','approved')`)).returning({ leadId: quotes.leadId, jobId: quotes.jobId, revisesJob: quotes.revisesJob });
   refresh(slug);
+  if (q?.revisesJob && q.jobId) redirect(`/b/${slug}/jobs/${q.jobId}#details`);
   redirect(q?.leadId ? `/b/${slug}/leads/${q.leadId}` : `/b/${slug}/leads`);
 }
 

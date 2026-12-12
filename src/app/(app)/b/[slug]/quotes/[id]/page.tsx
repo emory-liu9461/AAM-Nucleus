@@ -18,7 +18,7 @@ import { logoUrl } from "@/lib/site-defaults";
 import { fmtDate, fmtDateTime, moneyExact } from "@/lib/format";
 import { can, requireBusinessPage } from "@/lib/session";
 import { paymentSchedule } from "@/lib/quote-math";
-import { quoteSettings } from "@/lib/quotes";
+import { canApproveRevision, quoteSettings } from "@/lib/quotes";
 import { appBase } from "@/lib/twilio";
 import { AskName } from "@/components/AskName";
 
@@ -45,13 +45,15 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   const name = `${c.firstName} ${c.lastName}`.trim();
   const billIds = (q.paymentPlan?.stages ?? []).map((x) => x.invoiceId).filter((x): x is string => Boolean(x));
   const billed = new Map((billIds.length ? await db.select({ id: schema.invoices.id, number: schema.invoices.number, status: schema.invoices.status }).from(schema.invoices).where(inArray(schema.invoices.id, billIds)) : []).map((x) => [x.id, x]));
+  const revised = q.revisesJob && q.jobId ? (await db.select({ id: schema.jobs.id, name: schema.jobs.name, contractValue: schema.jobs.contractValue }).from(schema.jobs).where(eq(schema.jobs.id, q.jobId)))[0] : undefined;
+  const mayApprove = canApproveRevision(user, q);
   const jobForLead = q.status === "accepted" && !q.jobId && q.leadId ? (await db.select({ id: schema.jobs.id }).from(schema.jobs).where(eq(schema.jobs.leadId, q.leadId)).limit(1))[0] : undefined;
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          {q.leadId && <Link href={`/b/${b.slug}/leads/${q.leadId}`} className="text-sm text-muted hover:text-ink">← Lead</Link>}
+          {revised ? <Link href={`/b/${b.slug}/jobs/${revised.id}#details`} className="text-sm text-muted hover:text-ink">← Job</Link> : q.leadId && <Link href={`/b/${b.slug}/leads/${q.leadId}`} className="text-sm text-muted hover:text-ink">← Lead</Link>}
           <h1 className="flex items-center gap-2 text-xl font-semibold">Quote {q.number} <Badge value={q.status} /></h1>
           <p className="text-sm text-muted">
             For <Link className="hover:underline" href={`/b/${b.slug}/contacts/${c.id}`}>{name || c.email || c.phone}</Link> · {moneyExact(q.total)}{q.taxAmount ? " incl. tax" : ""}
@@ -69,6 +71,13 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
         ))}
       </nav>
 
+      {revised && (
+        <div className="card border-accent/50 bg-accent/10 text-sm" data-revision>
+          <span className="font-semibold text-accent">💲 Price change for {revised.name}</span>: the contract is {moneyExact(revised.contractValue)}; this quote makes it {moneyExact(q.price)}{q.status === "accepted" ? " (accepted, the contract is updated)" : ""}.
+          {q.status !== "accepted" && " Change the lines below, then a manager approves it and it's sent to the customer. The job's contract changes once the customer accepts it."}
+        </div>
+      )}
+
       {/* Review → approve → send */}
       <section className="card space-y-3">
         <ol className="flex flex-wrap gap-2 text-xs">
@@ -81,7 +90,12 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
         </ol>
         {q.status === "draft" && (
           <div className="flex flex-wrap items-center gap-3">
-            {hasScope ? (
+            {hasScope && !mayApprove ? (
+              <>
+                <button className="btn" disabled data-approve-other>Approve quote</button>
+                <span className="text-sm text-muted">A price change is approved by another manager or an owner. Ask them to open this quote and approve it.</span>
+              </>
+            ) : hasScope ? (
               <>
                 <form action={approveQuote.bind(null, b.slug, q.id)}><button className="btn">Approve quote</button></form>
                 <span className="text-sm text-muted">Check the numbers below, then approve. Only approved quotes can be sent.</span>

@@ -700,6 +700,9 @@ export const quotes = pgTable(
     acceptedAt: timestamp("accepted_at", { withTimezone: true }),
     declinedAt: timestamp("declined_at", { withTimezone: true }),
     jobId: uuid("job_id").references(() => jobs.id, { onDelete: "set null" }),
+    // A new price for a job that's already booked: the job's contract changes only once a
+    // manager approves it and the customer accepts it.
+    revisesJob: boolean("revises_job").notNull().default(false),
     createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
