@@ -364,6 +364,9 @@ A won job isn't "Scheduled" until the customer agrees to the dates. Its status r
 
 Until the task list is approved, the job page has a **📝 Plan the job** section right under Job managers (above Crew instructions & checklist): the dates box and the editable list (what, section, from, to, notes, who) comes first. Rows still missing a date or crew are highlighted and counted. The **📅 Timeline** under it is generated once every task has its dates and crew, and only then can the list be approved (the server checks too). After approval the timeline is back on top and the list folds into "Edit as a list". Each row has **Notes** for the manager (colour, product, where exactly), shown to the crew under the item. **✍️ Write out several at once** (the "Day 2-3:" lines) sits inside the same box; the separate add form is gone.
 
+
+The table has a **Dates** column (from on top, to below) and a **Times** column (start on top, end below), so it fits on a laptop screen without scrolling sideways. After **Save list** the rows go back in order of their start date and time: a new item moves to its place in the list, and the blank rows at the bottom are empty again.
+
 ## Changing a job's price
 
 The contract on a booked job can't be typed over. **💲 Change the price (new quote)** (Job details → Edit) copies the quote the customer accepted into a new draft for the job. Change its lines. A manager other than the person who made it (or an owner) approves it, then it's sent to the customer ("the price for your … has changed"). The job's contract and estimated cost change only when the customer accepts it. Until then the job shows **Price change pending: $800 → $900** and what it's waiting on. Migration 0049 adds `quotes.revises_job`.

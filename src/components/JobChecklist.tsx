@@ -320,7 +320,15 @@ export function JobChecklist({
   );
 }
 
-/** The whole checklist as one editable table: what, section, from (date + time), to (date + time), who. */
+/** A short fingerprint of the saved list, so the table remounts with fresh values once it changes. */
+function listKey(list: ChecklistItem[]) {
+  const text = list.map((i) => [i.id, i.label, i.section, i.startDate, i.startTime, i.dueDate, i.endTime, i.detail, (i.assigneeIds ?? []).join(".")].join("|")).join("~");
+  let h = 5381;
+  for (let k = 0; k < text.length; k++) h = ((h * 33) ^ text.charCodeAt(k)) >>> 0;
+  return `${list.length}-${h.toString(36)}`;
+}
+
+/** The whole checklist as one editable table: what, section, dates (from over to), times (start over end), who, notes. */
 export function ChecklistTable({ jobId, list, staff, jobCrew, workCrew, planning = false }: { jobId: string; list: ChecklistItem[]; staff: Pick<StaffMember, "id" | "name">[]; jobCrew: string[]; workCrew: string[]; planning?: boolean }) {
   const rows = planOrder(list);
   const blank = planning && !list.length ? [0, 1, 2, 3, 4, 5] : [0, 1, 2];
@@ -332,8 +340,8 @@ export function ChecklistTable({ jobId, list, staff, jobCrew, workCrew, planning
       <td className="px-1 py-1">
         <select name={p + "section"} className="input w-full px-1.5 text-xs" defaultValue={i?.section ?? "Scope"} aria-label="Section">{SECTIONS.map((x) => <option key={x}>{x}</option>)}</select>
       </td>
-      <td className="px-1 py-1"><div className="space-y-1"><input type="date" name={p + "startDate"} className="input w-full px-1.5 text-xs" defaultValue={i?.startDate ?? ""} aria-label="Start date" /><TimeSelect name={p + "startTime"} value={i?.startTime ?? null} label="Start time" className="w-full px-1.5 text-xs" /></div></td>
-      <td className="px-1 py-1"><div className="space-y-1"><input type="date" name={p + "dueDate"} className="input w-full px-1.5 text-xs" defaultValue={i?.dueDate ?? ""} aria-label="End date" /><TimeSelect name={p + "endTime"} value={i?.endTime ?? null} label="End time" className="w-full px-1.5 text-xs" /></div></td>
+      <td className="px-1 py-1" data-plan-dates><div className="space-y-1"><input type="date" name={p + "startDate"} className="input w-full px-1.5 text-xs" defaultValue={i?.startDate ?? ""} aria-label="Start date" title="From" /><input type="date" name={p + "dueDate"} className="input w-full px-1.5 text-xs" defaultValue={i?.dueDate ?? ""} aria-label="End date" title="To" /></div></td>
+      <td className="px-1 py-1" data-plan-times><div className="space-y-1"><TimeSelect name={p + "startTime"} value={i?.startTime ?? null} label="Start time" className="w-full px-1.5 text-xs" /><TimeSelect name={p + "endTime"} value={i?.endTime ?? null} label="End time" className="w-full px-1.5 text-xs" /></div></td>
       <td className="px-1 py-1.5 [&_.flex-wrap]:flex-col [&_.flex-wrap]:gap-y-0.5"><WhoPick name={p + "assigneeIds"} value={i ? itemCrew(i as ChecklistItem, workCrew) : workCrew} staff={staff} jobCrew={jobCrew} compact /></td>
       <td className="px-1 py-1"><textarea name={p + "detail"} className="input min-h-[4.6rem] w-full resize-y py-1.5 text-xs" rows={3} defaultValue={i?.detail ?? ""} maxLength={1000} placeholder="Notes for the crew" aria-label="Notes" /></td>
       <td className="px-1 py-1 text-center">{n ? <input type="checkbox" name={p + "remove"} aria-label="Remove" className="mt-2.5" /> : null}</td>
@@ -346,17 +354,19 @@ export function ChecklistTable({ jobId, list, staff, jobCrew, workCrew, planning
         <p className="mt-2 text-xs" data-plan-gaps={gaps.missing.length}>
           {gaps.filled
             ? <span className="font-semibold text-good">✓ Every item has dates and crew. The timeline below is generated from this list.</span>
-            : <><span className="font-semibold text-amber-600 dark:text-amber-400">{gaps.total ? `${gaps.missing.length} of ${gaps.total} items still need a date or crew` : "Add the job's tasks"}</span><span className="text-muted"> (highlighted). Fill in from, to and who for each one and save: the timeline is generated once they&apos;re all in.</span></>}
+            : <><span className="font-semibold text-amber-600 dark:text-amber-400">{gaps.total ? `${gaps.missing.length} of ${gaps.total} items still need a date or crew` : "Add the job's tasks"}</span><span className="text-muted"> (highlighted). Fill in the dates, times and who for each one and save: the timeline is generated once they&apos;re all in.</span></>}
         </p>
       )}
       <ActionForm action={saveList.bind(null, jobId)} submit="Save list" className="mt-3 space-y-2">
         <div className="max-w-full overflow-x-auto">
-          <table className="w-full min-w-[56rem] table-fixed text-xs" data-plan-table>
-            <colgroup><col className="w-7" /><col /><col className="w-28" /><col className="w-36" /><col className="w-36" /><col className="w-36" /><col className="w-[22%]" /><col className="w-14" /></colgroup>
+          <table className="w-full min-w-[40rem] table-fixed text-xs lg:min-w-0" data-plan-table>
+            <colgroup><col className="w-7" /><col /><col className="w-[6.75rem]" /><col className="w-32" /><col className="w-[6.75rem]" /><col className="w-28" /><col /><col className="w-14" /></colgroup>
             <thead className="text-left text-muted">
-              <tr><th className="px-1">#</th><th className="px-1">What</th><th className="px-1">Section</th><th className="px-1">From</th><th className="px-1">To</th><th className="px-1">Who</th><th className="px-1">Notes</th><th className="px-1 text-center">Remove</th></tr>
+              <tr><th className="px-1">#</th><th className="px-1">What</th><th className="px-1">Section</th><th className="px-1 leading-tight">Dates<span className="block font-normal">from / to</span></th><th className="px-1 leading-tight">Times<span className="block font-normal">start / end</span></th><th className="px-1">Who</th><th className="px-1">Notes</th><th className="px-1 text-center">Remove</th></tr>
             </thead>
-            <tbody>
+            {/* Keyed by what's saved: after a save the rows come back in order of their start date and time
+                (a new item moves to its place) and the blank rows are empty again. */}
+            <tbody key={listKey(rows)}>
               {rows.map((i, k) => row(`l_${i.id}_`, i, k + 1))}
               {blank.map((k) => row(`n_${k}_`, null, null))}
             </tbody>
