@@ -10,7 +10,7 @@ import type { Role } from "@/db/schema";
  */
 
 const { staffMembers, businesses } = schema;
-const sameEmail = (email: string) => sql`lower(${staffMembers.email}) = ${email.toLowerCase()}`;
+const sameEmail = (email: string) => sql`lower(trim(${staffMembers.email})) = ${email.trim().toLowerCase()}`;
 
 /** Lowercased emails that have at least one active crew card. */
 export async function emailsOnCrew(): Promise<Set<string>> {
@@ -38,6 +38,17 @@ export async function syncCrewCards(u: { name: string; email: string; role: Role
   const existing = await db.select({ id: staffMembers.id, businessId: staffMembers.businessId }).from(staffMembers).where(and(sameEmail(u.email), inArray(staffMembers.businessId, ids)));
   const have = new Set(existing.map((r) => r.businessId));
   if (existing.length) await db.update(staffMembers).set({ active: true }).where(inArray(staffMembers.id, existing.map((r) => r.id)));
-  const missing = ids.filter((id) => !have.has(id));
+  let missing = ids.filter((id) => !have.has(id));
+  // A card already made for them before they had a login (same name, no email): give it the email
+  // rather than making a second card, so the visits and jobs it's booked on show as theirs.
+  if (missing.length) {
+    const named = await db
+      .select({ id: staffMembers.id, businessId: staffMembers.businessId })
+      .from(staffMembers)
+      .where(and(inArray(staffMembers.businessId, missing), sql`coalesce(trim(${staffMembers.email}), '') = ''`, sql`lower(trim(${staffMembers.name})) = ${u.name.trim().toLowerCase()}`));
+    const adopt = [...new Map(named.map((r) => [r.businessId, r.id])).values()];
+    if (adopt.length) await db.update(staffMembers).set({ email: u.email, active: true }).where(inArray(staffMembers.id, adopt));
+    missing = missing.filter((id) => !named.some((r) => r.businessId === id));
+  }
   if (missing.length) await db.insert(staffMembers).values(missing.map((businessId) => ({ businessId, name: u.name, email: u.email, title: u.role === "crew" ? "Crew" : null })));
 }

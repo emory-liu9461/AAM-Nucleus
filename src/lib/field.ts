@@ -17,12 +17,24 @@ type Who = { user: User; businesses: Business[]; viewer?: User };
  * The crew-directory entries (Schedule → Crew) that are this person: matched by email, so adding
  * a worker on Team with the same email as on their crew card links the two.
  */
-export async function myStaffIds(user: Pick<User, "email">, businesses: Pick<Business, "id">[]) {
+export async function myStaffIds(user: Pick<User, "email"> & { name?: string }, businesses: Pick<Business, "id">[]) {
   if (!businesses.length) return [];
+  const email = user.email.trim().toLowerCase();
+  const name = user.name?.trim().toLowerCase() ?? "";
   const rows = await db
     .select({ id: staffMembers.id })
     .from(staffMembers)
-    .where(and(sql`lower(${staffMembers.email}) = ${user.email.toLowerCase()}`, eq(staffMembers.active, true), inArray(staffMembers.businessId, businesses.map((b) => b.id))));
+    .where(
+      and(
+        eq(staffMembers.active, true),
+        inArray(staffMembers.businessId, businesses.map((b) => b.id)),
+        or(
+          sql`lower(trim(${staffMembers.email})) = ${email}`,
+          // A card added before they had a login (no email) but with their name is them too.
+          name ? sql`coalesce(trim(${staffMembers.email}), '') = '' and lower(trim(${staffMembers.name})) = ${name}` : undefined,
+        ),
+      ),
+    );
   return rows.map((r) => r.id);
 }
 
@@ -76,7 +88,6 @@ export async function fieldVisits(s: Who, opts: { mine: boolean; from: Date; to:
   const out: Visit[] = [];
   for (const { e, job, lead, c } of rows) {
     const crew = crewRows.filter((r) => r.eventId === e.id).map((r) => ({ name: r.name, role: r.role, mine: mineIds.includes(r.staffId), response: r.response }));
-    if (opts.mine && !crew.some((x) => x.mine)) continue;
     const b = biz.find((x) => x.id === e.businessId)!;
     const custAddress = c ? [c.address, c.city].filter(Boolean).join(", ") || null : null;
     const work: Visit["work"] = job
@@ -92,14 +103,28 @@ export async function fieldVisits(s: Who, opts: { mine: boolean; from: Date; to:
       });
     }
   }
-  return out.sort((a, b) => a.start.getTime() - b.start.getTime());
+  // The same block for several people (two painters' prep at 7:00) is one entry with the whole team.
+  const merged: Visit[] = [];
+  const byKey = new Map<string, Visit>();
+  for (const v of out.sort((a, b) => a.start.getTime() - b.start.getTime())) {
+    const key = [v.day, v.work.id, v.type, v.title, v.start.getTime(), v.end.getTime()].join("|");
+    const had = byKey.get(key);
+    if (had) {
+      for (const c of v.crew) if (!had.crew.some((x) => x.name === c.name && x.mine === c.mine)) had.crew.push(c);
+      continue;
+    }
+    const copy = { ...v, crew: [...v.crew] };
+    byKey.set(key, copy);
+    merged.push(copy);
+  }
+  return opts.mine ? merged.filter((v) => v.crew.some((x) => x.mine)) : merged;
 }
 
 /**
  * Is this person scheduled on this work? A request counts its site visits and the work on the job
  * made from it; a job counts its own work (and its request's site visits).
  */
-export async function onWork(user: Pick<User, "email" | "id">, businesses: Pick<Business, "id">[], w: { jobId?: string | null; leadId?: string | null }) {
+export async function onWork(user: Pick<User, "email" | "id" | "name">, businesses: Pick<Business, "id">[], w: { jobId?: string | null; leadId?: string | null }) {
   if (!w.jobId && !w.leadId) return false;
   if (await crewPreview()) return true;
   // The job's manager (e.g. a crew lead) can always open it.
@@ -126,13 +151,13 @@ export async function onWork(user: Pick<User, "email" | "id">, businesses: Pick<
 }
 
 /** For the field app's existing job actions (progress, on my way, photos). */
-export async function onJob(user: Pick<User, "email" | "id">, businesses: Pick<Business, "id">[], jobId: string) {
+export async function onJob(user: Pick<User, "email" | "id" | "name">, businesses: Pick<Business, "id">[], jobId: string) {
   const [j] = await db.select({ leadId: jobs.leadId }).from(jobs).where(eq(jobs.id, jobId));
   return onWork(user, businesses, { jobId, leadId: j?.leadId });
 }
 
 /** The work field crew are scheduled on: request ids and job ids. */
-export async function crewWork(user: Pick<User, "email" | "id">, businesses: Pick<Business, "id">[]) {
+export async function crewWork(user: Pick<User, "email" | "id" | "name">, businesses: Pick<Business, "id">[]) {
   const all = await crewPreview();
   const ids = all ? [] : await myStaffIds(user, businesses);
   if (!businesses.length) return { jobIds: [] as string[], leadIds: [] as string[] };

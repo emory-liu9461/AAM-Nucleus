@@ -140,7 +140,7 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
 function VisitCard({ v, tz, replied }: { v: Visit; tz: string; replied: boolean }) {
   const where = v.work.address ?? v.customer.address;
   return (
-    <Link href={`/field/${v.work.id}`} className="card block space-y-1.5 p-3 hover:border-accent">
+    <Link href={`/field/${v.work.id}`} className="card block space-y-1.5 p-3 hover:border-accent" data-visit={v.type} data-team={v.crew.length}>
       <div className="flex items-center gap-2 text-sm">
         <span className="font-semibold">{fmtTime(v.start, tz)} – {fmtTime(v.end, tz)}</span>
         <span className={`pill text-[10px] ${v.type === "site_visit" ? "bg-violet-500/15 text-violet-700 dark:text-violet-300" : "bg-accent/10 text-accent"}`}>{v.type === "site_visit" ? "Site visit" : v.type === "job_work" ? "Job work" : BLOCK_KINDS[v.type as keyof typeof BLOCK_KINDS] ?? label(v.type)}</span>

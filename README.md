@@ -257,6 +257,8 @@ Workers get their own area for when they're out on a job: **Field app** and **Te
 - **Workers answer customers on the main line.** Texts and emails from the field app go out from the business number/address and are logged under the job with the worker's name. *Call from the main line* rings the worker's phone, then connects the customer showing the business number, and logs the call (calling from their own phone isn't logged).
 - **When a customer replies** about a job, its crew see *Customer replied* in the field app (free). Optionally, Inbox → Settings → *Text the crew on a job when its customer replies* also texts them a one-segment heads-up, at most once per job every 30 minutes (off by default because each text is billed).
 
+**Linking a login to crew cards.** A login is matched to the crew cards (Schedule → Crew) in each of its businesses by email, and also to a card with **no email** that has the same name (a card added before the person had a login). Giving someone a login now fills in the email on that existing card instead of making a second card with the same name. On the Field schedule, the same block for several people (e.g. two painters' prep at 7:00) shows as one card listing the whole team.
+
 ## AI previews of the finished work (Gemini)
 
 In the field app (or on a request's page), take a photo of the customer's home and describe the work (e.g. "siding painted navy blue, white trim"). Google Gemini edits the photo to show it finished. Previews marked **Shown on the quote** appear on the customer's quote page as *Now / After (AI illustration)*, with a note that they're illustrations, not exact.
