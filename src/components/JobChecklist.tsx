@@ -27,6 +27,9 @@ function CrewTag({ p, you }: { p: Person | undefined; you?: boolean }) {
   );
 }
 
+/** Now, rounded to the nearest 30 minutes (the default finish time when signing off). */
+const nearestHalfHour = () => new Date(Math.round(Date.now() / 1800000) * 1800000);
+
 const h1 = (n: number) => `${Math.round(n * 10) / 10}`;
 
 const dayName = (d: string) => fmtYmd(d, { weekday: "short", month: "short", day: "numeric" });
@@ -259,7 +262,7 @@ export function JobChecklist({
                         {slug && (
                           <details className="mt-1 text-xs">
                             <summary className="cursor-pointer font-medium text-accent">{i.doneAt ? "Add photos or change the finish time" : "📷 Sign off with a photo and time"}</summary>
-                            <SignOffForm slug={slug} jobId={jobId} itemId={i.id} label={i.label} at={local(i.doneAt ?? new Date())} done={Boolean(i.doneAt)} />
+                            <SignOffForm slug={slug} jobId={jobId} itemId={i.id} label={i.label} at={local(i.doneAt ?? nearestHalfHour())} done={Boolean(i.doneAt)} />
                           </details>
                         )}
                       </div>
