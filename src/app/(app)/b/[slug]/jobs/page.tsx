@@ -8,7 +8,9 @@ import { tidyJobNames } from "@/lib/names";
 import { fmtDate, label, money as fmtMoney, pct } from "@/lib/format";
 import { Badge } from "@/components/Badge";
 import { WorkForm } from "@/components/WorkForm";
-import { businessTz, whenLabel } from "@/lib/calendar";
+import { JobTimeline } from "@/components/JobTimeline";
+import { jobTimeline } from "@/lib/job-timeline";
+import { businessTz } from "@/lib/calendar";
 import { crewFor } from "@/lib/staff";
 import { progressFor } from "@/lib/checklist";
 import { nextStepFor, type ReviewStage } from "@/lib/job-review";
@@ -96,7 +98,11 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
                 {money && <span className="text-sm">{fmtMoney(job.contractValue)}</span>}
                 {money && <span className="text-xs text-muted">Billed {fmtMoney(Number(invoiced))} · Paid {fmtMoney(Number(paid))} · Margin {pct(margin)}{job.actualCost ? "" : " (est.)"}</span>}
                 {!money && (job.startDate || job.endDate) && <span className="text-xs text-muted">{job.startDate ?? "?"} → {job.endDate ?? "?"}</span>}
-                <JobCrewSummary events={events.filter((e) => e.jobId === job.id)} crews={crews} now={now} tz={tz} />
+                {!isDone(job.status) && job.status !== "cancelled" && (
+                  <div className="w-full">
+                    <JobTimeline t={jobTimeline(events.filter((e) => e.jobId === job.id), crews, job.name, tz, now)} tz={tz} href={`/b/${b.slug}/jobs/${job.id}#checklist`} />
+                  </div>
+                )}
                 {(() => {
                   const st = stageOf(job);
                   if (!st) return null;
@@ -123,30 +129,8 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
               <div className="mt-4 space-y-2 border-t border-line pt-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-medium">Schedule and crew</span>
-                  <span className="text-xs text-muted">The job&apos;s start and end dates follow its schedule.</span>
+                  <a className="text-xs text-accent hover:underline" href={`/b/${b.slug}/jobs/${job.id}#checklist`}>See and change it in the job →</a>
                 </div>
-                {events.filter((e) => e.jobId === job.id).length === 0 && <p className="text-sm text-muted">Nothing scheduled yet.</p>}
-                <ul className="space-y-2">
-                  {events.filter((e) => e.jobId === job.id).map((e) => {
-                    const crew = crews.get(e.id) ?? [];
-                    return (
-                      <li key={e.id} className={`rounded-lg border border-line p-2 text-sm ${e.endsAt < now ? "opacity-60" : ""}`}>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-medium">{whenLabel(e, tz)}{e.title !== job.name ? <span className="font-normal text-muted"> · {e.title}</span> : null}</span>
-                          <a className="text-xs text-accent hover:underline" href={`/b/${b.slug}/staff?edit=${e.id}#edit`}>Change time or crew</a>
-                        </div>
-                        <div className="mt-1 flex flex-wrap gap-1.5 text-xs">
-                          {crew.length === 0 && <span className="text-muted">No crew assigned</span>}
-                          {crew.map((c) => (
-                            <span key={c.staffId} className="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5" title={c.inviteError ?? (c.invitedAt ? "Calendar invite sent" : undefined)}>
-                              <span className="h-2 w-2 rounded-full" style={{ background: c.color }} />{c.name}{c.role ? ` · ${c.role}` : ""}{c.inviteError ? " ⚠" : c.invitedAt ? " ✓" : ""}
-                            </span>
-                          ))}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
                 {["scheduled", "in_progress"].includes(job.status) && (
                   <details className="rounded-lg border border-line p-3">
                     <summary className="cursor-pointer text-sm font-semibold">+ Assign work</summary>
@@ -173,12 +157,4 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
       </div>
     </div>
   );
-}
-
-/** In the collapsed row: the next visit and how many people are on it. */
-function JobCrewSummary({ events, crews, now, tz }: { events: (typeof schema.scheduleEvents.$inferSelect)[]; crews: Map<string, { name: string }[]>; now: Date; tz: string }) {
-  const next = events.find((e) => e.endsAt > now);
-  if (!next) return null;
-  const crew = crews.get(next.id) ?? [];
-  return <span className="text-xs text-muted">Next: {next.startsAt.toLocaleDateString("en-US", { timeZone: tz, month: "short", day: "numeric" })} · {crew.length ? `${crew.length} crew` : "no crew yet"}</span>;
 }

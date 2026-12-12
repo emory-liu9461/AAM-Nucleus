@@ -339,6 +339,10 @@ Every job has a plan page (Jobs → "Plan & checklist", or "Job plan & checklist
 
 **Yearly clean-up (on by default, January 15; owners can change the day or turn it off).** On that day the daily cron erases job and team chat photos more than a year old, **but only ones already exported**. Always kept: each job's 10 before-and-after photos (its 5 before photos, or else the 5 earliest, plus the 5 latest), receipts, and photos used in social posts. Owners get an email 30 and 7 days before, and a banner in Nucleus for the last 30 days. Erased photos are taken off checklist sign-offs; erased chat photos leave a note in the chat.
 
+## Jobs list: timeline instead of the block list
+
+Each open job on the Jobs page shows a timeline: one segment per work day (done, today, still to come), "Day 2 of 5", how many tasks are done, and a **Now** (or **Next**) line with the task happening and everyone on it. The same task at the same time for several people is one task with the whole team on it. The full schedule, crew and checklist are in the job (`src/lib/job-timeline.ts`, `src/components/JobTimeline.tsx`).
+
 ## Change orders
 
 When a customer asks for something extra during a job, the crew taps **Request a change order** on the job in the field app, describes it and can add a rough estimate. The office gets a needs-reply alert and a note goes into the job's team chat.
