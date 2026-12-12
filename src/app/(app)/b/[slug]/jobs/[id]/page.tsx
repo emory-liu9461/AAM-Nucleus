@@ -23,6 +23,9 @@ import { JobCostCard } from "@/components/JobCostCard";
 import { JobInvoices } from "@/components/JobInvoices";
 import { appBase } from "@/lib/twilio";
 import { headers } from "next/headers";
+import { updateJob } from "@/app/actions";
+import { jobStatus } from "@/db/schema";
+import { isDone } from "@/lib/job-paid";
 
 export const metadata = { title: "Job plan" };
 
@@ -97,6 +100,35 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
         </div>
       </div>
 
+      <section className="card space-y-2" id="details">
+        <div>
+          <div className="card-title mb-0">Job details</div>
+          <p className="text-xs text-muted">
+            Dates are set in the <a className="text-accent hover:underline" href="#checklist">plan</a>
+            {can(user, "manage_invoices") ? <>; invoices, payments and Fully paid are under <a className="text-accent hover:underline" href="#invoices">Invoices &amp; payments</a></> : null}.
+          </p>
+        </div>
+        <form action={updateJob.bind(null, b.slug, job.id)} className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5" data-job-details>
+          <label className="field">Status
+            <select className="input" name="status" defaultValue={job.status}>
+              {jobStatus.enumValues.map((s) => {
+                const ownerOnly = s === "completed" && !isDone(job.status) && user.role !== "owner";
+                const auto = s === "closed" && job.status !== "closed";
+                return <option key={s} value={s} disabled={ownerOnly || auto}>{label(s)}{ownerOnly ? " (owner confirms)" : auto ? " (completed + fully paid)" : ""}</option>;
+              })}
+            </select>
+          </label>
+          {money && (
+            <>
+              <label className="field">Contract ($)<input className="input" name="contractValue" inputMode="decimal" defaultValue={job.contractValue / 100} /></label>
+              <label className="field">Est. cost ($)<input className="input" name="estimatedCost" inputMode="decimal" defaultValue={job.estimatedCost / 100} /></label>
+              <label className="field" title="Filled in from receipts and crew hours once the job has any (Job costing below)">Actual cost ($)<input className="input" name="actualCost" inputMode="decimal" defaultValue={job.actualCost / 100} /></label>
+            </>
+          )}
+          <div className="flex items-end"><button className="btn w-full">Save</button></div>
+        </form>
+      </section>
+
       {(review.stage === "ready" || review.stage === "checked") && <section className="card" id="review">{reviewBox}</section>}
 
       <section className="card space-y-2" id="manager">
@@ -151,7 +183,6 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
         <JobCostCard slug={b.slug} jobId={job.id} c={costing} money={money} meId={user.id} manage names={costNames} today={today} />
       </section>
 
-      <p className="text-xs text-muted">Status: {label(job.status)}. Change it on the Jobs page.</p>
     </div>
   );
 }

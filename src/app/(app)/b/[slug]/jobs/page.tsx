@@ -1,7 +1,7 @@
 import { managersOf } from "@/lib/field";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { sendReviewRequestNow, updateJob } from "@/app/actions";
+import { sendReviewRequestNow } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
 import { can, requireBusinessPage } from "@/lib/session";
 import { tidyJobNames } from "@/lib/names";
@@ -15,7 +15,7 @@ import { nextStepFor, type ReviewStage } from "@/lib/job-review";
 import { isDone } from "@/lib/job-paid";
 import { checkWork, completeJob } from "@/app/checklist-actions";
 
-const { jobs, contacts, invoices, payments, jobStatus, scheduleEvents, staffMembers } = schema;
+const { jobs, contacts, invoices, payments, scheduleEvents, staffMembers } = schema;
 
 export default async function JobsPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ view?: string }> }) {
   const [{ slug }, { view = "active" }] = await Promise.all([params, searchParams]);
@@ -114,33 +114,10 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
                   );
                 })()}
               </summary>
-              <form action={updateJob.bind(null, b.slug, job.id)} className="mt-4 grid gap-3 sm:grid-cols-3 lg:grid-cols-8">
-                <label className="field">Status
-                  <select className="input" name="status" defaultValue={job.status}>
-                    {jobStatus.enumValues.map((s) => {
-                      const ownerOnly = s === "completed" && !isDone(job.status) && user.role !== "owner";
-                      const auto = s === "closed" && job.status !== "closed";
-                      return <option key={s} value={s} disabled={ownerOnly || auto}>{label(s)}{ownerOnly ? " (owner confirms)" : auto ? " (completed + fully paid)" : ""}</option>;
-                    })}
-                  </select>
-                </label>
-                {money && (
-                  <>
-                    <label className="field">Contract ($)<input className="input" name="contractValue" defaultValue={job.contractValue / 100} /></label>
-                    <label className="field">Est. cost ($)<input className="input" name="estimatedCost" defaultValue={job.estimatedCost / 100} /></label>
-                    <label className="field" title="Filled in from receipts and crew hours once the job has any (Plan → Job costing)">Actual cost ($)<input className="input" name="actualCost" defaultValue={job.actualCost / 100} /></label>
-                  </>
-                )}
-                <label className="field">Start<input className="input" type="date" name="startDate" defaultValue={job.startDate ?? ""} title="Set automatically from the schedule once work is assigned" /></label>
-                <label className="field">End<input className="input" type="date" name="endDate" defaultValue={job.endDate ?? ""} title="Set automatically from the schedule once work is assigned" /></label>
-                {payer && (
-                  <label className="flex items-end gap-2 pb-2 text-sm" title={job.paidManually ? "Ticked by hand" : "Ticks itself when the invoices cover the contract and are paid; tick it for money taken outside Nucleus"}>
-                    <input type="hidden" name="paidShown" value="1" />
-                    <input type="checkbox" name="paid" defaultChecked={Boolean(job.paidAt)} className="h-4 w-4" data-paid={job.id} /> Fully paid
-                  </label>
-                )}
-                <div className="flex items-end"><button className="btn w-full">Save</button></div>
-              </form>
+              <p className="mt-3 text-sm">
+                <a className="font-medium text-accent hover:underline" href={`/b/${b.slug}/jobs/${job.id}#details`} data-edit-job={job.id}>Change the status{money ? ", contract and costs" : ""} in the job →</a>
+                <span className="text-xs text-muted"> Dates are set in its plan{payer ? ", payments under Invoices & payments" : ""}.</span>
+              </p>
               {job.address && <p className="mt-2 text-xs text-muted">Site: {job.address}</p>}
               <div className="mt-4 space-y-2 border-t border-line pt-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">

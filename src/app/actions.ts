@@ -254,13 +254,15 @@ export async function updateJob(slug: string, jobId: string, form: FormData) {
   const confirmed =
     isDone(status) && !wasDone ? { confirmedAt: new Date(), confirmedById: user.id } :
     !isDone(status) && wasDone ? { confirmedAt: null, confirmedById: null, confirmNote: null, reviewedAt: null, reviewedById: null, reviewNote: null, closedAt: null } : {};
-  const dates = {
-    status,
-    startDate: str(form, "startDate"),
-    endDate: str(form, "endDate") ?? (isDone(status) ? new Date().toISOString().slice(0, 10) : null),
-  };
+  const [was] = await db.select({ endDate: jobs.endDate }).from(jobs).where(and(eq(jobs.id, jobId), eq(jobs.businessId, b.id)));
+  // The job page's details form has no dates (they're set in the plan): leave them, except a job
+  // finished with no end date ends today.
+  const withDates = form.has("startDate") || form.has("endDate");
+  const dates = withDates
+    ? { status, startDate: str(form, "startDate"), endDate: str(form, "endDate") ?? (isDone(status) ? new Date().toISOString().slice(0, 10) : null) }
+    : { status, ...(isDone(status) && !was?.endDate ? { endDate: new Date().toISOString().slice(0, 10) } : {}) };
   // Staff can move a job along but never see or change money fields.
-  const money = can(user, "view_financials")
+  const money = can(user, "view_financials") && form.has("contractValue")
     ? {
         contractValue: dollarsToCents(form.get("contractValue")),
         estimatedCost: dollarsToCents(form.get("estimatedCost")),
@@ -269,12 +271,12 @@ export async function updateJob(slug: string, jobId: string, form: FormData) {
     : {};
   const [before] = await db.select({ status: jobs.status, startDate: jobs.startDate, endDate: jobs.endDate, datesSet: jobs.datesSet }).from(jobs).where(and(eq(jobs.id, jobId), eq(jobs.businessId, b.id)));
   // Dates changed by hand become the job's window (bookings won't shrink them).
-  const datesSet = before && (before.startDate !== dates.startDate || before.endDate !== dates.endDate) ? Boolean(dates.startDate && dates.endDate) : before?.datesSet;
+  const datesSet = withDates && before && (before.startDate !== dates.startDate || before.endDate !== dates.endDate) ? Boolean(dates.startDate && dates.endDate) : undefined;
   await db
     .update(jobs)
     .set({ ...dates, ...money, ...confirmed, ...(datesSet !== undefined ? { datesSet } : {}) })
     .where(and(eq(jobs.id, jobId), eq(jobs.businessId, b.id)));
-  await redatePlan(jobId);
+  if (withDates) await redatePlan(jobId);
   // Just finished: the customer workflow's "completed" message (with the review link), or,
   // if that's turned off, the plain review request (Settings → Review requests).
   if (isDone(status) && !wasDone) await afterCompleted(b, jobId, user.id);

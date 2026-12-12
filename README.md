@@ -275,6 +275,8 @@ Someone who texts or calls in is saved with only their number until you learn th
 
 ## Job plan: crew instructions, checklist, timeline and crew schedule
 
+- **Job details live in the job.** Status, contract, estimated and actual cost are edited in the **Job details** card at the top of the job (plan) page; the Jobs list links there. Start and end dates are set in the plan, and payments and Fully paid are under **Invoices & payments** on the same page.
+
 Every job has a plan page (Jobs → "Plan & checklist", or "Job plan & checklist" on the request). The crew sees it in the Field app.
 
 - **Job managers.** A job can have one or more managers who run its schedule, timing and checklist. By default it's whoever won the job or wrote the accepted quote. Tick managers at the top of the plan page; anyone on the team with access to the business can be picked. A Crew-role manager (e.g. a crew lead) can edit the checklist and dates in the Field app and gets a "Jobs you manage" list. Jobs → "Managed by me" lists yours, and the jobs list shows every manager.
