@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { jobSetups } from "@/lib/job-setup";
 import { and, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { addPhotoToWebsite, deleteUpdate, onTheWay, resendWelcome, saveWorkflowSettings } from "@/app/workflow-actions";
@@ -54,6 +55,7 @@ async function JobsView({ b, owner }: { b: Business; owner: boolean }) {
     stepsSent(ids),
   ]);
   const crews = await crewFor(events.map((e) => e.id));
+  const setups = await jobSetups(rows.filter((r) => r.job.status === "scheduled").map((r) => r.job), b.slug);
   const now = new Date();
   const w = workflowSettings(b);
 
@@ -77,6 +79,23 @@ async function JobsView({ b, owner }: { b: Business; owner: boolean }) {
             </summary>
 
             <div className="mt-4 space-y-4">
+              {/* After the customer accepts: the manager sets the schedule and builds the task list. */}
+              {setups.get(job.id) && (
+                <div className="space-y-1" data-manager-steps>
+                  <div className="text-xs font-semibold uppercase text-muted">Manager: set up the job</div>
+                  <ol className="flex flex-wrap gap-2 text-xs">
+                    {setups.get(job.id)!.map((s, k, all) => {
+                      const current = all.findIndex((x) => !x.done) === k;
+                      return (
+                        <li key={s.key} data-setup-step={s.key}>
+                          <Link href={s.href} title={s.hint} className={`block rounded-full border px-2 py-1 ${s.done ? "border-good/40 bg-good/10" : current ? "border-accent bg-accent/10 font-semibold text-accent" : "border-line text-muted"}`}>{s.done ? "✓" : current ? "→" : "○"} {s.title}</Link>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  <div className="pt-1 text-xs font-semibold uppercase text-muted">Customer: messages</div>
+                </div>
+              )}
               {/* Journey: which messages went out */}
               <ol className="flex flex-wrap gap-2 text-xs">
                 {STEPS.map((s) => {

@@ -10,6 +10,8 @@ import { Badge } from "@/components/Badge";
 import { WorkForm } from "@/components/WorkForm";
 import { JobTimeline } from "@/components/JobTimeline";
 import { jobTimeline } from "@/lib/job-timeline";
+import { JobSetup } from "@/components/JobSetup";
+import { jobSetups } from "@/lib/job-setup";
 import { businessTz } from "@/lib/calendar";
 import { crewFor } from "@/lib/staff";
 import { progressFor } from "@/lib/checklist";
@@ -52,6 +54,7 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
   ]);
   const crews = await crewFor(events.map((e) => e.id));
   const progress = await progressFor(ids);
+  const setups = await jobSetups(rows.filter((r) => r.job.status === "scheduled").map((r) => r.job), b.slug);
   const managerIds = [...new Set(rows.flatMap((r) => [...managersOf(r.job), ...(r.job.reviewedById ? [r.job.reviewedById] : [])]))];
   const managers = new Map((managerIds.length ? await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, managerIds)) : []).map((u) => [u.id, u.name]));
   const openJobs = rows.filter((r) => ["scheduled", "in_progress"].includes(r.job.status)).map((r) => ({ id: r.job.id, name: r.job.name }));
@@ -98,6 +101,7 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
                 {money && <span className="text-sm">{fmtMoney(job.contractValue)}</span>}
                 {money && <span className="text-xs text-muted">Billed {fmtMoney(Number(invoiced))} · Paid {fmtMoney(Number(paid))} · Margin {pct(margin)}{job.actualCost ? "" : " (est.)"}</span>}
                 {!money && (job.startDate || job.endDate) && <span className="text-xs text-muted">{job.startDate ?? "?"} → {job.endDate ?? "?"}</span>}
+                {setups.get(job.id) && !setups.get(job.id)!.slice(0, -1).every((x) => x.done) && <JobSetup steps={setups.get(job.id)!} compact />}
                 {!isDone(job.status) && job.status !== "cancelled" && (
                   <div className="w-full">
                     <JobTimeline t={jobTimeline(events.filter((e) => e.jobId === job.id), crews, job.name, tz, now)} tz={tz} href={`/b/${b.slug}/jobs/${job.id}#checklist`} />

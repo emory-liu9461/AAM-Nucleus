@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { can, requireBusinessPage } from "@/lib/session";
 import { bookedCrewHours, checklistFor, checklistProgress, jobCrewIds, jobWindow, workCrewIds, planStart, workHoursNeeded } from "@/lib/checklist";
@@ -21,6 +21,8 @@ import { addTimeline, fillTimeline, saveAsTemplate } from "@/app/checklist-actio
 import { setJobManager } from "@/app/staff-actions";
 import { reviseJobPrice } from "@/app/quote-actions";
 import { changeOrdersForJob } from "@/lib/change-orders";
+import { JobSetup } from "@/components/JobSetup";
+import { setupSteps } from "@/lib/job-setup";
 import { JobWindowForm } from "@/components/JobWindowForm";
 import { canPlan, managersOf } from "@/lib/field";
 import { syncActualCost } from "@/lib/job-costing";
@@ -96,6 +98,9 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
   const managers = managersOf(job).map((id) => team.find((t) => t.id === id)).filter((t): t is (typeof team)[number] => Boolean(t));
   const undated = list.filter((i) => !i.startDate && !i.doneAt && i.position >= 0).length;
 
+  // Anyone booked on any of the job's time (on site, prep, travel…), for the setup steps.
+  const [{ n: setupCrew }] = await db.select({ n: sql<number>`count(distinct ${schema.eventStaff.staffId})::int` }).from(schema.eventStaff)
+    .innerJoin(schema.scheduleEvents, eq(schema.scheduleEvents.id, schema.eventStaff.eventId)).where(eq(schema.scheduleEvents.jobId, job.id));
   const review = reviewState(job, list);
   const reviewBox = (
     <JobReview jobId={job.id} {...review} me={{ check: canCheck(user, job), confirm: canConfirm(user), both: confirmsBoth(user, job) }} managers={managers.map((m) => m.name)}
@@ -123,6 +128,8 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
           <Link className="btn-ghost" href={`/field/${job.id}`}>What the crew sees</Link>
         </div>
       </div>
+
+      {job.status === "scheduled" && <JobSetup steps={setupSteps(job, { crew: setupCrew, tasks: list.filter((i) => i.position >= 0).length }, `/b/${b.slug}/jobs/${job.id}`)} />}
 
       <details className="card" id="customer-view" data-customer-view>
         <summary className="cursor-pointer">

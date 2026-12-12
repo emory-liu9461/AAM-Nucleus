@@ -343,6 +343,10 @@ Every job has a plan page (Jobs → "Plan & checklist", or "Job plan & checklist
 
 Each open job on the Jobs page shows a timeline: one segment per work day (done, today, still to come), "Day 2 of 5", how many tasks are done, and a **Now** (or **Next**) line with the task happening and everyone on it. The same task at the same time for several people is one task with the whole team on it. The full schedule, crew and checklist are in the job (`src/lib/job-timeline.ts`, `src/components/JobTimeline.tsx`).
 
+## Job setup: the manager's steps after the customer accepts
+
+When a quote is accepted the job is created and the manager has a workflow: **Quote accepted → Pick the manager → Set the schedule (dates, hours, crew booked) → Create the task list → Approve the task list → Ready to start**. It shows as a progress bar with the next step and a Go button at the top of the job page (while the job is Scheduled), as a short "Job setup 3/6 · Next: …" line on the Jobs list until it's set up, and above the customer messages on the Workflow page. The "Quote accepted" alert links straight to it (`src/lib/job-setup.ts`, `src/components/JobSetup.tsx`).
+
 ## Changing a job's price
 
 The contract on a booked job can't be typed over. **💲 Change the price (new quote)** (Job details → Edit) copies the quote the customer accepted into a new draft for the job. Change its lines. A manager other than the person who made it (or an owner) approves it, then it's sent to the customer ("the price for your … has changed"). The job's contract and estimated cost change only when the customer accepts it. Until then the job shows **Price change pending: $800 → $900** and what it's waiting on. Migration 0049 adds `quotes.revises_job`.

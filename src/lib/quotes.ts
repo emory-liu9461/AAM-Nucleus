@@ -131,7 +131,7 @@ export async function acceptQuote(b: Business, q: Quote) {
   // Other open quotes on the same lead are no longer needed.
   if (q.leadId) await db.update(quotes).set({ status: "declined", declinedAt: new Date() }).where(and(eq(quotes.leadId, q.leadId), sql`${quotes.id} <> ${q.id}`, sql`${quotes.status} in ('draft','approved','sent')`));
   const [c] = await db.select({ first: contacts.firstName, last: contacts.lastName }).from(contacts).where(eq(contacts.id, q.contactId));
-  await notify(b, "newLead", { title: `Quote accepted: ${q.number} (${moneyExact(q.total)})`, detail: `${`${c?.first ?? ""} ${c?.last ?? ""}`.trim()} accepted "${q.title}". The job has been created.`, path: jobId ? `/b/${b.slug}/jobs` : `/b/${b.slug}/quotes/${q.id}` });
+  await notify(b, "newLead", { title: `Quote accepted: ${q.number} (${moneyExact(q.total)})`, detail: `${`${c?.first ?? ""} ${c?.last ?? ""}`.trim()} accepted "${q.title}". The job has been created. Next for the manager: set the schedule and create the task list.`, path: jobId ? `/b/${b.slug}/jobs/${jobId}#setup` : `/b/${b.slug}/quotes/${q.id}` });
   return jobId;
 }
 
