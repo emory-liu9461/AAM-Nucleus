@@ -85,6 +85,7 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
               <summary className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-1">
                 <span className="min-w-0 flex-1 font-medium">{job.number && <span className="mr-1.5 rounded bg-bg px-1.5 font-mono text-xs font-semibold">{job.number}</span>}{job.name}<a className="ml-2 text-xs font-normal text-muted hover:underline" href={`/b/${b.slug}/contacts/${job.contactId}`}>{first} {last}</a>
                   <a className="ml-2 rounded bg-accent/10 px-1.5 py-0.5 text-xs font-medium text-accent hover:underline" href={`/b/${b.slug}/jobs/${job.id}`}>Plan &amp; checklist{progress.get(job.id) ? ` ${progress.get(job.id)!.done}/${progress.get(job.id)!.total}` : ""} →</a>
+                  <a className="ml-2 text-xs font-medium text-accent hover:underline" href={`/p/${job.portalToken}`} target="_blank" rel="noreferrer" title="The project page the customer's update link opens" data-customer-link={job.id}>👁 Customer view ↗</a>
                   <span className={`ml-2 text-xs font-normal ${managersOf(job).length ? "text-muted" : "text-bad"}`}>👤 {managersOf(job).length ? managersOf(job).map((id) => managers.get(id) ?? "Manager").join(", ") : "No manager"}</span></span>
                 <Badge value={job.status} />
                 {isDone(job.status) && money && (

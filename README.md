@@ -279,6 +279,7 @@ Someone who texts or calls in is saved with only their number until you learn th
 
 ## Job plan: crew instructions, checklist, timeline and crew schedule
 
+- **What the customer sees.** Each job on the Jobs list has **👁 Customer view ↗**, and the job page has a **👁 What the customer sees** card: the customer's project page (the one their update link opens) in a phone-sized preview, live, with a button to open it full size and a copy of the link. Looking at it changes nothing.
 - **Job details live in the job.** Status, contract, estimated and actual cost are edited in the **Job details** card at the top of the job (plan) page; the Jobs list links there. Start and end dates are set in the plan, and payments and Fully paid are under **Invoices & payments** on the same page.
 
 Every job has a plan page (Jobs → "Plan & checklist", or "Job plan & checklist" on the request). The crew sees it in the Field app.

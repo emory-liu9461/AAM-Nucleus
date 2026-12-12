@@ -21,6 +21,7 @@ import { canApprove, canCheck, canConfirm, confirmsBoth, reviewState } from "@/l
 import { JobReview } from "@/components/JobReview";
 import { JobCostCard } from "@/components/JobCostCard";
 import { JobInvoices } from "@/components/JobInvoices";
+import { CopyButton } from "@/components/CopyButton";
 import { appBase } from "@/lib/twilio";
 import { headers } from "next/headers";
 import { updateJob } from "@/app/actions";
@@ -96,9 +97,24 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
         <div className="flex flex-wrap gap-2 text-sm">
           {job.leadId && <Link className="btn-ghost" href={`/b/${b.slug}/leads/${job.leadId}`}>Request and quote</Link>}
           {can(user, "manage_invoices") && <a className="btn-ghost" href="#invoices">Invoices &amp; payments</a>}
+          <a className="btn-ghost" href="#customer-view">👁 What the customer sees</a>
           <Link className="btn-ghost" href={`/field/${job.id}`}>What the crew sees</Link>
         </div>
       </div>
+
+      <details className="card" id="customer-view" data-customer-view>
+        <summary className="cursor-pointer">
+          <span className="card-title">👁 What the customer sees</span>
+          <span className="ml-2 text-xs text-muted">The project page their update link opens: progress, schedule and updates, live.</span>
+        </summary>
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+          <a className="btn-ghost" href={`/p/${job.portalToken}`} target="_blank" rel="noreferrer" data-customer-link>Open it as the customer ↗</a>
+          <span className="flex items-center gap-1 text-xs text-muted"><CopyButton value={`${appBase(await headers())}/p/${job.portalToken}`} /> the customer&apos;s link</span>
+        </div>
+        <div className="mt-3 flex justify-center rounded-lg bg-bg p-3">
+          <iframe src={`/p/${job.portalToken}`} title="The customer's project page" loading="lazy" className="h-[720px] w-[390px] max-w-full rounded-2xl border-4 border-line bg-white" />
+        </div>
+      </details>
 
       <section className="card space-y-2" id="details">
         <div>
