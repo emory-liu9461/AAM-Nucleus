@@ -137,7 +137,6 @@ export function JobChecklist({
   const table = canEdit ? <ChecklistTable jobId={jobId} list={list} staff={staff} jobCrew={jobCrew} workCrew={workCrew} planning={planning} /> : null;
   return (
     <div className="space-y-4">
-      {planning && table}
       {hours && hours.booked > hours.needed && (
         <div role="alert" className="rounded-lg border border-bad bg-bad/10 p-3 text-sm text-bad">
           <b>Over the estimate:</b> {hours.booked} crew hours are assigned to this job, but the work is estimated at {hours.needed} h ({Math.round((hours.booked - hours.needed) * 10) / 10} h over).{" "}
@@ -322,7 +321,7 @@ export function JobChecklist({
 }
 
 /** The whole checklist as one editable table: what, section, from (date + time), to (date + time), who. */
-function ChecklistTable({ jobId, list, staff, jobCrew, workCrew, planning = false }: { jobId: string; list: ChecklistItem[]; staff: Pick<StaffMember, "id" | "name">[]; jobCrew: string[]; workCrew: string[]; planning?: boolean }) {
+export function ChecklistTable({ jobId, list, staff, jobCrew, workCrew, planning = false }: { jobId: string; list: ChecklistItem[]; staff: Pick<StaffMember, "id" | "name">[]; jobCrew: string[]; workCrew: string[]; planning?: boolean }) {
   const rows = planOrder(list);
   const blank = planning && !list.length ? [0, 1, 2, 3, 4, 5] : [0, 1, 2];
   const gaps = planGaps(list, workCrew);

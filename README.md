@@ -349,7 +349,7 @@ When a quote is accepted the job is created and the manager has a workflow: **Qu
 
 ## Planning a job from the list
 
-Until the task list is approved, the job's checklist opens on **📝 Plan the job**: the editable list (what, section, from, to, notes, who) comes first. Rows still missing a date or crew are highlighted and counted. The **📅 Timeline** under it is generated once every task has its dates and crew, and only then can the list be approved (the server checks too). After approval the timeline is back on top and the list folds into "Edit as a list". Each row has **Notes** for the manager (colour, product, where exactly), shown to the crew under the item. **✍️ Write out several at once** (the "Day 2-3:" lines) sits inside the same box; the separate add form is gone.
+Until the task list is approved, the job page has a **📝 Plan the job** section right under Job managers (above Crew instructions & checklist): the dates box and the editable list (what, section, from, to, notes, who) comes first. Rows still missing a date or crew are highlighted and counted. The **📅 Timeline** under it is generated once every task has its dates and crew, and only then can the list be approved (the server checks too). After approval the timeline is back on top and the list folds into "Edit as a list". Each row has **Notes** for the manager (colour, product, where exactly), shown to the crew under the item. **✍️ Write out several at once** (the "Day 2-3:" lines) sits inside the same box; the separate add form is gone.
 
 ## Changing a job's price
 

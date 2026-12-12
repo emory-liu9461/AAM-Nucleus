@@ -15,7 +15,7 @@ import { ActionForm } from "@/components/ActionForm";
 import { ChecklistApproval } from "@/components/ChecklistApproval";
 import { MaterialsList } from "@/components/MaterialsList";
 import { materialsFor } from "@/lib/materials";
-import { JobChecklist } from "@/components/JobChecklist";
+import { ChecklistTable, JobChecklist } from "@/components/JobChecklist";
 import { PlanGantt } from "@/components/PlanGantt";
 import { addTimeline, fillTimeline, saveAsTemplate } from "@/app/checklist-actions";
 import { setJobManager } from "@/app/staff-actions";
@@ -265,6 +265,24 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
         </details>
       </section>
 
+      {planning && (
+        <section className="card min-w-0 space-y-4" id="plan" data-plan-section>
+          <div>
+            <div className="card-title mb-0">📝 Plan the job</div>
+            <p className="text-xs text-muted">Enter every task with its dates, times, crew and any notes. The timeline is generated from it, then the list is approved and the crew can start.</p>
+          </div>
+          <JobWindowForm slug={b.slug} jobId={job.id} start={window.from} end={window.to} workHours={job.workHours} quoteHours={needed?.fromQuote ? needed.hours : null} />
+          <ChecklistTable jobId={job.id} list={list} staff={staff} jobCrew={jobCrew} workCrew={workCrew} planning />
+          <div className="space-y-2" id="timeline" data-generated-timeline={gaps.filled ? "shown" : "waiting"}>
+            <div className="text-sm font-semibold">📅 Timeline</div>
+            {gaps.filled
+              ? <PlanGantt workCrew={workCrew} list={list} staff={staff} today={today} from={window.from} to={window.to} />
+              : <p className="rounded-lg border border-dashed border-line p-4 text-center text-sm text-muted">The timeline is generated here once every task in the list has its dates and crew{gaps.total ? ` (${gaps.missing.length} of ${gaps.total} to go)` : ""}.</p>}
+          </div>
+          {approval}
+        </section>
+      )}
+
       <section className="card min-w-0 space-y-4" id="checklist">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
@@ -283,18 +301,9 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
         </div>
         {!planning && approval}
         {review.stage !== "ready" && review.stage !== "checked" && reviewBox}
-        <JobWindowForm slug={b.slug} jobId={job.id} start={window.from} end={window.to} workHours={job.workHours} quoteHours={needed?.fromQuote ? needed.hours : null} />
+        {!planning && <JobWindowForm slug={b.slug} jobId={job.id} start={window.from} end={window.to} workHours={job.workHours} quoteHours={needed?.fromQuote ? needed.hours : null} />}
         {!planning && <PlanGantt workCrew={workCrew} list={list} staff={staff} today={today} from={window.from} to={window.to} />}
         <JobChecklist planning={planning} locked={!job.checklistApprovedAt} hours={needed ? { needed: needed.hours, booked, editHref: "#crew", fromQuote: needed.fromQuote } : null} perPerson={perPerson} jobCrew={jobCrew} workCrew={workCrew} jobId={job.id} list={list} canEdit people={people} staff={staff} replies={replies} slug={b.slug} tz={tz} reviewer={canApprove(user, job)} />
-        {planning && (
-          <div className="space-y-2" id="timeline" data-generated-timeline={gaps.filled ? "shown" : "waiting"}>
-            <div className="text-sm font-semibold">📅 Timeline</div>
-            {gaps.filled
-              ? <PlanGantt workCrew={workCrew} list={list} staff={staff} today={today} from={window.from} to={window.to} />
-              : <p className="rounded-lg border border-dashed border-line p-4 text-center text-sm text-muted">The timeline is generated here once every task in the list above has its dates and crew{gaps.total ? ` (${gaps.missing.length} of ${gaps.total} to go)` : ""}.</p>}
-          </div>
-        )}
-        {planning && approval}
       </section>
 
       <MaterialsList jobId={job.id} list={materials} canEdit={canPlan(user, job)} canTick who={pickers} when={(d) => d.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} />

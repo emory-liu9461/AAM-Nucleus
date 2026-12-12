@@ -4,7 +4,7 @@ import { db, schema } from "@/db";
 import { canPlan, fieldWork, greetName, managersOf, myStaffIds } from "@/lib/field";
 import { canApprove, canCheck, canConfirm, confirmsBoth, reviewState } from "@/lib/job-review";
 import { JobReview } from "@/components/JobReview";
-import { bookedCrewHours, hm12, jobCrewIds, jobWindow, planOrder, workCrewIds, workHoursNeeded } from "@/lib/checklist";
+import { bookedCrewHours, hm12, jobCrewIds, jobWindow, planGaps, planOrder, workCrewIds, workHoursNeeded } from "@/lib/checklist";
 import { crewHoursByPerson, crewReplies } from "@/lib/checklist-bookings";
 import { JobWindowForm } from "@/components/JobWindowForm";
 import { syncActualCost } from "@/lib/job-costing";
@@ -299,7 +299,7 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
             </div>
             {!isCrew(user) && <Link className="shrink-0 text-xs text-accent hover:underline" href={`/b/${b.slug}/jobs/${job.id}`}>Edit the plan →</Link>}
           </div>
-          <ChecklistApproval jobId={job.id} approvedAt={job.checklistApprovedAt} approvedBy={null} canApprove={!viewer && canPlan(user, job)} canUndo={job.status === "scheduled" && !checklist.some((i) => i.doneAt)} fmt={(d) => d.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} />
+          <ChecklistApproval jobId={job.id} approvedAt={job.checklistApprovedAt} approvedBy={null} canApprove={!viewer && canPlan(user, job)} canUndo={job.status === "scheduled" && !checklist.some((i) => i.doneAt)} fmt={(d) => d.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} notReady={(() => { const g = planGaps(checklist, workCrew); return g.filled ? null : `Fill in dates and crew for every task first (${g.missing.length} to go), then approve.`; })()} />
           {review?.stage !== "ready" && review?.stage !== "checked" && reviewBox}
           {managing && window && <JobWindowForm slug={b.slug} jobId={job.id} start={window.from} end={window.to} workHours={job.workHours} quoteHours={needed?.fromQuote ? needed.hours : null} />}
           {checklist.some((i) => i.startDate) && <PlanGantt workCrew={workCrew} list={checklist} staff={crewList} today={localDay(new Date(), tz)} from={window?.from} to={window?.to} />}

@@ -36,9 +36,9 @@ export function setupSteps(job: JobLike, f: { crew: number; tasks: number }, bas
   return [
     { key: "accepted", title: "Quote accepted", hint: "The customer accepted; the job was created.", href: `${base}#details`, done: true },
     { key: "manager", title: "Pick the manager", hint: "Who runs the schedule, crew and task list.", href: `${base}#manager`, done: managersOf(job).length > 0 },
-    { key: "schedule", title: "Set the schedule", hint: "Start and end dates, work hours, and book the crew.", href: `${base}#checklist`, done: started || Boolean(job.startDate && job.endDate && f.crew > 0) },
-    { key: "tasks", title: "Create the task list", hint: "Every task with its dates and crew, in the list on the job. The timeline is generated from it.", href: `${base}#checklist`, done: started || f.tasks > 0 },
-    { key: "approve", title: "Approve the task list", hint: "Check it over; the crew can't tick anything off until it's approved.", href: `${base}#checklist`, done: Boolean(job.checklistApprovedAt) },
+    { key: "schedule", title: "Set the schedule", hint: "Start and end dates, work hours, and book the crew.", href: `${base}#plan`, done: started || Boolean(job.startDate && job.endDate && f.crew > 0) },
+    { key: "tasks", title: "Create the task list", hint: "Every task with its dates and crew, in the list on the job. The timeline is generated from it.", href: `${base}#plan`, done: started || f.tasks > 0 },
+    { key: "approve", title: "Approve the task list", hint: "Check it over; the crew can't tick anything off until it's approved.", href: `${base}#plan`, done: Boolean(job.checklistApprovedAt) },
     { key: "start", title: "Ready to start", hint: "The crew starts on the first day; the customer is told.", href: `${base}#details`, done: started },
   ];
 }
