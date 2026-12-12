@@ -279,7 +279,8 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
         )}
       </section>
 
-      {job && !isDone(job.status) && !viewer && <BeforePhotos slug={b.slug} jobId={job.id} ids={beforeIds} />}
+      {/* Only before the work starts: once anything on the checklist is checked off, it stops asking. */}
+      {job && !isDone(job.status) && !viewer && !checklist.some((i) => i.doneAt) && <BeforePhotos slug={b.slug} jobId={job.id} ids={beforeIds} />}
 
       {job && (
         <section className="card min-w-0 space-y-3 text-sm" id="checklist">

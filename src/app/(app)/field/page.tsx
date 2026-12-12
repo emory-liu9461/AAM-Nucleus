@@ -50,6 +50,12 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
       : []
     ).map((r) => [r.jobId, r.n]),
   );
+  // Before photos are asked for only until the work starts (anything on the job's checklist ticked, any day).
+  const started = new Set(
+    taskJobs.length
+      ? (await db.selectDistinct({ jobId: schema.jobChecklistItems.jobId }).from(schema.jobChecklistItems).where(and(inArray(schema.jobChecklistItems.jobId, taskJobs.map((j) => j.id)), sql`${schema.jobChecklistItems.doneAt} is not null`))).map((r) => r.jobId)
+      : [],
+  );
   // Each card's checklist tasks (only this person's in "My jobs"); today's can be checked off there.
   const cardTasks = await tasksForVisits(visits, (v) => businessTz(v.business), view === "mine" ? meIds : null);
   const now = new Date(Math.round(Date.now() / 1800000) * 1800000);
@@ -109,7 +115,7 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
               <Link href={`/field/${j.id}#checklist`} className="font-medium hover:text-accent">
                 {j.number && <span className="mr-1.5 rounded bg-bg px-1.5 font-mono text-xs font-semibold">{j.number}</span>}{j.name} →
               </Link>
-              {(beforeCount.get(j.id) ?? 0) < 5 && !tasks.some((t) => t.job.id === j.id && t.i.doneAt) && (
+              {(beforeCount.get(j.id) ?? 0) < 5 && !started.has(j.id) && (
                 <Link href={`/field/${j.id}#before-photos`} className="block rounded-md bg-accent/10 px-2 py-1 text-xs font-semibold text-accent" data-before-nudge={j.id}>
                   📸 Before you start: take 5 before photos ({beforeCount.get(j.id) ?? 0} of 5) →
                 </Link>
