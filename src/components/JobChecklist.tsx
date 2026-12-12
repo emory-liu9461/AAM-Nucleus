@@ -44,9 +44,9 @@ export function whenText(i: Pick<ChecklistItem, "startDate" | "dueDate" | "start
   return z ? `${a} – ${z}` : a;
 }
 
-function TimeSelect({ name, value, label }: { name: string; value: string | null; label: string }) {
+function TimeSelect({ name, value, label, className = "" }: { name: string; value: string | null; label: string; className?: string }) {
   return (
-    <select name={name} className="input" defaultValue={value ?? ""} aria-label={label}>
+    <select name={name} className={`input ${className}`} defaultValue={value ?? ""} aria-label={label}>
       <option value="">—</option>
       {HALF_HOURS.map((t) => <option key={t} value={t}>{hm12(t)}</option>)}
     </select>
@@ -327,15 +327,15 @@ export function ChecklistTable({ jobId, list, staff, jobCrew, workCrew, planning
   const gaps = planGaps(list, workCrew);
   const row = (p: string, i: Partial<ChecklistItem> | null, n: number | null) => (
     <tr key={p} className={`border-t border-line align-top ${planning && i?.id && gaps.missing.includes(i.id) ? "bg-amber-500/10" : ""}`} data-missing={planning && i?.id && gaps.missing.includes(i.id) ? "" : undefined}>
-      <td className="px-1 py-1 text-right font-mono text-muted">{n ?? "+"}</td>
-      <td className="px-1 py-1"><input name={p + "label"} className="input min-w-56" defaultValue={i?.label ?? ""} maxLength={300} placeholder={n ? "" : "New item"} aria-label="What" /></td>
+      <td className="px-1 py-1 pt-3 text-right font-mono text-muted">{n ?? "+"}</td>
+      <td className="px-1 py-1"><textarea name={p + "label"} className="input min-h-[2.4rem] w-full resize-y py-1.5 text-xs" rows={2} defaultValue={i?.label ?? ""} maxLength={300} placeholder={n ? "" : "New item"} aria-label="What" /></td>
       <td className="px-1 py-1">
-        <select name={p + "section"} className="input" defaultValue={i?.section ?? "Scope"} aria-label="Section">{SECTIONS.map((x) => <option key={x}>{x}</option>)}</select>
+        <select name={p + "section"} className="input w-full px-1.5 text-xs" defaultValue={i?.section ?? "Scope"} aria-label="Section">{SECTIONS.map((x) => <option key={x}>{x}</option>)}</select>
       </td>
-      <td className="px-1 py-1"><div className="flex gap-1"><input type="date" name={p + "startDate"} className="input" defaultValue={i?.startDate ?? ""} aria-label="Start date" /><TimeSelect name={p + "startTime"} value={i?.startTime ?? null} label="Start time" /></div></td>
-      <td className="px-1 py-1"><div className="flex gap-1"><input type="date" name={p + "dueDate"} className="input" defaultValue={i?.dueDate ?? ""} aria-label="End date" /><TimeSelect name={p + "endTime"} value={i?.endTime ?? null} label="End time" /></div></td>
-      <td className="px-1 py-1"><textarea name={p + "detail"} className="input min-h-[2.4rem] w-56 resize-y py-1.5 text-xs" rows={1} defaultValue={i?.detail ?? ""} maxLength={1000} placeholder="Notes for the crew" aria-label="Notes" /></td>
-      <td className="px-1 py-1.5"><WhoPick name={p + "assigneeIds"} value={i ? itemCrew(i as ChecklistItem, workCrew) : workCrew} staff={staff} jobCrew={jobCrew} compact /></td>
+      <td className="px-1 py-1"><div className="space-y-1"><input type="date" name={p + "startDate"} className="input w-full px-1.5 text-xs" defaultValue={i?.startDate ?? ""} aria-label="Start date" /><TimeSelect name={p + "startTime"} value={i?.startTime ?? null} label="Start time" className="w-full px-1.5 text-xs" /></div></td>
+      <td className="px-1 py-1"><div className="space-y-1"><input type="date" name={p + "dueDate"} className="input w-full px-1.5 text-xs" defaultValue={i?.dueDate ?? ""} aria-label="End date" /><TimeSelect name={p + "endTime"} value={i?.endTime ?? null} label="End time" className="w-full px-1.5 text-xs" /></div></td>
+      <td className="px-1 py-1.5 [&_.flex-wrap]:flex-col [&_.flex-wrap]:gap-y-0.5"><WhoPick name={p + "assigneeIds"} value={i ? itemCrew(i as ChecklistItem, workCrew) : workCrew} staff={staff} jobCrew={jobCrew} compact /></td>
+      <td className="px-1 py-1"><textarea name={p + "detail"} className="input min-h-[4.6rem] w-full resize-y py-1.5 text-xs" rows={3} defaultValue={i?.detail ?? ""} maxLength={1000} placeholder="Notes for the crew" aria-label="Notes" /></td>
       <td className="px-1 py-1 text-center">{n ? <input type="checkbox" name={p + "remove"} aria-label="Remove" className="mt-2.5" /> : null}</td>
     </tr>
   );
@@ -351,9 +351,10 @@ export function ChecklistTable({ jobId, list, staff, jobCrew, workCrew, planning
       )}
       <ActionForm action={saveList.bind(null, jobId)} submit="Save list" className="mt-3 space-y-2">
         <div className="max-w-full overflow-x-auto">
-          <table className="min-w-max text-xs">
+          <table className="w-full min-w-[56rem] table-fixed text-xs" data-plan-table>
+            <colgroup><col className="w-7" /><col /><col className="w-28" /><col className="w-36" /><col className="w-36" /><col className="w-36" /><col className="w-[22%]" /><col className="w-14" /></colgroup>
             <thead className="text-left text-muted">
-              <tr><th className="px-1">#</th><th className="px-1">What</th><th className="px-1">Section</th><th className="px-1">From</th><th className="px-1">To</th><th className="px-1">Notes</th><th className="px-1">Who</th><th className="px-1">Remove</th></tr>
+              <tr><th className="px-1">#</th><th className="px-1">What</th><th className="px-1">Section</th><th className="px-1">From</th><th className="px-1">To</th><th className="px-1">Who</th><th className="px-1">Notes</th><th className="px-1 text-center">Remove</th></tr>
             </thead>
             <tbody>
               {rows.map((i, k) => row(`l_${i.id}_`, i, k + 1))}

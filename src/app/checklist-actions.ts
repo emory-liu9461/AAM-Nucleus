@@ -363,7 +363,7 @@ export async function saveList(jobId: string, _: FormState, form: FormData): Pro
     const p = `l_${it.id}_`;
     if (form.get(p + "label") === null) continue; // not on the form (added since it was opened)
     if (form.get(p + "remove") === "on") { removes.push(it.id); continue; }
-    const label = String(form.get(p + "label") ?? "").trim().slice(0, 300);
+    const label = String(form.get(p + "label") ?? "").replace(/\s*\n\s*/g, " ").trim().slice(0, 300);
     if (!label) return { error: `Row ${n} needs a description (or tick Remove). Nothing saved.` };
     const t = timing(form, p);
     if ("error" in t) return { error: `“${label.slice(0, 40)}”: ${t.error} Nothing saved.` };
@@ -376,7 +376,7 @@ export async function saveList(jobId: string, _: FormState, form: FormData): Pro
   const adds: (typeof items.$inferInsert)[] = [];
   for (let k = 0; k < 20; k++) {
     const p = `n_${k}_`;
-    const label = String(form.get(p + "label") ?? "").trim().slice(0, 300);
+    const label = String(form.get(p + "label") ?? "").replace(/\s*\n\s*/g, " ").trim().slice(0, 300);
     if (!label) continue;
     const t = timing(form, p);
     if ("error" in t) return { error: `“${label.slice(0, 40)}”: ${t.error} Nothing saved.` };
