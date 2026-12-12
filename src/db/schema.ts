@@ -286,10 +286,32 @@ export const jobs = pgTable(
     // The office checked the task list (checklist) and approved it: until then the job can't start.
     checklistApprovedAt: timestamp("checklist_approved_at", { withTimezone: true }),
     checklistApprovedById: uuid("checklist_approved_by_id").references(() => users.id, { onDelete: "set null" }),
+    materialsListed: boolean("materials_listed").notNull().default(false), // its pick-up list was made (from the quote)
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("jobs_business_idx").on(t.businessId)],
 );
+
+/** What to pick up for a job: one line per material (from the quote, plus anything added), ticked off as it's picked up. */
+export const jobMaterials = pgTable(
+  "job_materials",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    jobId: uuid("job_id")
+      .notNull()
+      .references(() => jobs.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    qty: text("qty"), // "4", "2.5"
+    unit: text("unit"), // "gal", "sheets"
+    note: text("note"), // "Benjamin Moore Hale Navy HC-154, eggshell", "from Home Depot on Main St"
+    position: integer("position").notNull().default(0),
+    pickedAt: timestamp("picked_at", { withTimezone: true }),
+    pickedById: uuid("picked_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("job_materials_job_idx").on(t.jobId, t.position)],
+);
+export type JobMaterial = typeof jobMaterials.$inferSelect;
 
 /** The crew's checklist for a job: set-up, protection, materials, the exact scope, finish. */
 export const jobChecklistItems = pgTable(

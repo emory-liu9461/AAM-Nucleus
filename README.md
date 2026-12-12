@@ -287,6 +287,10 @@ Someone who texts or calls in is saved with only their number until you learn th
 
 **Photos: camera or gallery.** Checking off a task, adding a receipt and taking before photos each offer **📷 Take photo** (opens the camera) and **🖼️ Choose from gallery** (pick several existing photos). Photos from both line up as thumbnails, each removable, before you confirm (up to 10 per check-off, 6 per receipt).
 
+**Materials to pick up.** Each job has its own **🛒 Materials to pick up** list, separate from the task checklist. It starts from the quote's materials (quantity, unit, name) the first time the job is opened; the office or the job's manager adds lines (with a note: colour, size, store), edits and removes them. Anyone on the job ticks a line off as it's picked up, and it shows who and when. It's on the office job page and the Field job page; the "Order / pick up materials" task links to it, and the Field schedule's pickup cards show "Materials list: 2 of 5 picked up".
+
+**Duplicate crew cards are merged** (migration 0047): where one business had the same person twice (a card made before they had a login, plus one made with it), the card booked on the most work is kept, gets the login's email and any missing phone or title, and takes over the other's bookings and checklist crew; the other is switched off. Two cards with the same name but different emails are left alone.
+
 - **What the customer sees.** Each job on the Jobs list has **👁 Customer view ↗**, and the job page has a **👁 What the customer sees** card: the customer's project page (the one their update link opens) in a phone-sized preview, live, with a button to open it full size and a copy of the link. Looking at it changes nothing.
 - **Job details live in the job.** Status, contract, estimated and actual cost are edited in the **Job details** card at the top of the job (plan) page; the Jobs list links there. Start and end dates are set in the plan, and payments and Fully paid are under **Invoices & payments** on the same page.
 

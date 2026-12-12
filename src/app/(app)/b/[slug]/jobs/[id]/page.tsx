@@ -13,6 +13,8 @@ const dollars = (cents: number) => (cents / 100).toLocaleString("en-US", { style
 import { Badge } from "@/components/Badge";
 import { ActionForm } from "@/components/ActionForm";
 import { ChecklistApproval } from "@/components/ChecklistApproval";
+import { MaterialsList } from "@/components/MaterialsList";
+import { materialsFor } from "@/lib/materials";
 import { JobChecklist } from "@/components/JobChecklist";
 import { PlanGantt } from "@/components/PlanGantt";
 import { addTimeline, fillTimeline, saveAsTemplate } from "@/app/checklist-actions";
@@ -52,6 +54,9 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
   const today = localDay(new Date(), tz);
 
   const list = await checklistFor(job);
+  const materials = await materialsFor(job);
+  const pickerIds = [...new Set(materials.map((m) => m.pickedById).filter((x): x is string => Boolean(x)))];
+  const pickers = new Map((pickerIds.length ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, pickerIds)) : []).map((u) => [u.id, u.name]));
   const approver = job.checklistApprovedById ? (await db.select({ name: users.name }).from(users).where(eq(users.id, job.checklistApprovedById)))[0]?.name ?? null : null;
   const jobCrew = await jobCrewIds(job.id, list);
   const workCrew = await workCrewIds(job.id);
@@ -218,6 +223,8 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
         <PlanGantt workCrew={workCrew} list={list} staff={staff} today={today} from={window.from} to={window.to} />
         <JobChecklist locked={!job.checklistApprovedAt} hours={needed ? { needed: needed.hours, booked, editHref: "#crew", fromQuote: needed.fromQuote } : null} perPerson={perPerson} jobCrew={jobCrew} workCrew={workCrew} jobId={job.id} list={list} canEdit people={people} staff={staff} replies={replies} slug={b.slug} tz={tz} reviewer={canApprove(user, job)} />
       </section>
+
+      <MaterialsList jobId={job.id} list={materials} canEdit={canPlan(user, job)} canTick who={pickers} when={(d) => d.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} />
 
       {can(user, "manage_invoices") && <JobInvoices b={b} user={user} job={job} base={appBase(await headers())} tz={tz} />}
 

@@ -330,6 +330,20 @@
       "when": 1797795439525,
       "tag": "0046_checklist_approved",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797795440525,
+      "tag": "0047_merge_duplicate_crew",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797795441525,
+      "tag": "0048_job_materials",
+      "breakpoints": true
     }
   ]
 }

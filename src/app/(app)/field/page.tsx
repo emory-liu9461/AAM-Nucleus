@@ -60,9 +60,16 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
   const cardTasks = await tasksForVisits(visits, (v) => businessTz(v.business), view === "mine" ? meIds : null);
   const now = new Date(Math.round(Date.now() / 1800000) * 1800000);
   const cardJobs = [...new Set(visits.filter((v) => v.work.kind === "job").map((v) => v.work.id))];
+  const pickJobs = [...new Set(visits.filter((v) => v.work.kind === "job" && v.type === "materials").map((v) => v.work.id))];
+  const pickCounts = new Map(
+    (pickJobs.length
+      ? await db.select({ jobId: schema.jobMaterials.jobId, total: sql<number>`count(*)::int`, picked: sql<number>`count(${schema.jobMaterials.pickedAt})::int` }).from(schema.jobMaterials).where(inArray(schema.jobMaterials.jobId, pickJobs)).groupBy(schema.jobMaterials.jobId)
+      : []
+    ).map((r) => [r.jobId, r]),
+  );
   const approved = new Set(cardJobs.length ? (await db.select({ id: schema.jobs.id }).from(schema.jobs).where(and(inArray(schema.jobs.id, cardJobs), sql`${schema.jobs.checklistApprovedAt} is not null`))).map((r) => r.id) : []);
   const card = (v: Visit) => (
-    <VisitCard key={v.eventId + v.day} v={v} tz={businessTz(v.business)} replied={waiting.has(v.work.id) || waiting.has(v.leadId ?? "")} tasks={cardTasks.get(visitKey(v)) ?? []} today={v.day === today} approved={approved.has(v.work.id)} at={`${localDay(now, businessTz(v.business))}T${localTime(now, businessTz(v.business))}`} />
+    <VisitCard key={v.eventId + v.day} v={v} tz={businessTz(v.business)} replied={waiting.has(v.work.id) || waiting.has(v.leadId ?? "")} tasks={cardTasks.get(visitKey(v)) ?? []} today={v.day === today} approved={approved.has(v.work.id)} picks={v.type === "materials" ? pickCounts.get(v.work.id) ?? null : null} at={`${localDay(now, businessTz(v.business))}T${localTime(now, businessTz(v.business))}`} />
   );
   const byDay = new Map<string, Visit[]>();
   for (const v of later) (byDay.get(v.day) ?? byDay.set(v.day, []).get(v.day)!).push(v);
@@ -154,7 +161,7 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
   );
 }
 
-function VisitCard({ v, tz, replied, tasks, today, at, approved }: { v: Visit; tz: string; replied: boolean; tasks: ChecklistItem[]; today: boolean; at: string; approved: boolean }) {
+function VisitCard({ v, tz, replied, tasks, today, at, approved, picks }: { v: Visit; tz: string; replied: boolean; tasks: ChecklistItem[]; today: boolean; at: string; approved: boolean; picks: { total: number; picked: number } | null }) {
   const where = v.work.address ?? v.customer.address;
   const doneAt = (d: Date) => d.toLocaleString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit", ...(localDay(d, tz) === v.day ? {} : { month: "short", day: "numeric" }) });
   return (
@@ -178,6 +185,11 @@ function VisitCard({ v, tz, replied, tasks, today, at, approved }: { v: Visit; t
       {v.crew.length > 0 && <div className="text-xs text-muted">Team: {v.crew.map((c) => `${c.mine ? `${c.name} (you)` : c.name}${c.response === "yes" ? " ✓" : c.response === "no" ? " ✗" : ""}`).join(", ")}</div>}
       {v.crew.some((c) => c.mine && !c.response) && v.end > new Date() && <div className="text-xs font-semibold text-accent">Please confirm: open the job and tap “I&apos;ll be there” or “Can&apos;t make it”.</div>}
     </Link>
+    {picks && picks.total > 0 && (
+      <Link href={`/field/${v.work.id}#materials`} className="block rounded-md bg-amber-500/10 px-2 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300" data-card-materials>
+        🛒 Materials list: {picks.picked} of {picks.total} picked up →
+      </Link>
+    )}
     {tasks.length > 0 && (
       <BlockTasks
         slug={v.business.slug}

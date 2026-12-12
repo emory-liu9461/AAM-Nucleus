@@ -14,6 +14,8 @@ import { isDone } from "@/lib/job-paid";
 import { JobChecklist } from "@/components/JobChecklist";
 import { BeforePhotos } from "@/components/BeforePhotos";
 import { ChecklistApproval } from "@/components/ChecklistApproval";
+import { MaterialsList } from "@/components/MaterialsList";
+import { materialsFor } from "@/lib/materials";
 import { PlanGantt } from "@/components/PlanGantt";
 import { BLOCK_KINDS, localDay } from "@/lib/calendar";
 import { markThreadRead, threadMessages } from "@/lib/team-chat";
@@ -103,6 +105,9 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
 
   // The office's instructions and the crew checklist (jobs only).
   const checklist = job ? await checklistFor(job) : [];
+  const materials = job ? await materialsFor(job) : [];
+  const pickerIds = [...new Set(materials.map((m) => m.pickedById).filter((x): x is string => Boolean(x)))];
+  const pickers = new Map((pickerIds.length ? await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, pickerIds)) : []).map((u) => [u.id, u.name]));
   const beforeIds = job ? (await db.select({ id: schema.jobPhotos.id }).from(schema.jobPhotos).where(and(eq(schema.jobPhotos.jobId, job.id), eq(schema.jobPhotos.kind, "before"))).orderBy(schema.jobPhotos.createdAt)).map((r) => r.id) : [];
   const jobCrew = job ? await jobCrewIds(job.id, checklist) : [];
   const workCrew = job ? await workCrewIds(job.id) : [];
@@ -282,6 +287,8 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
 
       {/* Only before the work starts: once anything on the checklist is checked off, it stops asking. */}
       {job && !isDone(job.status) && !viewer && !checklist.some((i) => i.doneAt) && <BeforePhotos slug={b.slug} jobId={job.id} ids={beforeIds} />}
+
+      {job && materials.length > 0 && <MaterialsList jobId={job.id} list={materials} canEdit={!viewer && canPlan(user, job)} canTick={!viewer} who={pickers} when={(d) => d.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} />}
 
       {job && (
         <section className="card min-w-0 space-y-3 text-sm" id="checklist">

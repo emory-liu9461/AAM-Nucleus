@@ -267,6 +267,7 @@ export function JobChecklist({
                             ))}
                           </div>
                         )}
+                        {itemKind(i) === "materials" && <a href="#materials" className="mr-3 mt-1 inline-block text-xs font-medium text-accent hover:underline" data-materials-link>🛒 Materials list</a>}
                         {slug && itemKind(i) === "materials" && <a href="#receipts" className="mt-1 inline-block text-xs font-medium text-accent hover:underline">🧾 Add the receipt for this pickup</a>}
                         {slug && !(locked && !i.doneAt) && (
                           <details className="mt-1 text-xs" id={`signoff-${i.id}`} data-signoff={i.id}>
