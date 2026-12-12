@@ -4,17 +4,19 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { addJobCost } from "@/app/cost-actions";
 import { uploadJobPhotos } from "./upload-photos";
+import { PhotoPicker } from "./PhotoPicker";
 
 /** Add a receipt or invoice to a job: a photo of it (phone camera), the total, the store and what it was for. */
 export function ReceiptForm({ slug, jobId, today }: { slug: string; jobId: string; today: string }) {
   const router = useRouter();
   const [state, setState] = useState<{ busy: boolean; msg?: string; ok?: string; error?: string }>({ busy: false });
+  const [photos, setPhotos] = useState<File[]>([]);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
     const data = new FormData(form);
-    const files = Array.from((form.elements.namedItem("photos") as HTMLInputElement).files ?? []).slice(0, 6);
+    const files = photos.slice(0, 6);
     try {
       const photoIds = await uploadJobPhotos(slug, jobId, files, "receipt", (msg) => setState({ busy: true, msg }));
       setState({ busy: true, msg: "Saving…" });
@@ -22,6 +24,7 @@ export function ReceiptForm({ slug, jobId, today }: { slug: string; jobId: strin
       const r = await addJobCost(jobId, { kind: g("kind"), vendor: g("vendor"), amount: g("amount"), spentOn: g("spentOn"), note: g("note"), photoIds });
       if (r?.error) return setState({ busy: false, error: r.error });
       form.reset();
+      setPhotos([]);
       setState({ busy: false, ok: r?.ok });
       router.refresh();
     } catch (err) {
@@ -31,9 +34,9 @@ export function ReceiptForm({ slug, jobId, today }: { slug: string; jobId: strin
 
   return (
     <form onSubmit={onSubmit} className="grid min-w-0 gap-2 sm:grid-cols-2" aria-label="Add a receipt">
-      <label className="field min-w-0 sm:col-span-2">Photo of the receipt or invoice
-        <input className="w-full min-w-0 text-sm" type="file" name="photos" accept="image/jpeg,image/png,image/webp,image/heic" capture="environment" multiple />
-      </label>
+      <div className="field min-w-0 sm:col-span-2">Photo of the receipt or invoice
+        <PhotoPicker files={photos} onChange={setPhotos} max={6} disabled={state.busy} />
+      </div>
       <label className="field min-w-0">Total ($, with tax)
         <input className="input w-full min-w-0" name="amount" inputMode="decimal" required placeholder="123.45" />
       </label>

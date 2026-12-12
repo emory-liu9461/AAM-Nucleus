@@ -43,10 +43,16 @@ export function BeforePhotos({ slug, jobId, ids }: { slug: string; jobId: string
           ))}
         </div>
       )}
-      <label className={`${left ? "btn" : "btn-ghost"} inline-flex cursor-pointer items-center gap-1.5`}>
-        {state.busy ? state.msg : left ? `📷 Take ${left === BEFORE_GOAL ? "" : left + " more "}before photo${left === 1 ? "" : "s"}` : "📷 Add another before photo"}
-        <input type="file" accept="image/jpeg,image/png,image/webp,image/heic" capture="environment" multiple className="sr-only" onChange={pick} disabled={state.busy} aria-label="Take before photos" />
-      </label>
+      <div className="flex flex-wrap gap-2">
+        <label className={`${left ? "btn" : "btn-ghost"} inline-flex cursor-pointer items-center gap-1.5`}>
+          {state.busy ? state.msg : left ? `📷 Take ${left === BEFORE_GOAL ? "" : left + " more "}before photo${left === 1 ? "" : "s"}` : "📷 Add another before photo"}
+          <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" capture="environment" className="sr-only" onChange={pick} disabled={state.busy} aria-label="Take a before photo" data-take-photo />
+        </label>
+        <label className="btn-ghost inline-flex cursor-pointer items-center gap-1.5">
+          🖼️ Choose from gallery
+          <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple className="sr-only" onChange={pick} disabled={state.busy} aria-label="Choose before photos" data-choose-photos />
+        </label>
+      </div>
       {state.error && <p className="text-xs text-bad" role="alert">{state.error}</p>}
     </section>
   );
