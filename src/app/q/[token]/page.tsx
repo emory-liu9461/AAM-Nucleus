@@ -10,7 +10,7 @@ import { logoUrl } from "@/lib/site-defaults";
 import { quoteSettings } from "@/lib/quotes";
 import { fmtDate, moneyExact } from "@/lib/format";
 import { QuoteDocument } from "@/components/QuoteDocument";
-import { paymentSchedule } from "@/lib/quote-math";
+import { daysText, paymentSchedule, quoteDays } from "@/lib/quote-math";
 import { changeOrdersForJob } from "@/lib/change-orders";
 
 /* The customer's quote (/q/<token>): what's included, the price with tax, and Accept / Decline. */
@@ -125,6 +125,7 @@ export default async function CustomerQuote({ params, searchParams }: { params: 
               {!q.revisesJob && (
                 <fieldset className="space-y-2 rounded-lg border border-line p-3" data-prefs>
                   <legend className="px-1 text-sm font-semibold">When would you like the work done?</legend>
+                  {quoteDays(q) && <p className="rounded bg-bg px-2 py-1 text-sm" data-prefs-days>⏱️ The work takes {daysText(quoteDays(q)!)}.</p>}
                   <p className="text-xs text-muted">We&apos;ll plan around this and send you the schedule to confirm before anything is booked.</p>
                   <label className="field">Preferred start date
                     <input type="date" name="preferredStart" className="input" min={new Date().toISOString().slice(0, 10)} />

@@ -43,6 +43,23 @@ export function travelTotals(t: QuoteTravel | null | undefined) {
   return { hours, time: hours * n(t.rate), vehicle: km * n(t.perKm), km };
 }
 
+/**
+ * About how many working days the on-site work takes: its worker-hours over the biggest crew
+ * working 8-hour days (null when the quote has no on-site hours yet).
+ */
+export function suggestDays(items: Pick<QuoteItems, "labour"> | null | undefined) {
+  const labour = (items?.labour ?? []).filter((l) => ON_SITE.includes(kindOf(l)));
+  const hours = labour.reduce((s, l) => s + n(l.workers || 1) * n(l.hours), 0);
+  if (hours <= 0) return null;
+  const crew = Math.max(1, ...labour.map((l) => n(l.workers) || 1));
+  return Math.min(60, Math.max(1, Math.ceil(hours / (crew * 8))));
+}
+
+/** The days shown for a quote: what the office set, else the suggestion from its labour. */
+export const quoteDays = (q: { estimatedDays?: number | null; items: Pick<QuoteItems, "labour"> }) => (q.estimatedDays && q.estimatedDays > 0 ? q.estimatedDays : suggestDays(q.items));
+
+export const daysText = (d: number) => `about ${d} working day${d === 1 ? "" : "s"}`;
+
 export function quoteTotals(items: QuoteItems, p: Pricing) {
   const labour = items.labour.reduce((s, l) => s + n(l.workers || 1) * n(l.hours) * n(l.rate), 0);
   const hours = items.labour.reduce((s, l) => s + n(l.workers || 1) * n(l.hours), 0);

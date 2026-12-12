@@ -44,6 +44,17 @@ export function prefsText(p: Prefs) {
 // Prep, loading, travel and material pickups happen before the crew arrives: not the customer's hours.
 const offSite = (i: Pick<ChecklistItem, "label" | "section">) => i.section === "Materials" || /^\s*(prep\b|load\b|prep\s*\/|travel\b|order\b|pick ?up\b)/i.test(i.label);
 
+/** Days the crew is on site in the plan (material pickups and other off-site work not counted). */
+export function onSiteDays(list: Pick<ChecklistItem, "position" | "startDate" | "dueDate" | "section" | "label">[]) {
+  const days = new Set<string>();
+  for (const i of list.filter((x) => x.position >= 0 && x.startDate && !offSite(x))) {
+    let d = i.startDate!;
+    const end = i.dueDate ?? d;
+    for (let k = 0; k < 60 && d <= end; k++) { days.add(d); d = new Date(Date.parse(d) + 864e5).toISOString().slice(0, 10); }
+  }
+  return days.size;
+}
+
 export function planSummary(list: Pick<ChecklistItem, "position" | "startDate" | "dueDate" | "startTime" | "endTime" | "section" | "label">[]) {
   const dated = list.filter((i) => i.position >= 0 && i.startDate);
   if (!dated.length) return null;

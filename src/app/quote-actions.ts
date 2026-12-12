@@ -75,9 +75,12 @@ export async function saveQuote(slug: string, quoteId: string, _: FormState, for
   const t = quoteTotals(items, { marginType, marginValue, discountType, discountValue, includeTax, taxRate: b.taxRate });
   const title = String(form.get("title") ?? "").trim().slice(0, 200) || q.title;
   const validUntil = /^\d{4}-\d{2}-\d{2}$/.test(String(form.get("validUntil"))) ? String(form.get("validUntil")) : q.validUntil;
+  const daysRaw = Math.round(Number(form.get("estimatedDays")));
+  const estimatedDays = form.has("estimatedDays") ? (daysRaw >= 1 && daysRaw <= 365 ? daysRaw : null) : q.estimatedDays;
   await db
     .update(quotes)
     .set({
+      estimatedDays,
       title, scope: String(form.get("scope") ?? "").trim().slice(0, 5000) || null, items, paymentPlan, marginType, marginValue,
       discountType, discountValue, discount: t.discount, includeTax,
       cost: t.cost, listPrice: t.listPrice, price: t.price, taxLabel: includeTax && b.taxRate ? `${b.taxLabel || "Tax"} ${Number(b.taxRate)}%` : null, taxAmount: t.tax, total: t.total,

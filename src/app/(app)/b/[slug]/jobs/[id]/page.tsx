@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { can, requireBusinessPage } from "@/lib/session";
-import { bookedCrewHours, checklistFor, checklistProgress, hm12, planGaps, jobCrewIds, jobWindow, workCrewIds, planStart, workHoursNeeded } from "@/lib/checklist";
+import { jobQuote as findJobQuote, bookedCrewHours, checklistFor, checklistProgress, hm12, planGaps, jobCrewIds, jobWindow, workCrewIds, planStart, workHoursNeeded } from "@/lib/checklist";
 import { crewHoursByPerson, crewReplies } from "@/lib/checklist-bookings";
 import { businessTz, fmtYmd, localDay } from "@/lib/calendar";
 import { fullName } from "@/lib/names";
@@ -20,7 +20,8 @@ import { PlanGantt } from "@/components/PlanGantt";
 import { addTimeline, fillTimeline, saveAsTemplate } from "@/app/checklist-actions";
 import { setJobCrew, setJobManager } from "@/app/staff-actions";
 import { reviseJobPrice } from "@/app/quote-actions";
-import { DAY_CHOICES, PREF_HOURS, hasPrefs, outsideHours, planSummary, prefsText, shownStatus } from "@/lib/schedule-confirm";
+import { DAY_CHOICES, PREF_HOURS, hasPrefs, onSiteDays, outsideHours, planSummary, prefsText, shownStatus } from "@/lib/schedule-confirm";
+import { daysText, quoteDays } from "@/lib/quote-math";
 import { markScheduleConfirmed, saveJobPrefs, sendScheduleToCustomer, startOnPreferred } from "@/app/schedule-actions";
 import { changeOrdersForJob } from "@/lib/change-orders";
 import { JobSetup } from "@/components/JobSetup";
@@ -112,6 +113,10 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
       notReady={gaps.filled ? null : `Fill in dates and crew for every task first (${gaps.missing.length} to go). The timeline appears once they're all in, then you can approve.`} />
   );
   const plan = planSummary(list);
+  // What the quote told the customer the work takes, to plan against.
+  const quotedQ = planning ? await findJobQuote(job) : null;
+  const quotedDays = quotedQ ? quoteDays(quotedQ) : null;
+  const siteDays = planning ? onSiteDays(list) : 0;
   const pickedCrew = staff.filter((p) => job.crewIds.includes(p.id));
   const review = reviewState(job, list);
   const reviewBox = (
@@ -304,6 +309,14 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
               <span className="font-semibold">🗓️ What the customer asked for</span>
               <span className={hasPrefs(job) ? "" : "text-muted"} data-prefs-text>{hasPrefs(job) ? prefsText(job) || "See the note" : "Not given yet (they're asked when they accept the quote online)."}</span>
             </div>
+            {quotedDays && (
+              <p className="text-xs" data-quoted-days={quotedDays}>
+                ⏱️ Quoted to the customer: <b>{daysText(quotedDays)}</b>
+                {siteDays > 0 && (siteDays > quotedDays
+                  ? <span className="ml-1 rounded border border-amber-500/50 bg-amber-500/10 px-1.5" data-plan-longer>the plan has the crew on site {siteDays} days: longer than quoted</span>
+                  : <span className="ml-1 text-muted">· the plan has {siteDays} on-site day{siteDays === 1 ? "" : "s"}</span>)}
+              </p>
+            )}
             {job.preferredNote && <p className="whitespace-pre-line rounded bg-bg px-2 py-1 text-xs">&ldquo;{job.preferredNote}&rdquo;</p>}
             {outsideHours(plan, job) && <p className="rounded border border-amber-500/50 bg-amber-500/10 px-2 py-1 text-xs" data-outside-hours>⚠️ The plan has the crew on site {plan!.hours}, outside the hours they asked for. Change the task times below.</p>}
             {job.scheduleReply && <p className="rounded border border-bad/50 bg-bad/10 px-2 py-1 text-xs" data-wishes-reply><b className="text-bad">They asked for a change to the last schedule:</b> &ldquo;{job.scheduleReply}&rdquo;</p>}

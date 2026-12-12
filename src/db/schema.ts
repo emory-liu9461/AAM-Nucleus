@@ -716,6 +716,8 @@ export const quotes = pgTable(
     // A new price for a job that's already booked: the job's contract changes only once a
     // manager approves it and the customer accepts it.
     revisesJob: boolean("revises_job").notNull().default(false),
+    // About how many working days the job takes, shown to the customer. Null = suggested from the labour.
+    estimatedDays: integer("estimated_days"),
     // What the customer asked for when they accepted the quote: when to start and the hours the crew works.
     preferredStart: date("preferred_start"),
     preferredFrom: text("preferred_from"), // "08:00"

@@ -3,7 +3,7 @@
 import { useActionState, useMemo, useState } from "react";
 import type { FormState } from "@/app/auth-actions";
 import type { LabourKind, QuoteItems, QuotePaymentPlan, QuoteTravel } from "@/db/schema";
-import { LABOUR_KINDS, PAYMENT_PRESETS, PAY_WHEN, kindOf, paymentSchedule, quoteTotals, travelTotals } from "@/lib/quote-math";
+import { LABOUR_KINDS, PAYMENT_PRESETS, PAY_WHEN, kindOf, paymentSchedule, quoteTotals, suggestDays, travelTotals } from "@/lib/quote-math";
 
 /* Build a quote from labour and materials; totals update as you type. The server recomputes on save. */
 
@@ -20,6 +20,7 @@ type Props = {
     discountValue: string;
     includeTax: boolean;
     validUntil: string;
+    estimatedDays: string; // "" = use the suggestion from the labour
     paymentPlan: QuotePaymentPlan;
   };
   payWays?: string; // how customers can pay, e.g. "card, e-Transfer or cheque"
@@ -49,6 +50,7 @@ export function QuoteBuilder({ action, editable, initial, hourlyCost, travelDefa
   const [includeTax, setIncludeTax] = useState(initial.includeTax);
   const [validUntil, setValidUntil] = useState(initial.validUntil);
   const [plan, setPlan] = useState<QuotePaymentPlan>(initial.paymentPlan);
+  const [days, setDays] = useState(initial.estimatedDays);
 
   const items = { labour, materials, other, travel };
   const t = useMemo(
@@ -62,6 +64,7 @@ export function QuoteBuilder({ action, editable, initial, hourlyCost, travelDefa
     const crew = Math.max(1, ...labour.map((l) => l.workers || 1));
     setTravel({ trips: Math.max(1, Math.ceil(t.onSiteHours / (crew * 8))), workers: crew, minutes: travelDefaults.minutes, km: 15, perKm: travelDefaults.perKm, rate: hourlyCost });
   };
+  const suggested = suggestDays({ labour });
   const pays = paymentSchedule(t.total, plan);
   const setStage = (i: number, patch: Partial<QuotePaymentPlan["stages"][number]>) => setPlan({ ...plan, stages: plan.stages.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
   const beforeBalance = plan.stages.slice(0, -1).reduce((sum, x) => sum + (Number(x.percent) || 0), 0);
@@ -229,6 +232,17 @@ export function QuoteBuilder({ action, editable, initial, hourlyCost, travelDefa
             <span>{includeTax && taxRate ? "Tax: on" : "Tax: off"}</span>
           </button>
           <label className="field">Valid until<input className="input" type="date" name="validUntil" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} disabled={ro} /></label>
+          <div className="field" data-quote-days-field>Time to complete (working days)
+            <div className="flex items-center gap-2">
+              <input className="input w-24" type="number" name="estimatedDays" min={1} max={365} step={1} value={days} placeholder={suggested ? String(suggested) : "—"} onChange={(e) => setDays(e.target.value)} disabled={ro} />
+              {days && suggested && Number(days) !== suggested && !ro && <button type="button" className="text-xs text-accent" onClick={() => setDays("")}>Use the suggestion ({suggested})</button>}
+            </div>
+            <span className="font-normal" data-quote-days-suggested>
+              {suggested
+                ? `Suggested: ${suggested} day${suggested === 1 ? "" : "s"} (${Math.round(t.onSiteHours * 10) / 10} on-site worker-hours, crew of ${Math.max(1, ...labour.filter((l) => kindOf(l) !== "prep" && kindOf(l) !== "pickup").map((l) => l.workers || 1))}, 8-hour days). ${days ? "" : "Leave blank to use it."} Shown to the customer.`
+                : "Add the labour and we'll suggest it. Shown to the customer."}
+            </span>
+          </div>
         </section>
 
         <section className="card space-y-1 text-sm">

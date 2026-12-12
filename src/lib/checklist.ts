@@ -171,7 +171,9 @@ export async function suggestedTimeline(job: Pick<Job, "id" | "leadId" | "name">
   const quoted = labour.reduce((s, l) => s + (Number(l.workers) || 1) * (Number(l.hours) || 0), 0);
   const personHours = job.workHours != null && Number(job.workHours) > 0 ? Number(job.workHours) : quoted;
   const crew = Math.max(1, ...labour.map((l) => Number(l.workers) || 1));
-  const estimate = personHours ? Math.min(30, Math.max(1, Math.ceil(personHours / (crew * 8)))) : 1;
+  // The days the quote told the customer win over the labour maths, unless the plan set its own hours.
+  const told = !(job.workHours != null && Number(job.workHours) > 0) && q?.estimatedDays ? q.estimatedDays : null;
+  const estimate = told ? Math.min(30, told) : personHours ? Math.min(30, Math.max(1, Math.ceil(personHours / (crew * 8)))) : 1;
   // The job's booked dates win; the quote's labour is only the estimate for a job not booked yet.
   const days = jobSpan({ startDate: job.startDate ?? null, endDate: job.endDate ?? null }) ?? estimate;
   const mats = (q?.items.materials ?? []).filter((m) => m.name).slice(0, 10).map((m) => `${m.qty ? `${m.qty} ${m.unit ?? ""} ` : ""}${m.name}`.replace(/\s+/g, " ").trim());

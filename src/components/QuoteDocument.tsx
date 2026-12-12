@@ -1,5 +1,5 @@
 import type { Business, Contact, Quote } from "@/db/schema";
-import { LABOUR_KINDS, kindOf, paymentSchedule, quoteTotals } from "@/lib/quote-math";
+import { LABOUR_KINDS, daysText, kindOf, paymentSchedule, quoteDays, quoteTotals } from "@/lib/quote-math";
 import { quoteSettings } from "@/lib/quotes";
 import { joinWays, paymentWays } from "@/lib/payments";
 import { cardPaymentsOn } from "@/lib/stripe";
@@ -70,6 +70,7 @@ export function QuoteDocument({ q, b, c, variant, logo, terms }: { q: Quote; b: 
         <div>
           <div className="text-xs uppercase tracking-wide text-muted">Project</div>
           <div className="font-semibold">{shownTitle(q.title, b.trade)}</div>
+          {quoteDays(q) && <div className="text-muted" data-quote-days={quoteDays(q)}>Time to complete: {daysText(quoteDays(q)!)}</div>}
         </div>
       </section>
 

@@ -358,6 +358,13 @@
       "when": 1797795561525,
       "tag": "0050_schedule_confirm",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1797795562525,
+      "tag": "0051_quote_days",
+      "breakpoints": true
     }
   ]
 }

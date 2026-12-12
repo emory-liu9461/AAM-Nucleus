@@ -181,7 +181,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
         editable={editable}
         initial={{
           title: q.title, scope: q.scope?.trim() ? q.scope : suggested, items: q.items, marginType: q.marginType, marginValue: q.marginValue,
-          discountType: q.discountType, discountValue: q.discountValue, includeTax: q.includeTax, validUntil: q.validUntil ?? "",
+          discountType: q.discountType, discountValue: q.discountValue, includeTax: q.includeTax, validUntil: q.validUntil ?? "", estimatedDays: q.estimatedDays ? String(q.estimatedDays) : "",
           paymentPlan: q.paymentPlan ?? s.paymentPlan,
         }}
         payWays={joinWays(paymentWays(b, cardPaymentsOn(b)))}
