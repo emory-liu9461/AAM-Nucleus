@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray, isNull, max, ne } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, max, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { FormState } from "@/app/auth-actions";
 import { canPlan, fieldWork } from "@/lib/field";
@@ -83,11 +83,33 @@ async function crewPicked(businessId: string, jobId: string, form: FormData, nam
   return crewToSave(ids.filter((id) => ok.has(id)), await workCrewIds(jobId));
 }
 
+/** Nothing on the list is ticked off until the office has checked and approved the task list. */
+const NOT_APPROVED = "The task list hasn't been approved yet: the office or the job's manager checks it and approves it before work starts.";
+
+/** The office or the job's manager approves the task list: the job can start and the crew can tick items off. */
+export async function approveChecklist(jobId: string) {
+  const w = await access(jobId, true);
+  if ((await getSession())?.viewer) return;
+  await db.update(schema.jobs).set({ checklistApprovedAt: new Date(), checklistApprovedById: w.user.id }).where(eq(schema.jobs.id, jobId));
+  await postTeamNote(w.business.id, { jobId, leadId: w.lead?.id ?? null }, `✓ ${w.user.name} approved the task list. The crew can start and tick items off.`);
+  done(w);
+}
+
+/** Take the approval back (e.g. to rework the list before anything is done). */
+export async function unapproveChecklist(jobId: string) {
+  const w = await access(jobId, true);
+  const [ticked] = await db.select({ id: items.id }).from(items).where(and(eq(items.jobId, jobId), isNotNull(items.doneAt))).limit(1);
+  if (ticked || w.job!.status !== "scheduled") return;
+  await db.update(schema.jobs).set({ checklistApprovedAt: null, checklistApprovedById: null }).where(eq(schema.jobs.id, jobId));
+  done(w);
+}
+
 /** Tick or untick an item (with an optional note, e.g. "customer changed it to the east wall"). */
 export async function toggleItem(jobId: string, itemId: string, form: FormData) {
   const w = await access(jobId);
   const [it] = await db.select().from(items).where(and(eq(items.id, itemId), eq(items.jobId, jobId)));
   if (!it) return;
+  if (!it.doneAt && !w.job!.checklistApprovedAt) throw new Error(NOT_APPROVED);
   const note = String(form.get("note") ?? "").trim().slice(0, 500);
   await db
     .update(items)
@@ -111,6 +133,7 @@ export async function signOffItem(jobId: string, itemId: string, input: { finish
   const w = await access(jobId);
   const [it] = await db.select().from(items).where(and(eq(items.id, itemId), eq(items.jobId, jobId)));
   if (!it) return { error: "That item is gone. Refresh the page." };
+  if (!w.job!.checklistApprovedAt) return { error: NOT_APPROVED };
   const tz = businessTz(w.business);
   const m = String(input.finishedAt ?? "").match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/);
   if (!m) return { error: "Pick the date and time it was finished." };
@@ -166,6 +189,7 @@ export async function sendBackItem(jobId: string, itemId: string, _: FormState, 
   if (!why) return { error: "Say what needs fixing." };
   const [it] = await db.select().from(items).where(and(eq(items.id, itemId), eq(items.jobId, jobId)));
   if (!it) return { error: "That item is gone. Refresh the page." };
+  if (!w.job!.checklistApprovedAt) return { error: NOT_APPROVED };
   await db.update(items).set({ doneAt: null, doneById: null, returnedAt: new Date(), returnedNote: why, returnedById: w.user.id }).where(eq(items.id, itemId));
   await db.update(schema.jobs).set({ ...UNCHECKED, ...UNCONFIRMED, ...(isDone(w.job!.status) ? { status: "in_progress" as const, closedAt: null } : {}) }).where(eq(schema.jobs.id, jobId));
   await postTeamNote(w.business.id, { jobId, leadId: w.lead?.id ?? null }, `↩️ ${w.user.name} sent back "${it.label}": ${why}`);

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, asc, eq, gte, inArray, lt, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, lt, notInArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Business, Contact, Job, ScheduleEvent, WorkflowMessage, WorkflowSettings, WorkflowStep } from "@/db/schema";
 import { CREW_ONLY_TYPES, addDays, atLocal, businessTz, isCrewOnly, fmtTime, localDay, occurrences, whenLabel } from "./calendar";
@@ -275,6 +275,9 @@ export async function sendStarted(b: Business, jobId: string, opts: { userId?: s
 
 /** The crew started on the job (ticked the first item, or it was set to In progress): In progress + the "started" message. */
 export async function workStarted(b: Business, job: Pick<Job, "id" | "status">, userId?: string | null) {
+  // Only once the task list is approved (check-offs are refused before that anyway).
+  const [ok] = await db.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.id, job.id), isNotNull(jobs.checklistApprovedAt)));
+  if (!ok) return null;
   if (job.status === "scheduled") await db.update(jobs).set({ status: "in_progress" }).where(eq(jobs.id, job.id));
   if (job.status === "completed" || job.status === "closed" || job.status === "cancelled") return null;
   return sendStarted(b, job.id, { userId }).catch((e) => (console.error("started message:", e), null));

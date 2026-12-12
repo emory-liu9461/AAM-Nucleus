@@ -283,6 +283,9 @@ export const jobs = pgTable(
     // including a crew lead (who then manages the job's plan from the Field app).
     managerId: uuid("manager_id").references(() => users.id, { onDelete: "set null" }), // the first of managerIds
     managerIds: uuid("manager_ids").array().notNull().default(sql`'{}'::uuid[]`), // everyone who runs this job
+    // The office checked the task list (checklist) and approved it: until then the job can't start.
+    checklistApprovedAt: timestamp("checklist_approved_at", { withTimezone: true }),
+    checklistApprovedById: uuid("checklist_approved_by_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("jobs_business_idx").on(t.businessId)],

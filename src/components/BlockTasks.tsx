@@ -9,10 +9,11 @@ type Task = { id: string; label: string; detail: string | null; time: string | n
  * The checklist tasks on one Field schedule card, each with a check-off button that opens the three
  * check-off steps (picture, note, completion time) right there.
  */
-export function BlockTasks({ slug, jobId, tasks, at, canCheck }: { slug: string; jobId: string; tasks: Task[]; at: string; canCheck: boolean }) {
+export function BlockTasks({ slug, jobId, tasks, at, canCheck, waiting = false }: { slug: string; jobId: string; tasks: Task[]; at: string; canCheck: boolean; waiting?: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <ul className="space-y-1.5 border-t border-line pt-2" data-block-tasks={tasks.length}>
+      {waiting && <li className="text-xs font-semibold text-amber-600 dark:text-amber-400" data-awaiting-approval>🔒 Waiting for the office to approve the task list before work starts.</li>}
       {tasks.map((t) => (
         <li key={t.id} className="text-sm" data-block-task={t.done ? "done" : "open"}>
           <div className="flex items-start gap-2">

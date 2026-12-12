@@ -13,6 +13,7 @@ import { checklistFor } from "@/lib/checklist";
 import { isDone } from "@/lib/job-paid";
 import { JobChecklist } from "@/components/JobChecklist";
 import { BeforePhotos } from "@/components/BeforePhotos";
+import { ChecklistApproval } from "@/components/ChecklistApproval";
 import { PlanGantt } from "@/components/PlanGantt";
 import { BLOCK_KINDS, localDay } from "@/lib/calendar";
 import { markThreadRead, threadMessages } from "@/lib/team-chat";
@@ -291,10 +292,11 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
             </div>
             {!isCrew(user) && <Link className="shrink-0 text-xs text-accent hover:underline" href={`/b/${b.slug}/jobs/${job.id}`}>Edit the plan →</Link>}
           </div>
+          <ChecklistApproval jobId={job.id} approvedAt={job.checklistApprovedAt} approvedBy={null} canApprove={!viewer && canPlan(user, job)} canUndo={job.status === "scheduled" && !checklist.some((i) => i.doneAt)} fmt={(d) => d.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} />
           {review?.stage !== "ready" && review?.stage !== "checked" && reviewBox}
           {managing && window && <JobWindowForm slug={b.slug} jobId={job.id} start={window.from} end={window.to} workHours={job.workHours} quoteHours={needed?.fromQuote ? needed.hours : null} />}
           {checklist.some((i) => i.startDate) && <PlanGantt workCrew={workCrew} list={checklist} staff={crewList} today={localDay(new Date(), tz)} from={window?.from} to={window?.to} />}
-          <JobChecklist perPerson={perPerson} hours={needed ? { needed: needed.hours, booked, editHref: managing ? "#crew" : undefined } : null} jobCrew={jobCrew} workCrew={workCrew} jobId={job.id} list={checklist} canEdit={managing} people={tickedBy} staff={crewList} meStaffIds={meIds} replies={replies} slug={b.slug} tz={tz} reviewer={!viewer && canApprove(user, job)} />
+          <JobChecklist locked={!job.checklistApprovedAt} perPerson={perPerson} hours={needed ? { needed: needed.hours, booked, editHref: managing ? "#crew" : undefined } : null} jobCrew={jobCrew} workCrew={workCrew} jobId={job.id} list={checklist} canEdit={managing} people={tickedBy} staff={crewList} meStaffIds={meIds} replies={replies} slug={b.slug} tz={tz} reviewer={!viewer && canApprove(user, job)} />
         </section>
       )}
 

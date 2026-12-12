@@ -8,6 +8,7 @@ import { ActionForm } from "@/components/ActionForm";
 import { Badge } from "@/components/Badge";
 import { CopyField } from "@/components/CopyField";
 import { QuoteBuilder } from "@/components/QuoteBuilder";
+import { suggestedScope } from "@/lib/checklist";
 import { QuoteDocument } from "@/components/QuoteDocument";
 import { joinWays, paymentWays } from "@/lib/payments";
 import { cardPaymentsOn } from "@/lib/stripe";
@@ -38,6 +39,9 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   const s = quoteSettings(b);
   const link = `${appBase(await headers())}/q/${q.token}`;
   const editable = q.status === "draft" || q.status === "approved";
+  const hasScope = Boolean(q.scope?.trim());
+  // No scope yet: start the box with a suggestion (specific labour lines, else the trade's scope steps) to check and save.
+  const suggested = !hasScope && editable ? suggestedScope(b, q.items) : "";
   const name = `${c.firstName} ${c.lastName}`.trim();
   const billIds = (q.paymentPlan?.stages ?? []).map((x) => x.invoiceId).filter((x): x is string => Boolean(x));
   const billed = new Map((billIds.length ? await db.select({ id: schema.invoices.id, number: schema.invoices.number, status: schema.invoices.status }).from(schema.invoices).where(inArray(schema.invoices.id, billIds)) : []).map((x) => [x.id, x]));
@@ -77,8 +81,17 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
         </ol>
         {q.status === "draft" && (
           <div className="flex flex-wrap items-center gap-3">
-            <form action={approveQuote.bind(null, b.slug, q.id)}><button className="btn">Approve quote</button></form>
-            <span className="text-sm text-muted">Check the numbers below, then approve. Only approved quotes can be sent.</span>
+            {hasScope ? (
+              <>
+                <form action={approveQuote.bind(null, b.slug, q.id)}><button className="btn">Approve quote</button></form>
+                <span className="text-sm text-muted">Check the numbers below, then approve. Only approved quotes can be sent.</span>
+              </>
+            ) : (
+              <>
+                <button className="btn" disabled data-approve-blocked>Approve quote</button>
+                <span className="text-sm text-bad" data-needs-scope>Add the scope of work (What&apos;s included) below and save the quote first: a quote can&apos;t go out without one.</span>
+              </>
+            )}
           </div>
         )}
         {(q.status === "approved" || q.status === "sent") && (
@@ -153,7 +166,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
         action={saveQuote.bind(null, b.slug, q.id)}
         editable={editable}
         initial={{
-          title: q.title, scope: q.scope ?? "", items: q.items, marginType: q.marginType, marginValue: q.marginValue,
+          title: q.title, scope: q.scope?.trim() ? q.scope : suggested, items: q.items, marginType: q.marginType, marginValue: q.marginValue,
           discountType: q.discountType, discountValue: q.discountValue, includeTax: q.includeTax, validUntil: q.validUntil ?? "",
           paymentPlan: q.paymentPlan ?? s.paymentPlan,
         }}
@@ -163,6 +176,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
         priceList={s.materials ?? []}
         taxRate={Number(b.taxRate ?? 0)}
         taxLabel={b.taxLabel || "Tax"}
+        scopeSuggested={Boolean(suggested)}
       />
       )}
 

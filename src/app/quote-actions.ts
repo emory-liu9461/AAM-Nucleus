@@ -89,7 +89,8 @@ export async function saveQuote(slug: string, quoteId: string, _: FormState, for
 
 export async function approveQuote(slug: string, quoteId: string) {
   const { business: b, user } = await requireBusiness(slug, "view_financials");
-  await db.update(quotes).set({ status: "approved", approvedById: user.id, approvedAt: new Date(), updatedAt: new Date() }).where(and(eq(quotes.id, quoteId), eq(quotes.businessId, b.id), eq(quotes.status, "draft")));
+  // A quote needs its scope of work (what's included) before it can be approved and go out.
+  await db.update(quotes).set({ status: "approved", approvedById: user.id, approvedAt: new Date(), updatedAt: new Date() }).where(and(eq(quotes.id, quoteId), eq(quotes.businessId, b.id), eq(quotes.status, "draft"), sql`trim(coalesce(${quotes.scope}, '')) <> ''`));
   refresh(slug);
 }
 
@@ -107,6 +108,7 @@ export async function sendQuote(slug: string, quoteId: string, _: FormState, for
   if (!row) return { error: "Quote not found." };
   const { q, c } = row;
   if (q.status === "draft") return { error: "Approve the quote before sending it." };
+  if (!q.scope?.trim()) return { error: "Add the scope of work (What's included) and save the quote before sending it." };
   if (q.status === "accepted" || q.status === "declined") return { error: `This quote was already ${q.status}.` };
   const link = `${appBase(await headers())}/q/${q.token}`;
   const named = (await takeName(c.id, form)) || c.firstName;
@@ -138,7 +140,7 @@ export async function markQuoteSent(slug: string, quoteId: string) {
   const { business: b, user } = await requireBusiness(slug, "view_financials");
   if (!user.canSendQuotes) throw new Error("You don't have permission to send quotes");
   const [q] = await db.select().from(quotes).where(and(eq(quotes.id, quoteId), eq(quotes.businessId, b.id)));
-  if (q && q.status === "approved") await markSentNow(b.id, q.id, q.leadId);
+  if (q && q.status === "approved" && q.scope?.trim()) await markSentNow(b.id, q.id, q.leadId);
   refresh(slug);
 }
 

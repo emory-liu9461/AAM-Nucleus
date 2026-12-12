@@ -8,14 +8,17 @@ import { crewHoursByPerson, crewReplies } from "@/lib/checklist-bookings";
 import { businessTz, fmtYmd, localDay } from "@/lib/calendar";
 import { fullName } from "@/lib/names";
 import { label } from "@/lib/format";
+
+const dollars = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: cents % 100 ? 2 : 0 });
 import { Badge } from "@/components/Badge";
 import { ActionForm } from "@/components/ActionForm";
+import { ChecklistApproval } from "@/components/ChecklistApproval";
 import { JobChecklist } from "@/components/JobChecklist";
 import { PlanGantt } from "@/components/PlanGantt";
 import { addTimeline, fillTimeline, saveAsTemplate } from "@/app/checklist-actions";
 import { setJobManager } from "@/app/staff-actions";
 import { JobWindowForm } from "@/components/JobWindowForm";
-import { managersOf } from "@/lib/field";
+import { canPlan, managersOf } from "@/lib/field";
 import { syncActualCost } from "@/lib/job-costing";
 import { canApprove, canCheck, canConfirm, confirmsBoth, reviewState } from "@/lib/job-review";
 import { JobReview } from "@/components/JobReview";
@@ -49,6 +52,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
   const today = localDay(new Date(), tz);
 
   const list = await checklistFor(job);
+  const approver = job.checklistApprovedById ? (await db.select({ name: users.name }).from(users).where(eq(users.id, job.checklistApprovedById)))[0]?.name ?? null : null;
   const jobCrew = await jobCrewIds(job.id, list);
   const workCrew = await workCrewIds(job.id);
   const staff = await db.select({ id: staffMembers.id, name: staffMembers.name, color: staffMembers.color }).from(staffMembers).where(and(eq(staffMembers.businessId, b.id), eq(staffMembers.active, true))).orderBy(asc(staffMembers.name));
@@ -124,13 +128,30 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
             {can(user, "manage_invoices") ? <>; invoices, payments and Fully paid are under <a className="text-accent hover:underline" href="#invoices">Invoices &amp; payments</a></> : null}.
           </p>
         </div>
-        <form action={updateJob.bind(null, b.slug, job.id)} className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5" data-job-details>
+        {/* Shown fixed; "Edit" opens the form so nothing changes by accident. */}
+        <details className="group" data-job-details-box>
+          <summary className="flex cursor-pointer list-none flex-wrap items-end gap-3 [&::-webkit-details-marker]:hidden">
+            <dl className="grid flex-1 gap-3 group-open:hidden sm:grid-cols-4" data-job-details-view>
+              <div><dt className="text-xs text-muted">Status</dt><dd className="font-semibold" data-view-status>{label(job.status)}</dd></div>
+              {money && (
+                <>
+                  <div><dt className="text-xs text-muted">Contract</dt><dd className="font-semibold" data-view-contract>{dollars(job.contractValue)}</dd></div>
+                  <div><dt className="text-xs text-muted">Est. cost</dt><dd className="font-semibold">{dollars(job.estimatedCost)}</dd></div>
+                  <div><dt className="text-xs text-muted">Actual cost</dt><dd className="font-semibold">{dollars(job.actualCost)}</dd></div>
+                </>
+              )}
+            </dl>
+            <span className="btn-ghost ml-auto group-open:hidden" data-edit-details>✏️ Edit</span>
+            <span className="ml-auto hidden text-sm text-accent group-open:inline">Cancel</span>
+          </summary>
+        <form action={updateJob.bind(null, b.slug, job.id)} className="mt-3 grid gap-3 sm:grid-cols-3 lg:grid-cols-5" data-job-details>
           <label className="field">Status
             <select className="input" name="status" defaultValue={job.status}>
               {jobStatus.enumValues.map((s) => {
                 const ownerOnly = s === "completed" && !isDone(job.status) && user.role !== "owner";
                 const auto = s === "closed" && job.status !== "closed";
-                return <option key={s} value={s} disabled={ownerOnly || auto}>{label(s)}{ownerOnly ? " (owner confirms)" : auto ? " (completed + fully paid)" : ""}</option>;
+                const unapproved = s === "in_progress" && job.status !== "in_progress" && !job.checklistApprovedAt;
+                return <option key={s} value={s} disabled={ownerOnly || auto || unapproved}>{label(s)}{ownerOnly ? " (owner confirms)" : auto ? " (completed + fully paid)" : unapproved ? " (approve the task list first)" : ""}</option>;
               })}
             </select>
           </label>
@@ -143,6 +164,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
           )}
           <div className="flex items-end"><button className="btn w-full">Save</button></div>
         </form>
+        </details>
       </section>
 
       {(review.stage === "ready" || review.stage === "checked") && <section className="card" id="review">{reviewBox}</section>}
@@ -152,7 +174,16 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
           <div className="card-title mb-0">Job managers</div>
           <p className="text-xs text-muted">They run this job: book the crew&apos;s time, keep the timeline and checklist on track. Pick one or more; a crew lead picked here can do this from the Field app.</p>
         </div>
-        <ActionForm action={setJobManager.bind(null, b.slug, job.id)} submit="Save managers" className="space-y-2">
+        {/* Fixed until "Change managers" is pressed. */}
+        <details className="group" data-managers-box>
+          <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 [&::-webkit-details-marker]:hidden">
+            <span className="flex-1 text-sm group-open:hidden" data-managers-view>
+              {managers.length ? <>Managed by <b>{managers.map((m) => m.name).join(", ")}</b></> : <span className="text-bad">No one is managing this job yet.</span>}
+            </span>
+            <span className="btn-ghost ml-auto group-open:hidden" data-change-managers>👤 Change managers</span>
+            <span className="ml-auto hidden text-sm text-accent group-open:inline">Cancel</span>
+          </summary>
+        <ActionForm action={setJobManager.bind(null, b.slug, job.id)} submit="Save managers" className="mt-2 space-y-2" closeDetails>
           <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-sm" role="group" aria-label="Managed by">
             {team.map((t) => (
               <label key={t.id} className="flex items-center gap-1.5">
@@ -162,7 +193,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
             ))}
           </div>
         </ActionForm>
-        {managers.length ? <p className="text-xs text-muted">Managed by {managers.map((m) => m.name).join(", ")}.</p> : <p className="text-xs text-bad">No one is managing this job yet.</p>}
+        </details>
       </section>
 
       <section className="card min-w-0 space-y-4" id="checklist">
@@ -181,10 +212,11 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
             {can(user, "manage_business") && <ActionForm action={saveAsTemplate.bind(null, job.id)} submit={`Use as default for new ${b.name} jobs`} pendingText="Saving…">{null}</ActionForm>}
           </div>
         </div>
+        <ChecklistApproval jobId={job.id} approvedAt={job.checklistApprovedAt} approvedBy={approver} canApprove={canPlan(user, job)} canUndo={job.status === "scheduled" && !list.some((i) => i.doneAt)} fmt={(d) => d.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} />
         {review.stage !== "ready" && review.stage !== "checked" && reviewBox}
         <JobWindowForm slug={b.slug} jobId={job.id} start={window.from} end={window.to} workHours={job.workHours} quoteHours={needed?.fromQuote ? needed.hours : null} />
         <PlanGantt workCrew={workCrew} list={list} staff={staff} today={today} from={window.from} to={window.to} />
-        <JobChecklist hours={needed ? { needed: needed.hours, booked, editHref: "#crew", fromQuote: needed.fromQuote } : null} perPerson={perPerson} jobCrew={jobCrew} workCrew={workCrew} jobId={job.id} list={list} canEdit people={people} staff={staff} replies={replies} slug={b.slug} tz={tz} reviewer={canApprove(user, job)} />
+        <JobChecklist locked={!job.checklistApprovedAt} hours={needed ? { needed: needed.hours, booked, editHref: "#crew", fromQuote: needed.fromQuote } : null} perPerson={perPerson} jobCrew={jobCrew} workCrew={workCrew} jobId={job.id} list={list} canEdit people={people} staff={staff} replies={replies} slug={b.slug} tz={tz} reviewer={canApprove(user, job)} />
       </section>
 
       {can(user, "manage_invoices") && <JobInvoices b={b} user={user} job={job} base={appBase(await headers())} tz={tz} />}

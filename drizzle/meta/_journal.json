@@ -316,6 +316,20 @@
       "when": 1797795437525,
       "tag": "0044_item_excluded",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797795438525,
+      "tag": "0045_broad_tasks",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797795439525,
+      "tag": "0046_checklist_approved",
+      "breakpoints": true
     }
   ]
 }

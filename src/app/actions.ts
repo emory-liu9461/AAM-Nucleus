@@ -244,13 +244,15 @@ export async function callContact(slug: string, contactId: string, _: { error?: 
 export async function updateJob(slug: string, jobId: string, form: FormData) {
   const { business: b, user } = await requireBusiness(slug);
   const asked = req(form, "status") as (typeof schema.jobStatus.enumValues)[number];
-  const [prev] = await db.select({ status: jobs.status }).from(jobs).where(and(eq(jobs.id, jobId), eq(jobs.businessId, b.id)));
+  const [prev] = await db.select({ status: jobs.status, approved: jobs.checklistApprovedAt }).from(jobs).where(and(eq(jobs.id, jobId), eq(jobs.businessId, b.id)));
   // Only an owner confirms a job is done (the second of the two checks); others keep the job's status.
   // Closed follows from Completed + Fully paid, so picking Closed means Completed (it closes once it's paid).
   const wanted = asked === "closed" ? "completed" : asked;
   const wasDone = prev ? isDone(prev.status) : false;
   // Only an owner confirms a job is done (the second of the two checks); others keep the job's status.
-  const status = wanted === "completed" && !wasDone && user.role !== "owner" ? prev?.status ?? "in_progress" : wanted === "completed" && prev?.status === "closed" ? "closed" : wanted;
+  const picked = wanted === "completed" && !wasDone && user.role !== "owner" ? prev?.status ?? "in_progress" : wanted === "completed" && prev?.status === "closed" ? "closed" : wanted;
+  // A job only starts once its task list has been checked and approved.
+  const status = picked === "in_progress" && prev && prev.status !== "in_progress" && !prev.approved ? prev.status : picked;
   const confirmed =
     isDone(status) && !wasDone ? { confirmedAt: new Date(), confirmedById: user.id } :
     !isDone(status) && wasDone ? { confirmedAt: null, confirmedById: null, confirmNote: null, reviewedAt: null, reviewedById: null, reviewNote: null, closedAt: null } : {};

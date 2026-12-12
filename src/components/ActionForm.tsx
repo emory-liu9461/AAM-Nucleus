@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef } from "react";
 import type { FormState } from "@/app/auth-actions";
 import { keepValuesOnSubmit } from "./useKeepValues";
 
@@ -13,6 +13,7 @@ export function ActionForm({
   children,
   resetOnSuccess = false,
   confirm,
+  closeDetails = false,
 }: {
   action: (state: FormState, form: FormData) => Promise<FormState>;
   submit: string;
@@ -21,10 +22,15 @@ export function ActionForm({
   children: React.ReactNode;
   resetOnSuccess?: boolean;
   confirm?: string; // ask "are you sure?" before submitting
+  closeDetails?: boolean; // once saved, fold the <details> it sits in back to its fixed view
 }) {
   const [state, formAction, pending] = useActionState(action, null);
+  const ref = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (closeDetails && state?.ok) ref.current?.closest("details")?.removeAttribute("open");
+  }, [closeDetails, state]);
   return (
-    <form onSubmit={(e) => { if (confirm && !window.confirm(confirm)) { e.preventDefault(); return; } keepValuesOnSubmit(formAction)(e); }} className={className} key={resetOnSuccess && state?.ok ? state.ok : undefined}>
+    <form ref={ref} onSubmit={(e) => { if (confirm && !window.confirm(confirm)) { e.preventDefault(); return; } keepValuesOnSubmit(formAction)(e); }} className={className} key={resetOnSuccess && state?.ok ? state.ok : undefined}>
       {children}
       <div className="flex flex-wrap items-center gap-3 sm:col-span-full">
         <button className="btn" disabled={pending}>

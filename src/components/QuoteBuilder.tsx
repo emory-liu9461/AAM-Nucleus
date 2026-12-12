@@ -28,12 +28,13 @@ type Props = {
   priceList: { name: string; unit: string; unitCost: number }[];
   taxRate: number;
   taxLabel: string;
+  scopeSuggested?: boolean; // the scope box holds a suggestion, not saved yet
 };
 
 const fmt = (c: number) => new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(c / 100);
 const lineFmt = (d: number) => new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(d);
 
-export function QuoteBuilder({ action, editable, initial, hourlyCost, travelDefaults, priceList, taxRate, taxLabel, payWays }: Props) {
+export function QuoteBuilder({ action, editable, initial, hourlyCost, travelDefaults, priceList, taxRate, taxLabel, payWays, scopeSuggested }: Props) {
   const [state, formAction, pending] = useActionState(action, null);
   const [title, setTitle] = useState(initial.title);
   const [scope, setScope] = useState(initial.scope);
@@ -78,6 +79,8 @@ export function QuoteBuilder({ action, editable, initial, hourlyCost, travelDefa
           <label className="field">What&apos;s included (scope of work, shown to the customer)
             <textarea className="input" name="scope" rows={4} value={scope} onChange={(e) => setScope(e.target.value)} disabled={ro} placeholder={"e.g. Paint walls and ceilings in 3 bedrooms and the hallway (2 coats).\nPatch and sand nail holes. Move and cover furniture. Full clean-up."} />
           </label>
+          {scopeSuggested && scope === initial.scope && <p className="text-xs font-semibold text-accent" data-scope-suggested>✨ Suggested scope (from the labour lines and your trade&apos;s checklist): check it, make it specific to this job, and save. A quote can&apos;t be approved or sent without a scope.</p>}
+          {!scope.trim() && <p className="text-xs font-semibold text-bad">Required: the quote can&apos;t be approved or sent without a scope of work.</p>}
         </section>
 
         <section className="card space-y-3">

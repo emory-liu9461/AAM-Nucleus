@@ -59,8 +59,10 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
   // Each card's checklist tasks (only this person's in "My jobs"); today's can be checked off there.
   const cardTasks = await tasksForVisits(visits, (v) => businessTz(v.business), view === "mine" ? meIds : null);
   const now = new Date(Math.round(Date.now() / 1800000) * 1800000);
+  const cardJobs = [...new Set(visits.filter((v) => v.work.kind === "job").map((v) => v.work.id))];
+  const approved = new Set(cardJobs.length ? (await db.select({ id: schema.jobs.id }).from(schema.jobs).where(and(inArray(schema.jobs.id, cardJobs), sql`${schema.jobs.checklistApprovedAt} is not null`))).map((r) => r.id) : []);
   const card = (v: Visit) => (
-    <VisitCard key={v.eventId + v.day} v={v} tz={businessTz(v.business)} replied={waiting.has(v.work.id) || waiting.has(v.leadId ?? "")} tasks={cardTasks.get(visitKey(v)) ?? []} today={v.day === today} at={`${localDay(now, businessTz(v.business))}T${localTime(now, businessTz(v.business))}`} />
+    <VisitCard key={v.eventId + v.day} v={v} tz={businessTz(v.business)} replied={waiting.has(v.work.id) || waiting.has(v.leadId ?? "")} tasks={cardTasks.get(visitKey(v)) ?? []} today={v.day === today} approved={approved.has(v.work.id)} at={`${localDay(now, businessTz(v.business))}T${localTime(now, businessTz(v.business))}`} />
   );
   const byDay = new Map<string, Visit[]>();
   for (const v of later) (byDay.get(v.day) ?? byDay.set(v.day, []).get(v.day)!).push(v);
@@ -152,7 +154,7 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
   );
 }
 
-function VisitCard({ v, tz, replied, tasks, today, at }: { v: Visit; tz: string; replied: boolean; tasks: ChecklistItem[]; today: boolean; at: string }) {
+function VisitCard({ v, tz, replied, tasks, today, at, approved }: { v: Visit; tz: string; replied: boolean; tasks: ChecklistItem[]; today: boolean; at: string; approved: boolean }) {
   const where = v.work.address ?? v.customer.address;
   const doneAt = (d: Date) => d.toLocaleString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit", ...(localDay(d, tz) === v.day ? {} : { month: "short", day: "numeric" }) });
   return (
@@ -181,7 +183,8 @@ function VisitCard({ v, tz, replied, tasks, today, at }: { v: Visit; tz: string;
         slug={v.business.slug}
         jobId={v.work.id}
         at={at}
-        canCheck={today}
+        canCheck={today && approved}
+        waiting={today && !approved}
         tasks={tasks.map((i) => ({ id: i.id, label: i.label, detail: i.detail, time: i.startTime ? `${hm12(i.startTime)}${i.endTime ? `–${hm12(i.endTime)}` : ""}` : null, done: i.doneAt ? doneAt(i.doneAt) : null }))}
       />
     )}

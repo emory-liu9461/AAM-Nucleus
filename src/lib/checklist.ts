@@ -35,6 +35,10 @@ const PAINTING: ChecklistTemplate = [
   { section: "Materials", label: "Check every can against the spec before opening: brand, colour name and code, sheen", detail: "Colour and sheen: (fill in, e.g. Benjamin Moore Hale Navy HC-154, eggshell)" },
   { section: "Materials", label: "Box the paint (mix cans of the same colour together) so the colour is even" },
   { section: "Scope", label: "Prep: fill holes and cracks, sand, clean, spot-prime patches" },
+  { section: "Scope", label: "Ceilings: cut in the edges, then roll", detail: "Colour and sheen: (fill in)" },
+  { section: "Scope", label: "Walls: cut in at ceiling, corners and trim, then roll the first coat" },
+  { section: "Scope", label: "Walls: second coat once the first is dry; check coverage" },
+  { section: "Scope", label: "Trim, doors and baseboards: light sand, then paint" },
   { section: "Finish", label: "Pull tape, touch up, and check every wall in good light (no holidays, drips or lap marks)" },
   { section: "Finish", label: "Put back wall plates, hardware, art and furniture" },
   { section: "Finish", label: "Clean up: tarps and plastic removed, no paint on floors, brushes cleaned off-site" },
@@ -73,6 +77,24 @@ export function templateFor(b: Pick<Business, "trade" | "checklistTemplate">): C
   return GENERAL;
 }
 
+/**
+ * A broad category rather than a task the crew can tick off ("Labour", "Work", "Painting"…): quote
+ * lines like these are left off the checklist, which lists the specific jobs to do.
+ */
+export const BROAD_TASK = /^(general\s+|on[- ]site\s+)?(labou?r|work|crew( time)?|hours?|time|install(ation)?|services?|painting|cleaning|job|misc(ellaneous)?)(\s+(cost|costs|charge|charges|hours?|time|rate))?[.:]?$/i;
+export const isBroadTask = (label: string) => BROAD_TASK.test(label.trim());
+
+/**
+ * A first scope of work for a quote that has none yet: its specific labour lines, else the scope steps
+ * of the business's checklist (its own, or the default for its trade). One "- " line each, for the
+ * office to check and edit before the quote goes out.
+ */
+export function suggestedScope(b: Pick<Business, "trade" | "checklistTemplate">, items: { labour?: { description?: string | null; kind?: string | null }[] } | null) {
+  const own = (items?.labour ?? []).filter((l) => ON_SITE.includes(kindOf(l as never))).map((l) => l.description?.trim() ?? "").filter((d) => d && !isBroadTask(d));
+  const lines = own.length ? own : templateFor(b).filter((t) => t.section === "Scope").map((t) => t.label);
+  return [...new Set(lines)].map((l) => `- ${l}`).join("\n");
+}
+
 /** Scope lines from the job's accepted quote and approved change orders. */
 async function scopeLines(job: Pick<Job, "id" | "leadId">) {
   const [q] = await db
@@ -84,9 +106,9 @@ async function scopeLines(job: Pick<Job, "id" | "leadId">) {
   const lines: { label: string; detail?: string }[] = [];
   for (const l of (q?.scope ?? "").split(/\r?\n/)) {
     const t = l.replace(/^\s*([-*•·]|\d+[.)])\s*/, "").trim();
-    if (t) lines.push({ label: t.slice(0, 300) });
+    if (t && !isBroadTask(t)) lines.push({ label: t.slice(0, 300) });
   }
-  if (!lines.length) for (const l of (q?.items.labour ?? []).filter((x) => ON_SITE.includes(kindOf(x)))) if (l.description?.trim()) lines.push({ label: l.description.trim().slice(0, 300) });
+  if (!lines.length) for (const l of (q?.items.labour ?? []).filter((x) => ON_SITE.includes(kindOf(x)))) if (l.description?.trim() && !isBroadTask(l.description)) lines.push({ label: l.description.trim().slice(0, 300) });
   for (const co of await db.select().from(schema.changeOrders).where(and(eq(schema.changeOrders.jobId, job.id), eq(schema.changeOrders.status, "accepted"))))
     lines.push({ label: `Change order ${co.number}: ${co.title}`, detail: co.description ?? undefined });
   return lines;
@@ -382,7 +404,9 @@ export async function checklistFor(job: Pick<Job, "id" | "leadId" | "businessId"
     if (again.length) return planOrder(again);
     // The suggested timeline goes first in each section (it's what happens when).
     const start = planStart(full, localDay(new Date(), businessTz(b)));
-    const timeline = await suggestedTimeline(full);
+    // "Work: <job>" is only a placeholder for when there's nothing more specific to do.
+    const hasScope = rows.some((r) => r.section === "Scope");
+    const timeline = (await suggestedTimeline(full)).filter((r) => !(hasScope && r.section === "Scope" && r.label.startsWith("Work: ")));
     const order = (sec: string) => (SECTIONS as readonly string[]).indexOf(sec) * 1000;
     const days = planDays(timeline);
     const at = (r: Slot) => ({ ...r, startDate: dayToDate(start, r.startDay), dueDate: dayToDate(start, r.endDay) });

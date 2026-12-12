@@ -101,8 +101,10 @@ export function JobChecklist({
   slug,
   tz = "America/Chicago",
   reviewer = false,
+  locked = false,
 }: {
   jobId: string;
+  locked?: boolean; // the task list isn't approved yet: nothing can be ticked off
   list: ChecklistItem[];
   canEdit: boolean;
   people: Map<string, string>; // user id → name (who ticked it)
@@ -209,7 +211,9 @@ export function JobChecklist({
                 return (
                   <li key={i.id} className={`rounded-lg border px-2.5 py-2 ${i.doneAt ? "border-line bg-bg/60" : mine ? "border-accent/50 bg-accent/5" : "border-line"}`}>
                     <div className="flex items-start gap-2.5">
-                      {slug && !i.doneAt ? (
+                      {locked && !i.doneAt ? (
+                        <div className="pt-0.5"><span className="flex h-6 w-6 items-center justify-center rounded-md border-2 border-dashed border-line text-xs text-muted" title="Approve the task list first" data-locked>🔒</span></div>
+                      ) : slug && !i.doneAt ? (
                         <div className="pt-0.5"><OpenSignOff itemId={i.id} label={i.label} /></div>
                       ) : (
                       <form action={toggleItem.bind(null, jobId, i.id)} className="pt-0.5">
@@ -264,7 +268,7 @@ export function JobChecklist({
                           </div>
                         )}
                         {slug && itemKind(i) === "materials" && <a href="#receipts" className="mt-1 inline-block text-xs font-medium text-accent hover:underline">🧾 Add the receipt for this pickup</a>}
-                        {slug && (
+                        {slug && !(locked && !i.doneAt) && (
                           <details className="mt-1 text-xs" id={`signoff-${i.id}`} data-signoff={i.id}>
                             <summary className="cursor-pointer font-medium text-accent">{i.doneAt ? "Add photos or change the finish time" : "☑️ Check off: 📷 picture · 📝 note · 🕘 time"}</summary>
                             <SignOffForm slug={slug} jobId={jobId} itemId={i.id} label={i.label} at={local(i.doneAt ?? nearestHalfHour())} done={Boolean(i.doneAt)} />
