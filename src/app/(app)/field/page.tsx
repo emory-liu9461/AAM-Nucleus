@@ -8,7 +8,7 @@ import { label } from "@/lib/format";
 import { prettyPhone } from "@/lib/twilio";
 import { and, asc, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { progressFor } from "@/lib/checklist";
+import { hm12, myTasksOn, progressFor } from "@/lib/checklist";
 
 export const metadata = { title: "Field app" };
 
@@ -36,6 +36,10 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
         .orderBy(asc(schema.jobs.startDate))
     : [];
   const progress = await progressFor(managed.map((m) => m.id));
+  // This person's checklist items for today (what they tick off), by job.
+  const meIds = view === "mine" ? await myStaffIds(s.user, s.businesses) : [];
+  const tasks = await myTasksOn(meIds, s.businesses.map((b) => b.id), today, todays.filter((v) => v.work.kind === "job").map((v) => v.work.id));
+  const taskJobs = [...new Map(tasks.map((t) => [t.job.id, t.job])).values()];
   const byDay = new Map<string, Visit[]>();
   for (const v of later) (byDay.get(v.day) ?? byDay.set(v.day, []).get(v.day)!).push(v);
 
@@ -75,6 +79,31 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
         <p className="card text-sm text-muted">
           You&apos;re not on the crew list yet. {crew ? "Ask the office to add you on the Crew page with the same email you sign in with." : "Add yourself on a business's Crew page with the email you sign in with, or switch to All crews."}
         </p>
+      )}
+
+      {view === "mine" && linked && (
+        <section className="card space-y-3 text-sm" data-my-tasks={tasks.length}>
+          <div className="flex items-center justify-between gap-2">
+            <div className="card-title mb-0">Your tasks today</div>
+            {tasks.length > 0 && <span className="text-xs text-muted" data-my-done>{tasks.filter((t) => t.i.doneAt).length} of {tasks.length} done</span>}
+          </div>
+          {tasks.length === 0 && <p className="text-muted">No checklist tasks for you today.</p>}
+          {taskJobs.map((j) => (
+            <div key={j.id} className="space-y-1" data-my-job={j.id}>
+              <Link href={`/field/${j.id}#checklist`} className="font-medium hover:text-accent">
+                {j.number && <span className="mr-1.5 rounded bg-bg px-1.5 font-mono text-xs font-semibold">{j.number}</span>}{j.name} →
+              </Link>
+              <ul className="space-y-0.5">
+                {tasks.filter((t) => t.job.id === j.id).map(({ i }) => (
+                  <li key={i.id} className="flex items-start gap-1.5" data-my-task={i.doneAt ? "done" : "open"}>
+                    <span className={i.doneAt ? "text-good" : "text-muted"}>{i.doneAt ? "✓" : "○"}</span>
+                    <span className={i.doneAt ? "text-muted line-through" : ""}>{i.startTime ? <span className="font-semibold">{hm12(i.startTime)}{i.endTime ? `–${hm12(i.endTime)}` : ""} · </span> : null}{i.label}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </section>
       )}
 
       <section className="space-y-2">

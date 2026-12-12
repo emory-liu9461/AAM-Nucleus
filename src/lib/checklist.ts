@@ -401,6 +401,33 @@ export async function checklistFor(job: Pick<Job, "id" | "leadId" | "businessId"
 
 export const checklistProgress = (list: Pick<ChecklistItem, "doneAt">[]) => ({ done: list.filter((i) => i.doneAt).length, total: list.length });
 
+/**
+ * One person's checklist items for a day, across their open jobs: items dated on that day that they
+ * do (picked, or on the job's crew and not unticked). `onJobs` are jobs they're booked on that day,
+ * where items with nobody on them count as theirs too.
+ */
+export async function myTasksOn(staffIds: string[], businessIds: string[], day: string, onJobs: string[] = []) {
+  if (!staffIds.length || !businessIds.length) return [];
+  const rows = await db
+    .select({ i: items, job: { id: schema.jobs.id, name: schema.jobs.name, number: schema.jobs.number } })
+    .from(items)
+    .innerJoin(schema.jobs, eq(schema.jobs.id, items.jobId))
+    .where(
+      and(
+        inArray(schema.jobs.businessId, businessIds),
+        inArray(schema.jobs.status, ["scheduled", "in_progress"]),
+        sql`${items.position} >= 0 and ${items.startDate} <= ${day} and coalesce(${items.dueDate}, ${items.startDate}) >= ${day}`,
+      ),
+    );
+  const crews = new Map<string, string[]>();
+  for (const id of [...new Set(rows.map((r) => r.job.id))]) crews.set(id, await workCrewIds(id));
+  const mine = rows.filter((r) => {
+    const crew = itemCrew(r.i, crews.get(r.job.id) ?? []);
+    return crew.length ? crew.some((id) => staffIds.includes(id)) : onJobs.includes(r.job.id);
+  });
+  return planOrder(mine.map((r) => r.i)).map((i) => ({ i, job: mine.find((r) => r.i.id === i.id)!.job }));
+}
+
 /** Done / total per job, for job lists. Jobs with no checklist yet are left out. */
 export async function progressFor(jobIds: string[]) {
   if (!jobIds.length) return new Map<string, { done: number; total: number }>();
