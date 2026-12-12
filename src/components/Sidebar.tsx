@@ -29,6 +29,11 @@ export function Sidebar({ businesses, user, unread = 0, chatUnread = 0, fieldWai
         <span className="w-2.5 text-center text-xs">💬</span> Team chat
         {badge(chatUnread, `${chatUnread} with new messages`)}
       </NavLink>
+      {!crew && (
+        <NavLink href="/photos">
+          <span className="w-2.5 text-center text-xs">📷</span> Photos
+        </NavLink>
+      )}
     </>
   );
   if (crew)

@@ -3,7 +3,7 @@ import { db, schema } from "@/db";
 import { isCrew, requireBusiness } from "@/lib/session";
 import { onJob } from "@/lib/field";
 
-/* Upload one progress, sign-off or receipt photo for a job (resized in the browser first). Anyone with access to the business. */
+/* Upload one before, progress, sign-off or receipt photo for a job (resized in the browser first). Anyone with access to the business. */
 const TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_BYTES = 3 * 1024 * 1024;
 
@@ -19,7 +19,7 @@ export async function POST(req: Request) {
   if (file.size > MAX_BYTES) return Response.json({ error: "Photo is too large (max 3 MB after resizing)" }, { status: 413 });
   const buf = Buffer.from(await file.arrayBuffer());
   const num = (k: string) => (Number(form.get(k)) > 0 ? Math.round(Number(form.get(k))) : null);
-  const kind = ["signoff", "receipt"].includes(String(form.get("kind"))) ? String(form.get("kind")) : "progress";
+  const kind = ["signoff", "receipt", "before"].includes(String(form.get("kind"))) ? String(form.get("kind")) : "progress";
   const [row] = await db
     .insert(schema.jobPhotos)
     .values({ businessId: b.id, jobId: job.id, kind, mime: file.type, bytes: buf.length, data: buf, width: num("width"), height: num("height") })

@@ -7,6 +7,8 @@ import { sendReminders, sendStartedMessages } from "@/lib/workflow";
 import { advanceStartedJobs } from "@/lib/jobs";
 import { publishDuePosts } from "@/lib/social-posts";
 import { appBase } from "@/lib/twilio";
+import { photoCleanupDaily } from "@/lib/photo-archive";
+import { localDay } from "@/lib/calendar";
 
 /* Daily jobs (Vercel Cron, see vercel.json): social stats sync, review reminders and customer "see you tomorrow" reminders. */
 export const maxDuration = 300;
@@ -24,5 +26,7 @@ export async function GET(req: Request) {
   const jobsStarted = await advanceStartedJobs();
   const startedMessages = await sendStartedMessages();
   const socialPosts = await publishDuePosts(appBase(req.headers));
-  return Response.json({ ok: true, social, reviews, customerReminders, jobsStarted, startedMessages, socialPosts });
+  // Old photos: reminders 30 and 7 days before the yearly clean-up, and the clean-up on its day.
+  const photos = await photoCleanupDaily(localDay(new Date(), "America/Toronto")).catch((e) => ({ error: String(e) }));
+  return Response.json({ ok: true, social, reviews, customerReminders, jobsStarted, startedMessages, socialPosts, photos });
 }

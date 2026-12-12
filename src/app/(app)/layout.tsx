@@ -7,6 +7,9 @@ import { customerWaiting } from "@/lib/field-alerts";
 import { pendingMigrations } from "@/lib/db-health";
 import { unreadCount } from "@/lib/messages";
 import { ViewAsBanner } from "@/components/ViewAs";
+import { upcomingErase } from "@/lib/photo-archive";
+import { businessTz } from "@/lib/calendar";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
@@ -34,9 +37,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     teamUnread(user, businesses).catch(() => 0),
     customerWaiting(user, businesses).then((x) => x.size).catch(() => 0),
   ]);
+  // Owners: a reminder in the 30 days before old photos are erased.
+  const erase = user.role === "owner" && !viewer ? await upcomingErase(businesses[0] ? businessTz(businesses[0]) : "America/Toronto").catch(() => null) : null;
   return (
     <>
       {viewer && <ViewAsBanner role={user.role} person={previewPerson} />}
+      {erase && (
+        <div className="border-b border-amber-400/60 bg-amber-50 px-4 py-2 text-sm text-amber-950 dark:bg-amber-900/40 dark:text-amber-50" data-erase-banner>
+          🗑️ Yearly photo clean-up on <b>{erase.label}</b> ({erase.daysLeft === 0 ? "today" : `in ${erase.daysLeft} day${erase.daysLeft === 1 ? "" : "s"}`}): exported job photos taken before {erase.cutoff} will be erased.{" "}
+          <Link href="/photos#export" className="font-semibold underline">Export your photos first →</Link>
+        </div>
+      )}
       <div className="flex min-h-screen flex-col md:flex-row">
         <Sidebar businesses={businesses} user={user} unread={unread} chatUnread={chatUnread} fieldWaiting={fieldWaiting} previewing={Boolean(viewer)} />
         <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>

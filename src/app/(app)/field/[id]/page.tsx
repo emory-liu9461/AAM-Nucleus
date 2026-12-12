@@ -10,7 +10,9 @@ import { JobWindowForm } from "@/components/JobWindowForm";
 import { syncActualCost } from "@/lib/job-costing";
 import { JobCostCard } from "@/components/JobCostCard";
 import { checklistFor } from "@/lib/checklist";
+import { isDone } from "@/lib/job-paid";
 import { JobChecklist } from "@/components/JobChecklist";
+import { BeforePhotos } from "@/components/BeforePhotos";
 import { PlanGantt } from "@/components/PlanGantt";
 import { BLOCK_KINDS, localDay } from "@/lib/calendar";
 import { markThreadRead, threadMessages } from "@/lib/team-chat";
@@ -100,6 +102,7 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
 
   // The office's instructions and the crew checklist (jobs only).
   const checklist = job ? await checklistFor(job) : [];
+  const beforeIds = job ? (await db.select({ id: schema.jobPhotos.id }).from(schema.jobPhotos).where(and(eq(schema.jobPhotos.jobId, job.id), eq(schema.jobPhotos.kind, "before"))).orderBy(schema.jobPhotos.createdAt)).map((r) => r.id) : [];
   const jobCrew = job ? await jobCrewIds(job.id, checklist) : [];
   const workCrew = job ? await workCrewIds(job.id) : [];
   const crewList = job ? await db.select({ id: schema.staffMembers.id, name: schema.staffMembers.name, color: schema.staffMembers.color }).from(schema.staffMembers).where(and(eq(schema.staffMembers.businessId, b.id), eq(schema.staffMembers.active, true))) : [];
@@ -275,6 +278,8 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
           </ActionForm>
         )}
       </section>
+
+      {job && !isDone(job.status) && !viewer && <BeforePhotos slug={b.slug} jobId={job.id} ids={beforeIds} />}
 
       {job && (
         <section className="card min-w-0 space-y-3 text-sm" id="checklist">

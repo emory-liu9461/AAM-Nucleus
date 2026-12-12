@@ -317,6 +317,16 @@ Every job has a plan page (Jobs → "Plan & checklist", or "Job plan & checklist
 - Travel, prep, pickups and breaks are crew-only: never texted to the customer or shown on their project page. Everyone gets their time in their calendar and Field app.
 - Crew members only see jobs they're booked on (any kind of time counts).
 
+## Photos: gallery, zip export and the yearly clean-up
+
+**Photos** (sidebar, owners and managers) is a gallery of every job's photos, one card per job, newest job first, split into **Before** (photos the crew took before starting) and **After** (everything else from the job). Filter by business or search a job. Receipts stay on each job's costing.
+
+**Before photos.** When a crew member has a job on today's tasks, the Field home and the job page ask them to take 5 before photos ("0 of 5 … 5 of 5 ✓") until the first task is checked off.
+
+**Export.** *Photos → Storage, export & yearly clean-up* downloads a zip (owners only): one folder per business and job, files named by date, time and kind (`2026-06-03 0930 before.jpg`), plus team chat photos and a README. Leave *From* blank to export everything up to *To*; save the zip to OneDrive or any drive. The page shows how much space photos use and what has been exported so far.
+
+**Yearly clean-up (on by default, January 15; owners can change the day or turn it off).** On that day the daily cron erases job and team chat photos more than a year old, **but only ones already exported**. Always kept: each job's 10 before-and-after photos (its 5 before photos, or else the 5 earliest, plus the 5 latest), receipts, and photos used in social posts. Owners get an email 30 and 7 days before, and a banner in Nucleus for the last 30 days. Erased photos are taken off checklist sign-offs; erased chat photos leave a note in the chat.
+
 ## Change orders
 
 When a customer asks for something extra during a job, the crew taps **Request a change order** on the job in the field app, describes it and can add a rough estimate. The office gets a needs-reply alert and a note goes into the job's team chat.

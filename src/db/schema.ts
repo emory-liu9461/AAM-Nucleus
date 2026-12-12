@@ -896,7 +896,7 @@ export const jobPhotos = pgTable(
     updateId: uuid("update_id").references(() => jobUpdates.id, { onDelete: "cascade" }),
     // Set when the photo was also added to the website's project gallery.
     websitePhotoId: uuid("website_photo_id").references(() => projectPhotos.id, { onDelete: "set null" }),
-    kind: text("kind").notNull().default("progress"), // progress | signoff (a checklist item) | receipt
+    kind: text("kind").notNull().default("progress"), // before (taken before the work starts) | progress | signoff (a checklist item) | receipt
     mime: text("mime").notNull(),
     width: integer("width"),
     height: integer("height"),

@@ -6,7 +6,7 @@ import { customerWaiting } from "@/lib/field-alerts";
 import { addDays, atLocal, businessTz, fmtDay, fmtTime, fmtYmd, localDay, BLOCK_KINDS } from "@/lib/calendar";
 import { label } from "@/lib/format";
 import { prettyPhone } from "@/lib/twilio";
-import { and, asc, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { hm12, myTasksOn, progressFor } from "@/lib/checklist";
 
@@ -40,6 +40,13 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
   const meIds = view === "mine" ? await myStaffIds(s.user, s.businesses) : [];
   const tasks = await myTasksOn(meIds, s.businesses.map((b) => b.id), today, todays.filter((v) => v.work.kind === "job").map((v) => v.work.id));
   const taskJobs = [...new Map(tasks.map((t) => [t.job.id, t.job])).values()];
+  // Before photos taken per job, to nudge the crew to take 5 before they start.
+  const beforeCount = new Map(
+    (taskJobs.length
+      ? await db.select({ jobId: schema.jobPhotos.jobId, n: sql<number>`count(*)::int` }).from(schema.jobPhotos).where(and(inArray(schema.jobPhotos.jobId, taskJobs.map((j) => j.id)), eq(schema.jobPhotos.kind, "before"))).groupBy(schema.jobPhotos.jobId)
+      : []
+    ).map((r) => [r.jobId, r.n]),
+  );
   const byDay = new Map<string, Visit[]>();
   for (const v of later) (byDay.get(v.day) ?? byDay.set(v.day, []).get(v.day)!).push(v);
 
@@ -93,6 +100,11 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
               <Link href={`/field/${j.id}#checklist`} className="font-medium hover:text-accent">
                 {j.number && <span className="mr-1.5 rounded bg-bg px-1.5 font-mono text-xs font-semibold">{j.number}</span>}{j.name} →
               </Link>
+              {(beforeCount.get(j.id) ?? 0) < 5 && !tasks.some((t) => t.job.id === j.id && t.i.doneAt) && (
+                <Link href={`/field/${j.id}#before-photos`} className="block rounded-md bg-accent/10 px-2 py-1 text-xs font-semibold text-accent" data-before-nudge={j.id}>
+                  📸 Before you start: take 5 before photos ({beforeCount.get(j.id) ?? 0} of 5) →
+                </Link>
+              )}
               <ul className="space-y-0.5">
                 {tasks.filter((t) => t.job.id === j.id).map(({ i }) => (
                   <li key={i.id} className="flex items-start gap-1.5" data-my-task={i.doneAt ? "done" : "open"}>
