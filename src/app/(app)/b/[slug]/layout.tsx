@@ -34,6 +34,12 @@ export default async function BusinessLayout({ children, params }: { children: R
     // New leads, plus lost/won leads that were brought back and haven't been moved on yet.
     .where(and(eq(schema.leads.businessId, b.id), sql`(${schema.leads.stage} = 'new' or (${schema.leads.reopenedAt} is not null and ${schema.leads.stage} not in ('won','lost')))`));
   const newLeads = Number(n);
+  // Open jobs: scheduled or in progress (the Jobs list's "Active" tab).
+  const [{ open }] = await db
+    .select({ open: sql<number>`count(*)` })
+    .from(schema.jobs)
+    .where(and(eq(schema.jobs.businessId, b.id), sql`${schema.jobs.status} in ('scheduled','in_progress')`));
+  const openJobs = Number(open);
   // Conversations whose latest message is from the customer (waiting for a reply).
   const waiting = await db.execute(sql`
     select count(*)::int as n from (
@@ -56,6 +62,9 @@ export default async function BusinessLayout({ children, params }: { children: R
             {name}
             {name === "Inbox" && inboxWaiting > 0 && (
               <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold leading-5 text-white" title={`${inboxWaiting} waiting for a reply`}>{inboxWaiting}</span>
+            )}
+            {name === "Jobs" && openJobs > 0 && (
+              <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold leading-5 text-white" title={`${openJobs} open (scheduled or in progress)`} data-open-jobs={openJobs}>{openJobs}</span>
             )}
             {name === "Leads" && newLeads > 0 && (
               <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold leading-5 text-white" title={`${newLeads} new or reopened`}>{newLeads}</span>
