@@ -232,6 +232,13 @@ export const crewOf = (i: Pick<ChecklistItem, "assigneeId" | "assigneeIds">) => 
  * Who does an item: the people picked by hand, or else everyone on the job's work (`workCrew`)
  * except those a manager unticked.
  */
+/** Before the job is scheduled every open item needs a date and someone on it; the timeline is generated from them. */
+export function planGaps(list: Pick<ChecklistItem, "id" | "position" | "doneAt" | "startDate" | "dueDate" | "assigneeId" | "assigneeIds" | "excludedIds">[], workCrew: string[]) {
+  const open = list.filter((i) => i.position >= 0 && !i.doneAt);
+  const missing = open.filter((i) => !i.startDate || !i.dueDate || itemCrew(i, workCrew).length === 0);
+  return { total: open.length, missing: missing.map((i) => i.id), filled: open.length > 0 && missing.length === 0 };
+}
+
 export function itemCrew(i: Pick<ChecklistItem, "assigneeId" | "assigneeIds" | "excludedIds">, workCrew: string[]) {
   const own = crewOf(i);
   if (own.length) return own;

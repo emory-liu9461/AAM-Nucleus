@@ -3,7 +3,7 @@ import { ActionForm } from "@/components/ActionForm";
 import { OpenSignOff } from "./OpenSignOff";
 import { SignOffForm } from "@/components/SignOffForm";
 import { addItems, fillHours, removeItem, saveList, sendBackItem, toggleItem, updateItem } from "@/app/checklist-actions";
-import { HALF_HOURS, SECTIONS, SECTION_COLORS, checklistProgress, hm12, itemCrew, planOrder } from "@/lib/checklist";
+import { HALF_HOURS, SECTIONS, SECTION_COLORS, checklistProgress, hm12, itemCrew, planGaps, planOrder } from "@/lib/checklist";
 import { fmtYmd } from "@/lib/calendar";
 import { itemKind, type CrewReply } from "@/lib/checklist-bookings";
 
@@ -102,9 +102,11 @@ export function JobChecklist({
   tz = "America/Chicago",
   reviewer = false,
   locked = false,
+  planning = false,
 }: {
   jobId: string;
   locked?: boolean; // the task list isn't approved yet: nothing can be ticked off
+  planning?: boolean; // before the job is scheduled: the editable list comes first and is the way in
   list: ChecklistItem[];
   canEdit: boolean;
   people: Map<string, string>; // user id → name (who ticked it)
@@ -132,8 +134,10 @@ export function JobChecklist({
   const groupOf = (i: ChecklistItem) => (i.startDate ? i.startDate : i.position < 0 ? "first" : "none");
   const groups = [...new Set(rows.map((r) => groupOf(r.i)))];
   const title = (g: string) => (g === "first" ? "Before you start" : g === "none" ? "No date yet" : dayName(g));
+  const table = canEdit ? <ChecklistTable jobId={jobId} list={list} staff={staff} jobCrew={jobCrew} workCrew={workCrew} planning={planning} /> : null;
   return (
     <div className="space-y-4">
+      {planning && table}
       {hours && hours.booked > hours.needed && (
         <div role="alert" className="rounded-lg border border-bad bg-bad/10 p-3 text-sm text-bad">
           <b>Over the estimate:</b> {hours.booked} crew hours are assigned to this job, but the work is estimated at {hours.needed} h ({Math.round((hours.booked - hours.needed) * 10) / 10} h over).{" "}
@@ -197,6 +201,7 @@ export function JobChecklist({
         </div>
       </div>
 
+      {(() => { const byDay = (<>
       {groups.map((g) => {
         const these = rows.filter((r) => groupOf(r.i) === g);
         return (
@@ -304,43 +309,25 @@ export function JobChecklist({
           </div>
         );
       })}
-      {!list.length && <p className="text-sm text-muted">No checklist yet.</p>}
+      </>);
+      return planning && canEdit && list.length > 0
+        ? <details className="rounded-lg border border-line p-3" data-by-day><summary className="cursor-pointer text-sm font-semibold">See the list by day (what the crew will see)</summary><div className="mt-3 space-y-4">{byDay}</div></details>
+        : byDay; })()}
+      {!list.length && !planning && <p className="text-sm text-muted">No checklist yet.</p>}
 
-      {canEdit && list.length > 0 && <ChecklistTable jobId={jobId} list={list} staff={staff} jobCrew={jobCrew} workCrew={workCrew} />}
+      {!planning && table}
 
-      {canEdit && (
-        <details className="rounded-lg border border-dashed border-line p-3" open={!list.length}>
-          <summary className="cursor-pointer text-sm font-semibold">+ Add to the checklist or write out the plan</summary>
-          <ActionForm action={addItems.bind(null, jobId)} submit="Add" resetOnSuccess className="mt-3 grid gap-2 sm:grid-cols-2">
-            <label className="field sm:col-span-2">What needs doing (one per line)
-              <textarea name="label" className="input font-mono text-xs" rows={5} required maxLength={10000}
-                placeholder={"Paint the north wall of the living room, 2 coats\nDay 1 9am-11am: Set up, confirm the colours with the customer\nDay 2-3: Cut in and roll walls\nDay 4 1pm-4pm: Trim, touch-ups, clean up"} />
-              <span className="font-normal">Start a line with <b>Day 2:</b>, <b>Day 2-3:</b> or <b>Day 1 9am-11am:</b> to put it on those days and times of the job (day 1 = the job&apos;s start date).</span>
-            </label>
-            <label className="field sm:col-span-2">Specifics, for a single item (colour, wall, product…)<input name="detail" className="input" maxLength={1000} placeholder="e.g. Benjamin Moore Hale Navy HC-154, eggshell – north wall only" /></label>
-            <label className="field">Section
-              <select name="section" className="input" defaultValue="Scope">{SECTIONS.map((x) => <option key={x}>{x}</option>)}</select>
-            </label>
-            <div className="field sm:col-span-2">Who<WhoPick name="assigneeIds" value={workCrew} staff={staff} jobCrew={jobCrew} /></div>
-            <div className="field">From
-              <div className="flex gap-1"><input type="date" name="startDate" className="input" aria-label="Start date" /><TimeSelect name="startTime" value={null} label="Start time" /></div>
-            </div>
-            <div className="field">To
-              <div className="flex gap-1"><input type="date" name="dueDate" className="input" aria-label="End date" /><TimeSelect name="endTime" value={null} label="End time" /></div>
-            </div>
-          </ActionForm>
-        </details>
-      )}
     </div>
   );
 }
 
 /** The whole checklist as one editable table: what, section, from (date + time), to (date + time), who. */
-function ChecklistTable({ jobId, list, staff, jobCrew, workCrew }: { jobId: string; list: ChecklistItem[]; staff: Pick<StaffMember, "id" | "name">[]; jobCrew: string[]; workCrew: string[] }) {
+function ChecklistTable({ jobId, list, staff, jobCrew, workCrew, planning = false }: { jobId: string; list: ChecklistItem[]; staff: Pick<StaffMember, "id" | "name">[]; jobCrew: string[]; workCrew: string[]; planning?: boolean }) {
   const rows = planOrder(list);
-  const blank = [0, 1, 2];
+  const blank = planning && !list.length ? [0, 1, 2, 3, 4, 5] : [0, 1, 2];
+  const gaps = planGaps(list, workCrew);
   const row = (p: string, i: Partial<ChecklistItem> | null, n: number | null) => (
-    <tr key={p} className="border-t border-line align-top">
+    <tr key={p} className={`border-t border-line align-top ${planning && i?.id && gaps.missing.includes(i.id) ? "bg-amber-500/10" : ""}`} data-missing={planning && i?.id && gaps.missing.includes(i.id) ? "" : undefined}>
       <td className="px-1 py-1 text-right font-mono text-muted">{n ?? "+"}</td>
       <td className="px-1 py-1"><input name={p + "label"} className="input min-w-56" defaultValue={i?.label ?? ""} maxLength={300} placeholder={n ? "" : "New item"} aria-label="What" /></td>
       <td className="px-1 py-1">
@@ -348,18 +335,26 @@ function ChecklistTable({ jobId, list, staff, jobCrew, workCrew }: { jobId: stri
       </td>
       <td className="px-1 py-1"><div className="flex gap-1"><input type="date" name={p + "startDate"} className="input" defaultValue={i?.startDate ?? ""} aria-label="Start date" /><TimeSelect name={p + "startTime"} value={i?.startTime ?? null} label="Start time" /></div></td>
       <td className="px-1 py-1"><div className="flex gap-1"><input type="date" name={p + "dueDate"} className="input" defaultValue={i?.dueDate ?? ""} aria-label="End date" /><TimeSelect name={p + "endTime"} value={i?.endTime ?? null} label="End time" /></div></td>
+      <td className="px-1 py-1"><textarea name={p + "detail"} className="input min-h-[2.4rem] w-56 resize-y py-1.5 text-xs" rows={1} defaultValue={i?.detail ?? ""} maxLength={1000} placeholder="Notes for the crew" aria-label="Notes" /></td>
       <td className="px-1 py-1.5"><WhoPick name={p + "assigneeIds"} value={i ? itemCrew(i as ChecklistItem, workCrew) : workCrew} staff={staff} jobCrew={jobCrew} compact /></td>
       <td className="px-1 py-1 text-center">{n ? <input type="checkbox" name={p + "remove"} aria-label="Remove" className="mt-2.5" /> : null}</td>
     </tr>
   );
   return (
-    <details className="rounded-lg border border-line p-3" id="edit-list">
-      <summary className="cursor-pointer text-sm font-semibold">Edit as a list (times and who for every item)</summary>
+    <details className={`rounded-lg border p-3 ${planning ? "border-accent/50" : "border-line"}`} id="edit-list" open={planning} data-plan-list={planning ? "primary" : "secondary"}>
+      <summary className="cursor-pointer text-sm font-semibold">{planning ? "📝 Plan the job: what, when and who for every item" : "Edit as a list (times and who for every item)"}</summary>
+      {planning && (
+        <p className="mt-2 text-xs" data-plan-gaps={gaps.missing.length}>
+          {gaps.filled
+            ? <span className="font-semibold text-good">✓ Every item has dates and crew. The timeline below is generated from this list.</span>
+            : <><span className="font-semibold text-amber-600 dark:text-amber-400">{gaps.total ? `${gaps.missing.length} of ${gaps.total} items still need a date or crew` : "Add the job's tasks"}</span><span className="text-muted"> (highlighted). Fill in from, to and who for each one and save: the timeline is generated once they&apos;re all in.</span></>}
+        </p>
+      )}
       <ActionForm action={saveList.bind(null, jobId)} submit="Save list" className="mt-3 space-y-2">
         <div className="max-w-full overflow-x-auto">
           <table className="min-w-max text-xs">
             <thead className="text-left text-muted">
-              <tr><th className="px-1">#</th><th className="px-1">What</th><th className="px-1">Section</th><th className="px-1">From</th><th className="px-1">To</th><th className="px-1">Who</th><th className="px-1">Remove</th></tr>
+              <tr><th className="px-1">#</th><th className="px-1">What</th><th className="px-1">Section</th><th className="px-1">From</th><th className="px-1">To</th><th className="px-1">Notes</th><th className="px-1">Who</th><th className="px-1">Remove</th></tr>
             </thead>
             <tbody>
               {rows.map((i, k) => row(`l_${i.id}_`, i, k + 1))}
@@ -367,8 +362,22 @@ function ChecklistTable({ jobId, list, staff, jobCrew, workCrew }: { jobId: stri
             </tbody>
           </table>
         </div>
-        <p className="text-xs text-muted">Times are in 30-minute steps. Leave a time blank for &ldquo;any time that day&rdquo;. Changed dates stop following the job&apos;s start date.</p>
+        <p className="text-xs text-muted">Times are in 30-minute steps. Leave a time blank for &ldquo;any time that day&rdquo;. Changed dates stop following the job&apos;s start date. Notes show to the crew under the item.</p>
       </ActionForm>
+      <details className="mt-3 rounded-lg border border-dashed border-line p-3" data-write-plan open={!list.length}>
+        <summary className="cursor-pointer text-sm font-semibold">✍️ Write out several at once (one per line)</summary>
+        <ActionForm action={addItems.bind(null, jobId)} submit="Add to the list" resetOnSuccess className="mt-3 grid gap-2 sm:grid-cols-2">
+          <label className="field sm:col-span-2">What needs doing (one per line)
+            <textarea name="label" className="input font-mono text-xs" rows={5} required maxLength={10000}
+              placeholder={"Paint the north wall of the living room, 2 coats\nDay 1 9am-11am: Set up, confirm the colours with the customer\nDay 2-3: Cut in and roll walls\nDay 4 1pm-4pm: Trim, touch-ups, clean up"} />
+            <span className="font-normal">Start a line with <b>Day 2:</b>, <b>Day 2-3:</b> or <b>Day 1 9am-11am:</b> to put it on those days and times of the job (day 1 = the job&apos;s start date). Then set the rest in the table above.</span>
+          </label>
+          <label className="field">Section
+            <select name="section" className="input" defaultValue="Scope">{SECTIONS.map((x) => <option key={x}>{x}</option>)}</select>
+          </label>
+          <div className="field">Who<WhoPick name="assigneeIds" value={workCrew} staff={staff} jobCrew={jobCrew} compact /></div>
+        </ActionForm>
+      </details>
     </details>
   );
 }

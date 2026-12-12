@@ -6,7 +6,7 @@ import { db, schema } from "@/db";
 import type { FormState } from "@/app/auth-actions";
 import { canPlan, fieldWork } from "@/lib/field";
 import { can, getSession } from "@/lib/session";
-import { SECTIONS, addSuggestedTimeline, bookedCrewHours, checklistFor, crewOf, crewToSave, fillPlan, jobWindow, planStart, workHoursNeeded, workCrewIds } from "@/lib/checklist";
+import { SECTIONS, addSuggestedTimeline, bookedCrewHours, checklistFor, crewOf, crewToSave, fillPlan, jobWindow, planGaps, planStart, workHoursNeeded, workCrewIds } from "@/lib/checklist";
 import { addDays as addDay, atLocal, businessTz, localDay } from "@/lib/calendar";
 import { bookingNote, syncChecklistBookings, workedDays } from "@/lib/checklist-bookings";
 import { DEFAULT_PREP, usualTravel } from "@/lib/travel";
@@ -90,6 +90,9 @@ const NOT_APPROVED = "The task list hasn't been approved yet: the office or the 
 export async function approveChecklist(jobId: string) {
   const w = await access(jobId, true);
   if ((await getSession())?.viewer) return;
+  // Every task needs its dates and crew before the list is approved (the timeline comes from them).
+  const gaps = planGaps(await db.select().from(items).where(eq(items.jobId, jobId)), await workCrewIds(jobId));
+  if (!gaps.filled) throw new Error(`${gaps.missing.length} task${gaps.missing.length === 1 ? " still needs" : "s still need"} a date or crew before the list can be approved.`);
   await db.update(schema.jobs).set({ checklistApprovedAt: new Date(), checklistApprovedById: w.user.id }).where(eq(schema.jobs.id, jobId));
   await postTeamNote(w.business.id, { jobId, leadId: w.lead?.id ?? null }, `✓ ${w.user.name} approved the task list. The crew can start and tick items off.`);
   done(w);
@@ -344,6 +347,8 @@ export async function removeItem(jobId: string, itemId: string) {
  * times and who; ticked "remove" rows go; filled-in blank rows are added.
  */
 export async function saveList(jobId: string, _: FormState, form: FormData): Promise<FormState> {
+  // The manager's notes on an item (colour, product, where exactly): shown to the crew under it.
+  const notes = (p: string) => (form.has(p + "detail") ? { detail: String(form.get(p + "detail") ?? "").trim().slice(0, 1000) || null } : {});
   const w = await access(jobId, true);
   const have = await db.select().from(items).where(eq(items.jobId, jobId));
   const staffIds = new Set((await db.select({ id: schema.staffMembers.id }).from(schema.staffMembers).where(eq(schema.staffMembers.businessId, w.business.id))).map((r) => r.id));
@@ -362,7 +367,7 @@ export async function saveList(jobId: string, _: FormState, form: FormData): Pro
     if (!label) return { error: `Row ${n} needs a description (or tick Remove). Nothing saved.` };
     const t = timing(form, p);
     if ("error" in t) return { error: `“${label.slice(0, 40)}”: ${t.error} Nothing saved.` };
-    const set = { label, section: sec(form.get(p + "section"), it.section), ...who(p), ...t };
+    const set = { label, section: sec(form.get(p + "section"), it.section), ...who(p), ...t, ...notes(p) };
     const moved = it.startDate !== t.startDate || it.dueDate !== t.dueDate;
     if (Object.entries(set).some(([k, v]) => JSON.stringify((it as Record<string, unknown>)[k] ?? null) !== JSON.stringify(v))) updates.push({ id: it.id, set: { ...set, ...(moved ? { startDay: null, endDay: null } : {}) } });
   }
@@ -375,7 +380,7 @@ export async function saveList(jobId: string, _: FormState, form: FormData): Pro
     if (!label) continue;
     const t = timing(form, p);
     if ("error" in t) return { error: `“${label.slice(0, 40)}”: ${t.error} Nothing saved.` };
-    adds.push({ jobId, label, section: sec(form.get(p + "section")), ...who(p), ...t, position: (pos += 10) });
+    adds.push({ jobId, label, section: sec(form.get(p + "section")), ...who(p), ...t, ...notes(p), position: (pos += 10) });
   }
   if (!updates.length && !removes.length && !adds.length) return { ok: "No changes." };
   await db.transaction(async (tx) => {

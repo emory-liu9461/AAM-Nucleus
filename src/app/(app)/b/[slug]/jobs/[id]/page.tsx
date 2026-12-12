@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { can, requireBusinessPage } from "@/lib/session";
-import { bookedCrewHours, checklistFor, checklistProgress, jobCrewIds, jobWindow, workCrewIds, planStart, workHoursNeeded } from "@/lib/checklist";
+import { bookedCrewHours, checklistFor, checklistProgress, planGaps, jobCrewIds, jobWindow, workCrewIds, planStart, workHoursNeeded } from "@/lib/checklist";
 import { crewHoursByPerson, crewReplies } from "@/lib/checklist-bookings";
 import { businessTz, fmtYmd, localDay } from "@/lib/calendar";
 import { fullName } from "@/lib/names";
@@ -101,6 +101,14 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
   // Anyone booked on any of the job's time (on site, prep, travel…), for the setup steps.
   const [{ n: setupCrew }] = await db.select({ n: sql<number>`count(distinct ${schema.eventStaff.staffId})::int` }).from(schema.eventStaff)
     .innerJoin(schema.scheduleEvents, eq(schema.scheduleEvents.id, schema.eventStaff.eventId)).where(eq(schema.scheduleEvents.jobId, job.id));
+  // Before the job is scheduled (task list not approved), the list is how the job is planned;
+  // the timeline is generated from it once every task has dates and crew, then it's approved.
+  const planning = job.status === "scheduled" && !job.checklistApprovedAt;
+  const gaps = planGaps(list, workCrew);
+  const approval = (
+    <ChecklistApproval jobId={job.id} approvedAt={job.checklistApprovedAt} approvedBy={approver} canApprove={canPlan(user, job)} canUndo={job.status === "scheduled" && !list.some((i) => i.doneAt)} fmt={(d) => d.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+      notReady={gaps.filled ? null : `Fill in dates and crew for every task first (${gaps.missing.length} to go). The timeline appears once they're all in, then you can approve.`} />
+  );
   const review = reviewState(job, list);
   const reviewBox = (
     <JobReview jobId={job.id} {...review} me={{ check: canCheck(user, job), confirm: canConfirm(user), both: confirmsBoth(user, job) }} managers={managers.map((m) => m.name)}
@@ -129,7 +137,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
         </div>
       </div>
 
-      {job.status === "scheduled" && <JobSetup steps={setupSteps(job, { crew: setupCrew, tasks: list.filter((i) => i.position >= 0).length }, `/b/${b.slug}/jobs/${job.id}`)} />}
+      {job.status === "scheduled" && <JobSetup steps={setupSteps(job, { crew: setupCrew, tasks: gaps.filled ? gaps.total : 0 }, `/b/${b.slug}/jobs/${job.id}`)} />}
 
       <details className="card" id="customer-view" data-customer-view>
         <summary className="cursor-pointer">
@@ -273,11 +281,20 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
             {can(user, "manage_business") && <ActionForm action={saveAsTemplate.bind(null, job.id)} submit={`Use as default for new ${b.name} jobs`} pendingText="Saving…">{null}</ActionForm>}
           </div>
         </div>
-        <ChecklistApproval jobId={job.id} approvedAt={job.checklistApprovedAt} approvedBy={approver} canApprove={canPlan(user, job)} canUndo={job.status === "scheduled" && !list.some((i) => i.doneAt)} fmt={(d) => d.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} />
+        {!planning && approval}
         {review.stage !== "ready" && review.stage !== "checked" && reviewBox}
         <JobWindowForm slug={b.slug} jobId={job.id} start={window.from} end={window.to} workHours={job.workHours} quoteHours={needed?.fromQuote ? needed.hours : null} />
-        <PlanGantt workCrew={workCrew} list={list} staff={staff} today={today} from={window.from} to={window.to} />
-        <JobChecklist locked={!job.checklistApprovedAt} hours={needed ? { needed: needed.hours, booked, editHref: "#crew", fromQuote: needed.fromQuote } : null} perPerson={perPerson} jobCrew={jobCrew} workCrew={workCrew} jobId={job.id} list={list} canEdit people={people} staff={staff} replies={replies} slug={b.slug} tz={tz} reviewer={canApprove(user, job)} />
+        {!planning && <PlanGantt workCrew={workCrew} list={list} staff={staff} today={today} from={window.from} to={window.to} />}
+        <JobChecklist planning={planning} locked={!job.checklistApprovedAt} hours={needed ? { needed: needed.hours, booked, editHref: "#crew", fromQuote: needed.fromQuote } : null} perPerson={perPerson} jobCrew={jobCrew} workCrew={workCrew} jobId={job.id} list={list} canEdit people={people} staff={staff} replies={replies} slug={b.slug} tz={tz} reviewer={canApprove(user, job)} />
+        {planning && (
+          <div className="space-y-2" id="timeline" data-generated-timeline={gaps.filled ? "shown" : "waiting"}>
+            <div className="text-sm font-semibold">📅 Timeline</div>
+            {gaps.filled
+              ? <PlanGantt workCrew={workCrew} list={list} staff={staff} today={today} from={window.from} to={window.to} />
+              : <p className="rounded-lg border border-dashed border-line p-4 text-center text-sm text-muted">The timeline is generated here once every task in the list above has its dates and crew{gaps.total ? ` (${gaps.missing.length} of ${gaps.total} to go)` : ""}.</p>}
+          </div>
+        )}
+        {planning && approval}
       </section>
 
       <MaterialsList jobId={job.id} list={materials} canEdit={canPlan(user, job)} canTick who={pickers} when={(d) => d.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} />
