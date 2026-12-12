@@ -3,12 +3,15 @@ import Link from "next/link";
 import { requireSession, isCrew } from "@/lib/session";
 import { fieldVisits, myStaffIds, type Visit } from "@/lib/field";
 import { customerWaiting } from "@/lib/field-alerts";
-import { addDays, atLocal, businessTz, fmtDay, fmtTime, fmtYmd, localDay, BLOCK_KINDS } from "@/lib/calendar";
+import { addDays, atLocal, businessTz, fmtDay, fmtTime, fmtYmd, localDay, localTime, BLOCK_KINDS } from "@/lib/calendar";
 import { label } from "@/lib/format";
 import { prettyPhone } from "@/lib/twilio";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { hm12, myTasksOn, progressFor } from "@/lib/checklist";
+import { tasksForVisits, visitKey } from "@/lib/block-tasks";
+import { BlockTasks } from "@/components/BlockTasks";
+import type { ChecklistItem } from "@/db/schema";
 
 export const metadata = { title: "Field app" };
 
@@ -46,6 +49,12 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
       ? await db.select({ jobId: schema.jobPhotos.jobId, n: sql<number>`count(*)::int` }).from(schema.jobPhotos).where(and(inArray(schema.jobPhotos.jobId, taskJobs.map((j) => j.id)), eq(schema.jobPhotos.kind, "before"))).groupBy(schema.jobPhotos.jobId)
       : []
     ).map((r) => [r.jobId, r.n]),
+  );
+  // Each card's checklist tasks (only this person's in "My jobs"); today's can be checked off there.
+  const cardTasks = await tasksForVisits(visits, (v) => businessTz(v.business), view === "mine" ? meIds : null);
+  const now = new Date(Math.round(Date.now() / 1800000) * 1800000);
+  const card = (v: Visit) => (
+    <VisitCard key={v.eventId + v.day} v={v} tz={businessTz(v.business)} replied={waiting.has(v.work.id) || waiting.has(v.leadId ?? "")} tasks={cardTasks.get(visitKey(v)) ?? []} today={v.day === today} at={`${localDay(now, businessTz(v.business))}T${localTime(now, businessTz(v.business))}`} />
   );
   const byDay = new Map<string, Visit[]>();
   for (const v of later) (byDay.get(v.day) ?? byDay.set(v.day, []).get(v.day)!).push(v);
@@ -120,7 +129,7 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
 
       <section className="space-y-2">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">Today · {todays.length}</h2>
-        {todays.length === 0 ? <p className="card text-sm text-muted">Nothing scheduled today.</p> : todays.map((v) => <VisitCard key={v.eventId + v.day} v={v} tz={businessTz(v.business)} replied={waiting.has(v.work.id) || waiting.has(v.leadId ?? "")} />)}
+        {todays.length === 0 ? <p className="card text-sm text-muted">Nothing scheduled today.</p> : todays.map(card)}
       </section>
 
       <section className="space-y-4">
@@ -129,7 +138,7 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
         {[...byDay].map(([day, list]) => (
           <div key={day} className="space-y-2">
             <div className="text-sm font-semibold">{fmtDay(list[0].start, businessTz(list[0].business))}</div>
-            {list.map((v) => <VisitCard key={v.eventId + v.day} v={v} tz={businessTz(v.business)} replied={waiting.has(v.work.id) || waiting.has(v.leadId ?? "")} />)}
+            {list.map(card)}
           </div>
         ))}
       </section>
@@ -137,10 +146,12 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
   );
 }
 
-function VisitCard({ v, tz, replied }: { v: Visit; tz: string; replied: boolean }) {
+function VisitCard({ v, tz, replied, tasks, today, at }: { v: Visit; tz: string; replied: boolean; tasks: ChecklistItem[]; today: boolean; at: string }) {
   const where = v.work.address ?? v.customer.address;
+  const doneAt = (d: Date) => d.toLocaleString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit", ...(localDay(d, tz) === v.day ? {} : { month: "short", day: "numeric" }) });
   return (
-    <Link href={`/field/${v.work.id}`} className="card block space-y-1.5 p-3 hover:border-accent" data-visit={v.type} data-team={v.crew.length}>
+    <div className="card space-y-2 p-3 hover:border-accent" data-visit={v.type} data-team={v.crew.length}>
+    <Link href={`/field/${v.work.id}`} className="block space-y-1.5">
       <div className="flex items-center gap-2 text-sm">
         <span className="font-semibold">{fmtTime(v.start, tz)} – {fmtTime(v.end, tz)}</span>
         <span className={`pill text-[10px] ${v.type === "site_visit" ? "bg-violet-500/15 text-violet-700 dark:text-violet-300" : "bg-accent/10 text-accent"}`}>{v.type === "site_visit" ? "Site visit" : v.type === "job_work" ? "Job work" : BLOCK_KINDS[v.type as keyof typeof BLOCK_KINDS] ?? label(v.type)}</span>
@@ -159,5 +170,15 @@ function VisitCard({ v, tz, replied }: { v: Visit; tz: string; replied: boolean 
       {v.crew.length > 0 && <div className="text-xs text-muted">Team: {v.crew.map((c) => `${c.mine ? `${c.name} (you)` : c.name}${c.response === "yes" ? " ✓" : c.response === "no" ? " ✗" : ""}`).join(", ")}</div>}
       {v.crew.some((c) => c.mine && !c.response) && v.end > new Date() && <div className="text-xs font-semibold text-accent">Please confirm: open the job and tap “I&apos;ll be there” or “Can&apos;t make it”.</div>}
     </Link>
+    {tasks.length > 0 && (
+      <BlockTasks
+        slug={v.business.slug}
+        jobId={v.work.id}
+        at={at}
+        canCheck={today}
+        tasks={tasks.map((i) => ({ id: i.id, label: i.label, detail: i.detail, time: i.startTime ? `${hm12(i.startTime)}${i.endTime ? `–${hm12(i.endTime)}` : ""}` : null, done: i.doneAt ? doneAt(i.doneAt) : null }))}
+      />
+    )}
+    </div>
   );
 }
