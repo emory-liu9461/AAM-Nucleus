@@ -1,4 +1,5 @@
 import { managersOf } from "@/lib/field";
+import { shownStatus } from "@/lib/schedule-confirm";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { sendReviewRequestNow } from "@/app/actions";
@@ -92,7 +93,7 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
                   <a className="ml-2 rounded bg-accent/10 px-1.5 py-0.5 text-xs font-medium text-accent hover:underline" href={`/b/${b.slug}/jobs/${job.id}`}>Plan &amp; checklist{progress.get(job.id) ? ` ${progress.get(job.id)!.done}/${progress.get(job.id)!.total}` : ""} →</a>
                   <a className="ml-2 text-xs font-medium text-accent hover:underline" href={`/p/${job.portalToken}`} target="_blank" rel="noreferrer" title="The project page the customer's update link opens" data-customer-link={job.id}>👁 Customer view ↗</a>
                   <span className={`ml-2 text-xs font-normal ${managersOf(job).length ? "text-muted" : "text-bad"}`}>👤 {managersOf(job).length ? managersOf(job).map((id) => managers.get(id) ?? "Manager").join(", ") : "No manager"}</span></span>
-                <Badge value={job.status} />
+                <Badge value={shownStatus(job)} />
                 {isDone(job.status) && money && (
                   <span className={`text-xs font-medium ${job.paidAt ? "text-good" : "text-bad"}`} data-pay-state={job.paidAt ? "paid" : "owing"}>
                     {job.paidAt ? "✓ Fully paid" : Number(invoiced) - Number(paid) > 0 ? `${fmtMoney(Number(invoiced) - Number(paid))} owing` : "Not all billed yet"}

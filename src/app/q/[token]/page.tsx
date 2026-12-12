@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { customerAcceptQuote, customerDeclineQuote } from "@/app/quote-actions";
+import { DAY_CHOICES, PREF_HOURS } from "@/lib/schedule-confirm";
+import { hm12 } from "@/lib/checklist";
 import { getSession } from "@/lib/session";
 import { logoUrl } from "@/lib/site-defaults";
 import { quoteSettings } from "@/lib/quotes";
@@ -119,10 +121,33 @@ export default async function CustomerQuote({ params, searchParams }: { params: 
 
         {open && !teamPreview && (
           <section className="card space-y-3">
-            <form action={customerAcceptQuote.bind(null, token)}>
+            <form action={customerAcceptQuote.bind(null, token)} className="space-y-3" data-accept-form>
+              {!q.revisesJob && (
+                <fieldset className="space-y-2 rounded-lg border border-line p-3" data-prefs>
+                  <legend className="px-1 text-sm font-semibold">When would you like the work done?</legend>
+                  <p className="text-xs text-muted">We&apos;ll plan around this and send you the schedule to confirm before anything is booked.</p>
+                  <label className="field">Preferred start date
+                    <input type="date" name="preferredStart" className="input" min={new Date().toISOString().slice(0, 10)} />
+                  </label>
+                  <label className="field">Which days suit you?
+                    <select name="preferredDays" className="input" defaultValue="weekdays">{DAY_CHOICES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="field">Crew can start from
+                      <select name="preferredFrom" className="input" defaultValue="08:00"><option value="">Any time</option>{PREF_HOURS.map((t) => <option key={t} value={t}>{hm12(t)}</option>)}</select>
+                    </label>
+                    <label className="field">Finish by
+                      <select name="preferredTo" className="input" defaultValue="17:00"><option value="">Any time</option>{PREF_HOURS.map((t) => <option key={t} value={t}>{hm12(t)}</option>)}</select>
+                    </label>
+                  </div>
+                  <label className="field">Anything else about timing? <span className="font-normal text-muted">(optional)</span>
+                    <textarea name="preferredNote" rows={2} className="input" maxLength={500} placeholder="e.g. Not the week of Jan 12. The dog is home on Fridays." />
+                  </label>
+                </fieldset>
+              )}
               <button className="btn w-full py-3 text-base" style={{ background: b.color }}>Accept quote ({moneyExact(q.total)})</button>
             </form>
-            <p className="text-center text-xs text-muted">By accepting you agree to the price and terms above. We&apos;ll contact you to schedule the work.</p>
+            <p className="text-center text-xs text-muted">By accepting you agree to the price and terms above.{q.revisesJob ? "" : " We'll send you the planned schedule to confirm."}</p>
             <details className="text-sm">
               <summary className="cursor-pointer text-center text-muted">Not right for you?</summary>
               <form action={customerDeclineQuote.bind(null, token)} className="mt-2 space-y-2">

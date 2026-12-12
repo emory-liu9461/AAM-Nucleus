@@ -11,6 +11,8 @@ import { moneyExact } from "@/lib/format";
 import { reviewSettings } from "@/lib/reviews";
 import { greetingName, jobLabel } from "@/lib/names";
 import { isDone } from "@/lib/job-paid";
+import { planSummary, prefsText } from "@/lib/schedule-confirm";
+import { customerAskScheduleChange, customerConfirmSchedule } from "@/app/schedule-actions";
 
 /*
  * The customer's private project page (/p/<token>), linked from every workflow message:
@@ -111,18 +113,20 @@ export default async function ProjectPage({ params }: { params: Promise<{ token:
       .where(and(eq(schema.invoices.jobId, job.id), sql`${schema.invoices.status} <> 'void'`))
       .orderBy(asc(schema.invoices.issuedAt)),
     db
-      .select({ id: schema.jobChecklistItems.id, section: schema.jobChecklistItems.section, label: schema.jobChecklistItems.label, doneAt: schema.jobChecklistItems.doneAt, position: schema.jobChecklistItems.position })
+      .select({ id: schema.jobChecklistItems.id, section: schema.jobChecklistItems.section, label: schema.jobChecklistItems.label, doneAt: schema.jobChecklistItems.doneAt, position: schema.jobChecklistItems.position, startDate: schema.jobChecklistItems.startDate, dueDate: schema.jobChecklistItems.dueDate, startTime: schema.jobChecklistItems.startTime, endTime: schema.jobChecklistItems.endTime })
       .from(schema.jobChecklistItems)
       .where(and(eq(schema.jobChecklistItems.jobId, job.id), sql`${schema.jobChecklistItems.position} >= 0`))
       .orderBy(asc(schema.jobChecklistItems.position)),
   ]);
   const crews = await crewFor(events.map((e) => e.id));
+  // The planned schedule waiting for the customer's OK (nothing is "scheduled" until they confirm).
+  const proposed = planSummary(checklist);
   const now = new Date();
   const upcoming = events.filter((e) => e.endsAt > now);
   const started = events.some((e) => e.startsAt <= now);
   const itemsDone = checklist.filter((i) => i.doneAt).length;
   const allDone = checklist.length > 0 && itemsDone === checklist.length;
-  const stage = isDone(job.status) ? 4 : allDone || job.reviewedAt ? 3 : job.status === "in_progress" || started || itemsDone > 0 ? 2 : events.length ? 1 : 0;
+  const stage = isDone(job.status) ? 4 : allDone || job.reviewedAt ? 3 : job.status === "in_progress" || started || itemsDone > 0 ? 2 : events.length && (job.scheduleConfirmedAt || job.status !== "scheduled") ? 1 : 0;
   const pct = checklist.length ? Math.round((itemsDone / checklist.length) * 100) : 0;
   const shown = checklist.filter((i) => SHOWN.includes(i.section));
   // Updates: progress posts (with their photos) and schedule changes, texted or not (quiet updates put them here instead).
@@ -171,6 +175,36 @@ export default async function ProjectPage({ params }: { params: Promise<{ token:
             <h2 className="font-semibold">Your project is complete 🎉</h2>
             <p className="text-sm">Thank you for choosing {b.name}.{guarantee ? ` Our guarantee: if anything isn't right, tell us within ${guaranteeWithin(guarantee)} of finishing and we'll come back and make it right.` : " If anything isn't right, just call or reply to our message and we'll make it right."}</p>
             {reviewHref && <a href={reviewHref} className="btn inline-block" style={{ background: b.color }}>Leave us a review</a>}
+          </section>
+        ) : job.status === "scheduled" && !job.scheduleConfirmedAt ? (
+          <section className="card space-y-3" id="schedule-confirm" data-schedule-confirm={job.scheduleSentAt ? (job.scheduleReply ? "asked" : "sent") : "planning"}>
+            <h2 className="font-semibold">Your schedule</h2>
+            {!job.scheduleSentAt || !proposed ? (
+              <p className="text-sm text-muted">We&apos;re planning your project{prefsText(job) ? ` around what you asked for (${prefsText(job)})` : ""}. We&apos;ll send you the dates and hours to confirm before anything is booked.</p>
+            ) : (
+              <>
+                <div className="rounded-lg border border-line p-3">
+                  <div className="text-lg font-semibold" data-proposed>{proposed.dates}</div>
+                  <div className="text-sm text-muted">{proposed.days} day{proposed.days === 1 ? "" : "s"}{proposed.hours ? `, ${proposed.hours} each day` : ""}</div>
+                </div>
+                {job.scheduleReply ? (
+                  <p className="text-sm" data-asked>Thanks, we got your request: &ldquo;{job.scheduleReply}&rdquo;. We&apos;ll send you an updated schedule.</p>
+                ) : (
+                  <>
+                    <form action={customerConfirmSchedule.bind(null, token)}>
+                      <button className="btn w-full py-3 text-base" style={{ background: b.color }} data-confirm-schedule>✓ These dates work for me</button>
+                    </form>
+                    <details className="text-sm">
+                      <summary className="cursor-pointer text-center text-muted">Need a change?</summary>
+                      <form action={customerAskScheduleChange.bind(null, token)} className="mt-2 space-y-2">
+                        <textarea name="reply" rows={2} required maxLength={1000} className="input w-full" placeholder="e.g. Could you start a week later? Or finish by 3 PM on weekdays." />
+                        <button className="btn-ghost w-full" data-ask-change>Ask for a change</button>
+                      </form>
+                    </details>
+                  </>
+                )}
+              </>
+            )}
           </section>
         ) : (
           <section className="card space-y-3">

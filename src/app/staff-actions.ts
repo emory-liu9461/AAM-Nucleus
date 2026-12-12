@@ -271,6 +271,23 @@ export async function setJobManager(slug: string, jobId: string, _: FormState, f
 }
 
 /**
+ * The job's crew (Staffing): they're on every task by default, ticked in the task list's Who; untick
+ * someone on a task they're not part of. Dated tasks book them.
+ */
+export async function setJobCrew(slug: string, jobId: string, _: FormState, form: FormData): Promise<FormState> {
+  const { business: b, user } = await requirePlanner(slug, jobId);
+  const ids = [...new Set(form.getAll("crewIds").map(String).filter((v) => /^[0-9a-f-]{36}$/.test(v)))].slice(0, 30);
+  const ok = ids.length ? await db.select({ id: schema.staffMembers.id }).from(schema.staffMembers).where(and(eq(schema.staffMembers.businessId, b.id), eq(schema.staffMembers.active, true), sql`${schema.staffMembers.id} = any(${`{${ids.join(",")}}`}::uuid[])`)) : [];
+  const crewIds = ids.filter((id) => ok.some((r) => r.id === id));
+  await db.update(jobs).set({ crewIds }).where(and(eq(jobs.id, jobId), eq(jobs.businessId, b.id)));
+  await syncChecklistBookings(jobId, { userId: user.id, skipDates: true });
+  refresh(slug);
+  revalidatePath(`/b/${slug}/jobs/${jobId}`);
+  revalidatePath(`/field/${jobId}`);
+  return { ok: crewIds.length ? `Saved. ${crewIds.length === 1 ? "They're" : `All ${crewIds.length} are`} ticked on every task in the list: untick anyone not on a task.` : "No crew picked." };
+}
+
+/**
  * The job's window and work: start and end dates (picked by hand, so bookings won't shrink them)
  * and the crew hours the work needs (blank = the quote's labour). The plan's days follow.
  */

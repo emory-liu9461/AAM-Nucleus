@@ -103,7 +103,8 @@ export async function unapproveChecklist(jobId: string) {
   const w = await access(jobId, true);
   const [ticked] = await db.select({ id: items.id }).from(items).where(and(eq(items.jobId, jobId), isNotNull(items.doneAt))).limit(1);
   if (ticked || w.job!.status !== "scheduled") return;
-  await db.update(schema.jobs).set({ checklistApprovedAt: null, checklistApprovedById: null }).where(eq(schema.jobs.id, jobId));
+  // The plan is being reworked: the customer gets the new schedule to confirm once it's approved again.
+  await db.update(schema.jobs).set({ checklistApprovedAt: null, checklistApprovedById: null, scheduleSentAt: null, scheduleConfirmedAt: null }).where(eq(schema.jobs.id, jobId));
   done(w);
 }
 

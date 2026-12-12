@@ -347,6 +347,18 @@ Each open job on the Jobs page shows a timeline: one segment per work day (done,
 
 When a quote is accepted the job is created and the manager has a workflow: **Quote accepted → Pick the manager → Set the schedule (dates, hours, crew booked) → Create the task list → Approve the task list → Ready to start**. It shows as a progress bar with the next step and a Go button at the top of the job page (while the job is Scheduled), as a short "Job setup 3/6 · Next: …" line on the Jobs list until it's set up, and above the customer messages on the Workflow page. The "Quote accepted" alert links straight to it (`src/lib/job-setup.ts`, `src/components/JobSetup.tsx`).
 
+## Scheduling with the customer
+
+A won job isn't "Scheduled" until the customer agrees to the dates. Its status reads **Planning**, then **Awaiting Customer** once the schedule is sent (**Change Requested** if they ask for a change), and **Scheduled** once they confirm.
+
+1. **When they accept the quote** online, the customer is asked when they'd like the work done: preferred start date, which days (weekdays, any day, weekends), the hours the crew can work (from / finish by) and a note. These go onto the job. The office can enter or change them under **What the customer asked for** (for a job won by phone).
+2. **The manager plans around it** in Plan the job. **📅 Start the plan on <their date>** moves the whole plan, and a warning shows if the crew is on site outside their hours.
+3. **Staffing** (formerly Job managers): the manager starts as the person who made the quote and can be changed, and the crew is picked from the staff list. The picked crew is ticked on every task in the plan's Who column, where you untick anyone not on a task.
+4. Once the task list is approved, **📨 Send the schedule to the customer** texts or emails the dates and daily on-site hours (prep and travel left out) with their project page link, using the new **Confirm the schedule** message in Workflow → Messages & rules.
+5. On their project page they press **These dates work for me**, or **Need a change?** with a note. Either way the team chat gets a note and you get an alert. To rework the plan, undo the approval, change it, approve it and send it again. **They confirmed by phone** marks it confirmed by hand.
+
+"Work scheduled", "Visit cancelled" and the day-before reminder only go out once the schedule is confirmed. The job setup steps gain **Staffing** and **Customer confirms**. Migration 0050 adds the preference columns (jobs and quotes), `jobs.crew_ids` and the schedule confirmation columns. Jobs already under way or with an approved task list count as confirmed.
+
 ## Planning a job from the list
 
 Until the task list is approved, the job page has a **📝 Plan the job** section right under Job managers (above Crew instructions & checklist): the dates box and the editable list (what, section, from, to, notes, who) comes first. Rows still missing a date or crew are highlighted and counted. The **📅 Timeline** under it is generated once every task has its dates and crew, and only then can the list be approved (the server checks too). After approval the timeline is back on top and the list folds into "Edit as a list". Each row has **Notes** for the manager (colour, product, where exactly), shown to the crew under the item. **✍️ Write out several at once** (the "Day 2-3:" lines) sits inside the same box; the separate add form is gone.

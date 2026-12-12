@@ -24,7 +24,7 @@ export function JobSetup({ steps, compact = false }: { steps: SetupStep[]; compa
         <div className="card-title mb-0">Job setup: the manager&apos;s steps</div>
         <span className="text-xs text-muted">{steps.filter((s) => s.done).length} of {steps.length} done</span>
       </div>
-      <ol className="grid grid-cols-3 gap-1.5 sm:grid-cols-6" aria-label="Job setup">
+      <ol className="grid grid-cols-4 gap-1.5 sm:grid-cols-7" aria-label="Job setup">
         {steps.map((s, i) => (
           <li key={s.key} aria-current={i === current ? "step" : undefined} data-step={s.key} data-step-done={s.done}>
             <Link href={s.href} className="block">

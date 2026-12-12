@@ -328,7 +328,7 @@ export function ChecklistTable({ jobId, list, staff, jobCrew, workCrew, planning
   const row = (p: string, i: Partial<ChecklistItem> | null, n: number | null) => (
     <tr key={p} className={`border-t border-line align-top ${planning && i?.id && gaps.missing.includes(i.id) ? "bg-amber-500/10" : ""}`} data-missing={planning && i?.id && gaps.missing.includes(i.id) ? "" : undefined}>
       <td className="px-1 py-1 pt-3 text-right font-mono text-muted">{n ?? "+"}</td>
-      <td className="px-1 py-1"><textarea name={p + "label"} className="input min-h-[2.4rem] w-full resize-y py-1.5 text-xs" rows={2} defaultValue={i?.label ?? ""} maxLength={300} placeholder={n ? "" : "New item"} aria-label="What" /></td>
+      <td className="px-1 py-1"><textarea name={p + "label"} className="input min-h-[4.6rem] w-full resize-y py-1.5 text-xs" rows={3} defaultValue={i?.label ?? ""} maxLength={300} placeholder={n ? "" : "New item"} aria-label="What" /></td>
       <td className="px-1 py-1">
         <select name={p + "section"} className="input w-full px-1.5 text-xs" defaultValue={i?.section ?? "Scope"} aria-label="Section">{SECTIONS.map((x) => <option key={x}>{x}</option>)}</select>
       </td>

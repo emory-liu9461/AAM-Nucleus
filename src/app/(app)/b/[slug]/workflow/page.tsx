@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { shownStatus } from "@/lib/schedule-confirm";
 import { jobSetups } from "@/lib/job-setup";
 import { and, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -74,7 +75,7 @@ async function JobsView({ b, owner }: { b: Business; owner: boolean }) {
                 <span className="font-medium">{job.name}</span>
                 <span className="ml-2 text-xs text-muted">{contact.firstName} {contact.lastName}{contact.phone ? ` · ${contact.phone}` : ""}</span>
               </span>
-              <Badge value={job.status} />
+              <Badge value={shownStatus(job)} />
               <span className="text-xs text-muted">{next ? `Next: ${whenLabel(next, tz)}` : isDone(job.status) ? "" : "Not on the schedule yet"}</span>
             </summary>
 

@@ -37,6 +37,7 @@ const { jobs, contacts, jobUpdates, scheduleEvents, reviewRequests, businesses }
 
 export const STEPS: { key: WorkflowStep; title: string; when: string; placeholders: string }[] = [
   { key: "welcome", title: "Job booked", when: "When a lead is marked Won (the job is created)", placeholders: "{name} {business} {job} {link}" },
+  { key: "confirm_schedule", title: "Confirm the schedule", when: "When you send the planned schedule (dates and daily hours) for the customer to confirm, from the job's plan", placeholders: "{name} {business} {job} {dates} {hours} {link}" },
   { key: "scheduled", title: "Work scheduled", when: "When work for the job is put on the schedule, or the time changes", placeholders: "{name} {business} {job} {dates} {arrival} {crew} {link}" },
   { key: "visit_cancelled", title: "Visit cancelled", when: "When scheduled work for the job is deleted (before it happens)", placeholders: "{name} {business} {job} {dates} {phone} {link}" },
   { key: "reminder", title: "Day-before reminder", when: "The day before the crew arrives (sent each morning)", placeholders: "{name} {business} {job} {dates} {arrival} {crew} {link}" },
@@ -48,6 +49,7 @@ export const STEPS: { key: WorkflowStep; title: string; when: string; placeholde
 
 const DEFAULT_MESSAGES: Record<WorkflowStep, string> = {
   welcome: "Hi {name}, thanks for choosing {business}! Your project ({job}) is booked. Follow it on your project page: when we'll be there, how to get ready, and progress with photos as we go: {link}",
+  confirm_schedule: "Hi {name}, here's the plan for your {job}: {dates}{hours}. Please confirm it works for you, or ask for a change: {link}",
   scheduled: "Hi {name}, your {job} is scheduled for {dates}. Our crew arrives between {arrival}: {crew}. Details and prep checklist: {link}",
   visit_cancelled: "Hi {name}, our visit for your {job} on {dates} has been cancelled. We'll be in touch to find a new time. Questions? Call us at {phone}. {link}",
   reminder: "Hi {name}, a reminder that {business} arrives tomorrow between {arrival}. Please make sure we can get in and the work areas are clear: {link}",
@@ -225,6 +227,16 @@ export async function sendWelcome(b: Business, jobId: string, opts: { userId?: s
   return deliver(ctx, "welcome", fill(s.message, base(ctx)), opts);
 }
 
+/** The planned schedule, for the customer to confirm (or ask for a change) on their project page. */
+export async function sendScheduleConfirm(b: Business, jobId: string, plan: { dates: string; hours: string | null }, opts: { userId?: string | null } = {}) {
+  const ctx = await context(b, jobId);
+  if (!ctx) return { id: null, channels: [] as string[], error: "Job not found" };
+  const s = workflowSettings(b).steps.confirm_schedule;
+  const text = fill(s.message, { ...base(ctx), dates: plan.dates, hours: plan.hours ? `, ${plan.hours} each day` : "" });
+  if (!s.enabled) return pageOnly(ctx, "confirm_schedule", text, { userId: opts.userId });
+  return deliver(ctx, "confirm_schedule", text, { userId: opts.userId ?? null });
+}
+
 /** Work for this job was scheduled or moved. */
 export async function sendScheduled(b: Business, eventId: string, opts: { userId?: string | null; changed?: boolean } = {}) {
   const [e] = await db.select().from(scheduleEvents).where(and(eq(scheduleEvents.id, eventId), eq(scheduleEvents.businessId, b.id)));
@@ -232,6 +244,8 @@ export async function sendScheduled(b: Business, eventId: string, opts: { userId
   const s = workflowSettings(b).steps.scheduled;
   const ctx = await context(b, e.jobId);
   if (!ctx || !s.enabled || ["completed", "closed", "cancelled"].includes(ctx.job.status)) return null;
+  // While the job is still being planned the customer hasn't agreed to dates yet: they get the plan to confirm instead.
+  if (!ctx.job.scheduleConfirmedAt) return null;
   const text = fill(s.message, await eventVars(ctx, e));
   const msg = opts.changed ? `Schedule change: ${text}` : text;
   // Quiet updates: text the first schedule, and changes to work in the next 2 days; the rest is on the project page.
@@ -245,7 +259,7 @@ export async function sendVisitCancelled(b: Business, eventId: string, opts: { u
   if (!e?.jobId || e.startsAt < new Date() || isCrewOnly(e.type)) return null;
   const s = workflowSettings(b).steps.visit_cancelled;
   const ctx = await context(b, e.jobId);
-  if (!ctx || !s.enabled || ["completed", "closed", "cancelled"].includes(ctx.job.status)) return null;
+  if (!ctx || !s.enabled || ["completed", "closed", "cancelled"].includes(ctx.job.status) || !ctx.job.scheduleConfirmedAt) return null;
   const text = fill(s.message, await eventVars(ctx, e));
   if (workflowSettings(b).quiet && e.startsAt.getTime() - Date.now() > SOON_MS) return pageOnly(ctx, "visit_cancelled", text, { userId: opts.userId });
   return deliver(ctx, "visit_cancelled", text, { userId: opts.userId });
@@ -375,7 +389,7 @@ export async function sendReminders() {
     for (const e of events) {
       if (await already(e.jobId!, "reminder", e.id)) continue;
       const ctx = await context(b, e.jobId!);
-      if (!ctx || ["completed", "closed", "cancelled"].includes(ctx.job.status)) continue;
+      if (!ctx || ["completed", "closed", "cancelled"].includes(ctx.job.status) || !ctx.job.scheduleConfirmedAt) continue;
       // Quiet updates: remind before the first visit only (the project page has the rest).
       if (w.quiet && (await sentBefore(e.jobId!, "reminder"))) continue;
       await deliver(ctx, "reminder", fill(w.steps.reminder.message, await eventVars(ctx, e)), { eventId: e.id });

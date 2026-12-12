@@ -284,10 +284,14 @@ export async function bookedCrewHours(b: Business, jobId: string) {
 }
 
 /**
- * The crew on the job's work: everyone booked on the job's schedule by hand (not the bookings the
- * checklist makes itself). By default they do every checklist item.
+ * The crew on the job's work: the crew picked under Staffing, plus everyone booked on the job's
+ * schedule by hand (not the bookings the checklist makes itself). By default they do every checklist item.
  */
 export async function workCrewIds(jobId: string) {
+  const [job] = await db.select({ crewIds: schema.jobs.crewIds }).from(schema.jobs).where(eq(schema.jobs.id, jobId));
+  const picked = job?.crewIds.length
+    ? (await db.select({ id: schema.staffMembers.id }).from(schema.staffMembers).where(and(inArray(schema.staffMembers.id, job.crewIds), eq(schema.staffMembers.active, true)))).map((r) => r.id)
+    : [];
   const rows = await db
     .selectDistinct({ id: schema.eventStaff.staffId, name: schema.staffMembers.name })
     .from(schema.eventStaff)
@@ -295,7 +299,7 @@ export async function workCrewIds(jobId: string) {
     .innerJoin(schema.staffMembers, eq(schema.staffMembers.id, schema.eventStaff.staffId))
     .where(and(eq(schema.scheduleEvents.jobId, jobId), eq(schema.scheduleEvents.fromChecklist, false), eq(schema.staffMembers.active, true)))
     .orderBy(asc(schema.staffMembers.name));
-  return rows.map((r) => r.id);
+  return [...new Set([...picked, ...rows.map((r) => r.id)])];
 }
 
 /** Crew members on the job: booked on it (any kind of time) or already on one of its checklist items. */
@@ -305,7 +309,8 @@ export async function jobCrewIds(jobId: string, list: Pick<ChecklistItem, "assig
     .from(schema.eventStaff)
     .innerJoin(schema.scheduleEvents, eq(schema.scheduleEvents.id, schema.eventStaff.eventId))
     .where(eq(schema.scheduleEvents.jobId, jobId));
-  return [...new Set([...booked.map((r) => r.id), ...list.flatMap(crewOf)])];
+  const [job] = await db.select({ crewIds: schema.jobs.crewIds }).from(schema.jobs).where(eq(schema.jobs.id, jobId));
+  return [...new Set([...(job?.crewIds ?? []), ...booked.map((r) => r.id), ...list.flatMap(crewOf)])];
 }
 
 /** "09:00" → "9:00 AM". */

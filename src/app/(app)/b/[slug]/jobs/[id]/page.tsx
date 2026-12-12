@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { can, requireBusinessPage } from "@/lib/session";
-import { bookedCrewHours, checklistFor, checklistProgress, planGaps, jobCrewIds, jobWindow, workCrewIds, planStart, workHoursNeeded } from "@/lib/checklist";
+import { bookedCrewHours, checklistFor, checklistProgress, hm12, planGaps, jobCrewIds, jobWindow, workCrewIds, planStart, workHoursNeeded } from "@/lib/checklist";
 import { crewHoursByPerson, crewReplies } from "@/lib/checklist-bookings";
 import { businessTz, fmtYmd, localDay } from "@/lib/calendar";
 import { fullName } from "@/lib/names";
@@ -18,8 +18,10 @@ import { materialsFor } from "@/lib/materials";
 import { ChecklistTable, JobChecklist } from "@/components/JobChecklist";
 import { PlanGantt } from "@/components/PlanGantt";
 import { addTimeline, fillTimeline, saveAsTemplate } from "@/app/checklist-actions";
-import { setJobManager } from "@/app/staff-actions";
+import { setJobCrew, setJobManager } from "@/app/staff-actions";
 import { reviseJobPrice } from "@/app/quote-actions";
+import { DAY_CHOICES, PREF_HOURS, hasPrefs, outsideHours, planSummary, prefsText, shownStatus } from "@/lib/schedule-confirm";
+import { markScheduleConfirmed, saveJobPrefs, sendScheduleToCustomer, startOnPreferred } from "@/app/schedule-actions";
 import { changeOrdersForJob } from "@/lib/change-orders";
 import { JobSetup } from "@/components/JobSetup";
 import { setupSteps } from "@/lib/job-setup";
@@ -109,6 +111,8 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
     <ChecklistApproval jobId={job.id} approvedAt={job.checklistApprovedAt} approvedBy={approver} canApprove={canPlan(user, job)} canUndo={job.status === "scheduled" && !list.some((i) => i.doneAt)} fmt={(d) => d.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
       notReady={gaps.filled ? null : `Fill in dates and crew for every task first (${gaps.missing.length} to go). The timeline appears once they're all in, then you can approve.`} />
   );
+  const plan = planSummary(list);
+  const pickedCrew = staff.filter((p) => job.crewIds.includes(p.id));
   const review = reviewState(job, list);
   const reviewBox = (
     <JobReview jobId={job.id} {...review} me={{ check: canCheck(user, job), confirm: canConfirm(user), both: confirmsBoth(user, job) }} managers={managers.map((m) => m.name)}
@@ -126,7 +130,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
             {job.name}
           </h1>
           <p className="text-sm text-muted">
-            <Badge value={job.status} /> {fullName(c) || c.phone} {job.address ? `· ${job.address}` : ""} · Checklist {progress.done}/{progress.total}
+            <Badge value={shownStatus(job)} /> {fullName(c) || c.phone} {job.address ? `· ${job.address}` : ""} · Checklist {progress.done}/{progress.total}
           </p>
         </div>
         <div className="flex flex-wrap gap-2 text-sm">
@@ -240,9 +244,10 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
 
       <section className="card space-y-2" id="manager">
         <div>
-          <div className="card-title mb-0">Job managers</div>
-          <p className="text-xs text-muted">They run this job: book the crew&apos;s time, keep the timeline and checklist on track. Pick one or more; a crew lead picked here can do this from the Field app.</p>
+          <div className="card-title mb-0">👥 Staffing</div>
+          <p className="text-xs text-muted">Who runs the job and who works on it. The manager starts as the person who made the quote; the crew picked here is ticked on every task in the plan below, where you untick anyone not on a task.</p>
         </div>
+        <div className="text-xs font-semibold uppercase text-muted">Manager</div>
         {/* Fixed until "Change managers" is pressed. */}
         <details className="group" data-managers-box>
           <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 [&::-webkit-details-marker]:hidden">
@@ -263,6 +268,29 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
           </div>
         </ActionForm>
         </details>
+        <div className="pt-1 text-xs font-semibold uppercase text-muted">Crew</div>
+        <details className="group" data-crew-box>
+          <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 [&::-webkit-details-marker]:hidden">
+            <span className="flex flex-1 flex-wrap gap-1.5 text-sm group-open:hidden" data-crew-view>
+              {pickedCrew.length ? pickedCrew.map((p) => (
+                <span key={p.id} className="inline-flex items-center gap-1.5 rounded-full border border-line px-2 py-0.5" data-crew-chip><span className="h-2 w-2 rounded-full" style={{ background: p.color }} />{p.name}</span>
+              )) : <span className="text-bad">No crew picked yet.</span>}
+            </span>
+            <span className="btn-ghost ml-auto group-open:hidden" data-change-crew>👷 {pickedCrew.length ? "Change crew" : "Pick the crew"}</span>
+            <span className="ml-auto hidden text-sm text-accent group-open:inline">Cancel</span>
+          </summary>
+          <ActionForm action={setJobCrew.bind(null, b.slug, job.id)} submit="Save crew" className="mt-2 space-y-2" closeDetails>
+            <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-sm" role="group" aria-label="Crew">
+              {staff.map((p) => (
+                <label key={p.id} className="flex items-center gap-1.5">
+                  <input type="checkbox" name="crewIds" value={p.id} defaultChecked={job.crewIds.includes(p.id)} className="h-4 w-4" />
+                  <span className="h-2 w-2 rounded-full" style={{ background: p.color }} />{p.name}
+                </label>
+              ))}
+              {!staff.length && <span className="text-muted">Add crew on the Staff page first.</span>}
+            </div>
+          </ActionForm>
+        </details>
       </section>
 
       {planning && (
@@ -270,6 +298,31 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
           <div>
             <div className="card-title mb-0">📝 Plan the job</div>
             <p className="text-xs text-muted">Enter every task with its dates, times, crew and any notes. The timeline is generated from it, then the list is approved and the crew can start.</p>
+          </div>
+          <div className="space-y-2 rounded-lg border border-line p-3 text-sm" id="customer-wishes" data-customer-wishes={hasPrefs(job) ? "given" : "none"}>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold">🗓️ What the customer asked for</span>
+              <span className={hasPrefs(job) ? "" : "text-muted"} data-prefs-text>{hasPrefs(job) ? prefsText(job) || "See the note" : "Not given yet (they're asked when they accept the quote online)."}</span>
+            </div>
+            {job.preferredNote && <p className="whitespace-pre-line rounded bg-bg px-2 py-1 text-xs">&ldquo;{job.preferredNote}&rdquo;</p>}
+            {outsideHours(plan, job) && <p className="rounded border border-amber-500/50 bg-amber-500/10 px-2 py-1 text-xs" data-outside-hours>⚠️ The plan has the crew on site {plan!.hours}, outside the hours they asked for. Change the task times below.</p>}
+            {job.scheduleReply && <p className="rounded border border-bad/50 bg-bad/10 px-2 py-1 text-xs" data-wishes-reply><b className="text-bad">They asked for a change to the last schedule:</b> &ldquo;{job.scheduleReply}&rdquo;</p>}
+            <div className="flex flex-wrap items-center gap-2">
+              {job.preferredStart && job.preferredStart !== window.from && (
+                <ActionForm action={startOnPreferred.bind(null, b.slug, job.id)} submit={`📅 Start the plan on ${fmtYmd(job.preferredStart, { weekday: "short", month: "short", day: "numeric" })}`} pendingText="Moving the plan…">{null}</ActionForm>
+              )}
+              {job.preferredStart && job.preferredStart === window.from && <span className="text-xs text-good" data-on-preferred>✓ The plan starts on their date</span>}
+              <details className="text-xs">
+                <summary className="cursor-pointer text-accent">{hasPrefs(job) ? "Change" : "Enter what they told you"}</summary>
+                <ActionForm action={saveJobPrefs.bind(null, b.slug, job.id)} submit="Save" className="mt-2 flex flex-wrap items-end gap-2" closeDetails>
+                  <label className="field">Start<input type="date" name="preferredStart" className="input" defaultValue={job.preferredStart ?? ""} /></label>
+                  <label className="field">Days<select name="preferredDays" className="input" defaultValue={job.preferredDays ?? ""}><option value="">—</option>{DAY_CHOICES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+                  <label className="field">From<select name="preferredFrom" className="input" defaultValue={job.preferredFrom ?? ""}><option value="">Any time</option>{PREF_HOURS.map((t) => <option key={t} value={t}>{hm12(t)}</option>)}</select></label>
+                  <label className="field">To<select name="preferredTo" className="input" defaultValue={job.preferredTo ?? ""}><option value="">Any time</option>{PREF_HOURS.map((t) => <option key={t} value={t}>{hm12(t)}</option>)}</select></label>
+                  <label className="field min-w-64 flex-1">Note<input name="preferredNote" className="input" defaultValue={job.preferredNote ?? ""} maxLength={500} /></label>
+                </ActionForm>
+              </details>
+            </div>
           </div>
           <JobWindowForm slug={b.slug} jobId={job.id} start={window.from} end={window.to} workHours={job.workHours} quoteHours={needed?.fromQuote ? needed.hours : null} />
           <ChecklistTable jobId={job.id} list={list} staff={staff} jobCrew={jobCrew} workCrew={workCrew} planning />
@@ -280,6 +333,36 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
               : <p className="rounded-lg border border-dashed border-line p-4 text-center text-sm text-muted">The timeline is generated here once every task in the list has its dates and crew{gaps.total ? ` (${gaps.missing.length} of ${gaps.total} to go)` : ""}.</p>}
           </div>
           {approval}
+        </section>
+      )}
+
+      {job.status === "scheduled" && job.checklistApprovedAt && (
+        <section className={`card space-y-2 ${job.scheduleConfirmedAt ? "" : job.scheduleReply ? "border-bad/50" : "border-accent/50"}`} id="customer-schedule" data-customer-schedule={shownStatus(job)}>
+          <div className="card-title mb-0">📨 Schedule for the customer</div>
+          {plan && <p className="text-sm">Planned: <b data-plan-summary>{plan.text}</b>{hasPrefs(job) ? <span className="text-muted"> · they asked for {prefsText(job) || "see the note"}</span> : null}</p>}
+          {job.scheduleConfirmedAt ? (
+            <p className="text-sm font-semibold text-good" data-schedule-confirmed>✓ The customer confirmed the schedule {job.scheduleConfirmedAt.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. The job is scheduled.</p>
+          ) : (
+            <>
+              {job.scheduleReply && (
+                <div className="rounded-lg border border-bad/50 bg-bad/10 p-2 text-sm" data-schedule-reply>
+                  <b className="text-bad">The customer asked for a change:</b> &ldquo;{job.scheduleReply}&rdquo;
+                  <p className="text-xs text-muted">Undo the task list approval, change the plan, approve it again and send the new schedule.</p>
+                </div>
+              )}
+              <p className="text-sm text-muted">
+                {job.scheduleSentAt && !job.scheduleReply
+                  ? `Sent ${job.scheduleSentAt.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. Waiting for the customer to confirm on their project page.`
+                  : "Nothing is booked with the customer until they confirm. Send them the planned dates and hours: they confirm, or ask for a change, on their project page."}
+              </p>
+              {canPlan(user, job) && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <ActionForm action={sendScheduleToCustomer.bind(null, b.slug, job.id)} submit={job.scheduleSentAt ? "Send the schedule again" : "📨 Send the schedule to the customer"} pendingText="Sending…">{null}</ActionForm>
+                  <form action={markScheduleConfirmed.bind(null, b.slug, job.id)}><button className="text-xs text-accent hover:underline" data-mark-confirmed>They confirmed by phone: mark it confirmed</button></form>
+                </div>
+              )}
+            </>
+          )}
         </section>
       )}
 

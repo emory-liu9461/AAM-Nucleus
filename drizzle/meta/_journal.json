@@ -351,6 +351,13 @@
       "when": 1797795501525,
       "tag": "0049_quote_revisions",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797795561525,
+      "tag": "0050_schedule_confirm",
+      "breakpoints": true
     }
   ]
 }

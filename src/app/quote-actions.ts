@@ -17,6 +17,7 @@ import { moneyExact } from "@/lib/format";
 import { notify } from "@/lib/alerts";
 import { greetingName, isPlaceholderTitle, shownTitle, takeName } from "@/lib/names";
 import { syncJobPaid } from "@/lib/job-paid";
+import { prefsFrom } from "@/lib/schedule-confirm";
 
 // Quotes show costs and margins, so only owners and managers build, approve and send them.
 const { quotes, leads, contacts, businesses } = schema;
@@ -205,11 +206,15 @@ async function byToken(token: string) {
   return row && row.q.status === "sent" ? row : null; // only quotes that were actually sent
 }
 
-export async function customerAcceptQuote(token: string) {
+export async function customerAcceptQuote(token: string, form: FormData) {
   const row = await byToken(token);
   if (row) {
     if (row.q.validUntil && row.q.validUntil < new Date().toISOString().slice(0, 10)) redirect(`/q/${token}?expired=1`);
-    await acceptQuote(row.b, row.q);
+    // When they'd like it done: the manager plans around this, then sends the schedule to confirm.
+    const p = prefsFrom(form);
+    const prefs = "error" in p ? {} : p;
+    if (!row.q.revisesJob && Object.keys(prefs).length) await db.update(quotes).set(prefs).where(eq(quotes.id, row.q.id));
+    await acceptQuote(row.b, { ...row.q, ...prefs });
   }
   redirect(`/q/${token}`);
 }

@@ -128,6 +128,9 @@ export async function acceptQuote(b: Business, q: Quote) {
   let jobId: string | null = null;
   if (q.leadId) jobId = await winLead(b, q.leadId, { contractValue: q.price, estimatedCost: q.cost, managerId: q.createdById });
   await db.update(quotes).set({ status: "accepted", acceptedAt: new Date(), jobId, updatedAt: new Date() }).where(eq(quotes.id, q.id));
+  // When the customer would like the work done goes onto the job for the manager to plan around.
+  if (jobId && (q.preferredStart || q.preferredFrom || q.preferredTo || q.preferredDays || q.preferredNote))
+    await db.update(schema.jobs).set({ preferredStart: q.preferredStart, preferredFrom: q.preferredFrom, preferredTo: q.preferredTo, preferredDays: q.preferredDays, preferredNote: q.preferredNote }).where(eq(schema.jobs.id, jobId));
   // Other open quotes on the same lead are no longer needed.
   if (q.leadId) await db.update(quotes).set({ status: "declined", declinedAt: new Date() }).where(and(eq(quotes.leadId, q.leadId), sql`${quotes.id} <> ${q.id}`, sql`${quotes.status} in ('draft','approved','sent')`));
   const [c] = await db.select({ first: contacts.firstName, last: contacts.lastName }).from(contacts).where(eq(contacts.id, q.contactId));

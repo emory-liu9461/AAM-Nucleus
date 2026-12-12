@@ -287,6 +287,19 @@ export const jobs = pgTable(
     checklistApprovedAt: timestamp("checklist_approved_at", { withTimezone: true }),
     checklistApprovedById: uuid("checklist_approved_by_id").references(() => users.id, { onDelete: "set null" }),
     materialsListed: boolean("materials_listed").notNull().default(false), // its pick-up list was made (from the quote)
+    // What the customer asked for when they accepted the quote: when to start and the hours the crew works.
+    preferredStart: date("preferred_start"),
+    preferredFrom: text("preferred_from"), // "08:00"
+    preferredTo: text("preferred_to"), // "16:00"
+    preferredDays: text("preferred_days").$type<"weekdays" | "any" | "weekends">(),
+    preferredNote: text("preferred_note"),
+    // The job's crew, picked under Staffing: they're on every task unless unticked there.
+    crewIds: uuid("crew_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    // The planned schedule goes to the customer to confirm; until then the job is still being planned.
+    scheduleSentAt: timestamp("schedule_sent_at", { withTimezone: true }),
+    scheduleConfirmedAt: timestamp("schedule_confirmed_at", { withTimezone: true }),
+    scheduleReply: text("schedule_reply"), // the change the customer asked for
+    scheduleReplyAt: timestamp("schedule_reply_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("jobs_business_idx").on(t.businessId)],
@@ -703,6 +716,12 @@ export const quotes = pgTable(
     // A new price for a job that's already booked: the job's contract changes only once a
     // manager approves it and the customer accepts it.
     revisesJob: boolean("revises_job").notNull().default(false),
+    // What the customer asked for when they accepted the quote: when to start and the hours the crew works.
+    preferredStart: date("preferred_start"),
+    preferredFrom: text("preferred_from"), // "08:00"
+    preferredTo: text("preferred_to"), // "16:00"
+    preferredDays: text("preferred_days").$type<"weekdays" | "any" | "weekends">(),
+    preferredNote: text("preferred_note"),
     createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -935,7 +954,7 @@ export const jobPhotos = pgTable(
   (t) => [index("job_photos_job_idx").on(t.jobId)],
 );
 
-export type WorkflowStep = "welcome" | "scheduled" | "visit_cancelled" | "reminder" | "on_the_way" | "started" | "progress" | "completed";
+export type WorkflowStep = "welcome" | "confirm_schedule" | "scheduled" | "visit_cancelled" | "reminder" | "on_the_way" | "started" | "progress" | "completed";
 export type WorkflowMessage = { enabled?: boolean; sms?: boolean; email?: boolean; message?: string };
 export type WorkflowSettings = {
   steps?: Partial<Record<WorkflowStep, WorkflowMessage>>;
