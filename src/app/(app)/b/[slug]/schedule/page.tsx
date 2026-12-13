@@ -82,7 +82,7 @@ export default async function SchedulePage({ params, searchParams }: { params: P
                     <div key={e.id} className="group rounded-lg border border-line p-1.5 text-xs" style={{ borderLeft: `3px solid ${b.color}` }}>
                       <Link href={`/b/${b.slug}/staff?${weekQ}edit=${e.id}#edit`} className="font-medium hover:underline">{e.title}</Link>
                       {places.get(e.id) && (
-                        <a className="mt-0.5 block truncate text-muted hover:text-ink hover:underline" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(places.get(e.id)!)}`} target="_blank" rel="noreferrer" title={`${places.get(e.id)} (open in Maps)`} data-event-place={e.id}>📍 {places.get(e.id)}</a>
+                        <a className="mt-0.5 block break-words text-muted hover:text-ink hover:underline" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(places.get(e.id)!)}`} target="_blank" rel="noreferrer" title={`${places.get(e.id)} (open in Maps)`} data-event-place={e.id}>📍 {places.get(e.id)}</a>
                       )}
                       <div className="text-muted">
                         {localDay(o.start, tz) === d ? fmtTime(o.start, tz) : "cont."}–{fmtTime(o.end, tz)}
