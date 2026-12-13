@@ -1,4 +1,5 @@
 import { managersOf } from "@/lib/field";
+import { DeleteRequestBox, deleteJobConfirm } from "@/components/DeleteRequestBox";
 import { shownStatus } from "@/lib/schedule-confirm";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -138,9 +139,9 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
                 <span className="text-xs text-muted"> Dates are set in its plan{payer ? ", payments under Invoices & payments" : ""}.</span>
               </p>
               {user.role === "owner" && Number(paid) === 0 && (
-                <ActionForm action={deleteJob.bind(null, b.slug, job.id, "list")} submit="🗑 Delete job" pendingText="Deleting…" className="mt-2" buttonClassName="text-xs font-medium text-bad hover:underline" confirm={`Delete ${job.number ?? job.name} for good? Its plan, bookings, bills and quotes go too. This can't be undone.`}>
+                <ActionForm action={deleteJob.bind(null, b.slug, job.id, "list")} submit="🗑 Delete job" pendingText="Deleting…" className="mt-2" buttonClassName="text-xs font-medium text-bad hover:underline" confirm={deleteJobConfirm(job)}>
                   <span data-delete-job={job.id} />
-                  {job.leadId && <label className="mr-3 inline-flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" name="deleteRequest" data-delete-request /> also delete its request</label>}
+                  {job.leadId && <DeleteRequestBox compact />}
                 </ActionForm>
               )}
               {job.address && <p className="mt-2 text-xs text-muted">Site: {job.address}</p>}

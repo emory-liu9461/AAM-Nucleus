@@ -14,12 +14,12 @@ import { cardPaymentsOn, createCheckout, stripeAccountName } from "@/lib/stripe"
 import { appBase, toE164, twilioConfigured } from "@/lib/twilio";
 import { sendBusinessSms, phoneSettings } from "@/lib/sms";
 import { emailSettings, postmarkConfigured, sendBusinessEmail } from "@/lib/email";
-import { dollarsToCents, moneyExact } from "@/lib/format";
-import { PAYMENT_METHODS, joinWays, needsConfirming, paymentLabel, paymentWays, syncInvoiceStatus, type PaymentMethod } from "@/lib/payments";
+import { dollarsToCents, fmtDue, moneyExact } from "@/lib/format";
+import { PAYMENT_METHODS, needsConfirming, paymentLabel, payWaysText, syncInvoiceStatus, type PaymentMethod } from "@/lib/payments";
 import { businessTz } from "@/lib/calendar";
 import { zonedToUtc } from "@/lib/availability";
 import { greetingName, takeName } from "@/lib/names";
-import { setJobPaid, syncInvoiceJob } from "@/lib/job-paid";
+import { invoicePaidSql, setJobPaid, syncInvoiceJob } from "@/lib/job-paid";
 
 const { businesses, invoices, payments, contacts } = schema;
 
@@ -72,7 +72,7 @@ export async function disconnectStripe(slug: string) {
 export async function sendInvoiceLink(slug: string, invoiceId: string, _: FormState, form: FormData): Promise<FormState> {
   const { business: b, user } = await requireBusiness(slug, "manage_invoices");
   const [row] = await db
-    .select({ inv: invoices, c: contacts, paid: sql<number>`(select coalesce(sum(p.amount),0) from payments p where p.invoice_id = "invoices"."id")` })
+    .select({ inv: invoices, c: contacts, paid: invoicePaidSql })
     .from(invoices)
     .innerJoin(contacts, eq(contacts.id, invoices.contactId))
     .where(and(eq(invoices.id, invoiceId), eq(invoices.businessId, b.id)));
@@ -81,10 +81,9 @@ export async function sendInvoiceLink(slug: string, invoiceId: string, _: FormSt
   const balance = inv.amount - Number(row.paid);
   if (balance <= 0 || inv.status === "void") return { error: "Nothing left to pay on this invoice." };
   const link = `${appBase(await headers())}/pay/${inv.payToken}`;
-  const list = paymentWays(b, cardPaymentsOn(b));
-  const ways = list.length ? `by ${joinWays(list)}` : "and see how to pay";
+  const ways = payWaysText(b, cardPaymentsOn(b));
   const named = (await takeName(c.id, form)) || c.firstName;
-  const text = `Hi ${greetingName({ firstName: named })}, here's invoice ${inv.number} from ${b.name} for ${moneyExact(balance)}${inv.dueAt ? `, due ${new Date(`${inv.dueAt}T12:00:00Z`).toLocaleDateString("en-CA", { timeZone: "UTC", month: "short", day: "numeric" })}` : ""}. View and pay ${ways}: ${link}`;
+  const text = `Hi ${greetingName({ firstName: named })}, here's invoice ${inv.number} from ${b.name} for ${moneyExact(balance)}${inv.dueAt ? `, due ${fmtDue(inv.dueAt)}` : ""}. View and pay ${ways}: ${link}`;
   const used: string[] = [];
   const problems: string[] = [];
   const phone = toE164(c.phone);
@@ -109,7 +108,7 @@ export async function startCardPayment(token: string) {
   // Each press creates a Stripe checkout: cap it so a page can't be used to spam Stripe.
   if (!(await allow(`pay:${token}`, 20, 60))) redirect(`/pay/${token}?error=1`);
   const [row] = await db
-    .select({ inv: invoices, b: businesses, email: contacts.email, paid: sql<number>`(select coalesce(sum(p.amount),0) from payments p where p.invoice_id = "invoices"."id")` })
+    .select({ inv: invoices, b: businesses, email: contacts.email, paid: invoicePaidSql })
     .from(invoices)
     .innerJoin(businesses, eq(businesses.id, invoices.businessId))
     .innerJoin(contacts, eq(contacts.id, invoices.contactId))

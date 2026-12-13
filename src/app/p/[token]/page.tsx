@@ -7,10 +7,10 @@ import type { ScheduleEvent } from "@/db/schema";
 import { crewFor } from "@/lib/staff";
 import { workflowSettings } from "@/lib/workflow";
 import { guaranteeDays, guaranteeWithin, logoFor, logoUrl } from "@/lib/site-defaults";
-import { moneyExact } from "@/lib/format";
+import { moneyExact, fmtDue } from "@/lib/format";
 import { reviewSettings } from "@/lib/reviews";
 import { greetingName, jobLabel } from "@/lib/names";
-import { isDone } from "@/lib/job-paid";
+import { isDone, invoicePaidSql } from "@/lib/job-paid";
 import { planSummary, prefsText } from "@/lib/schedule-confirm";
 import { customerAskScheduleChange, customerConfirmSchedule } from "@/app/schedule-actions";
 
@@ -108,7 +108,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ token:
     db.select({ id: jobPhotos.id, updateId: jobPhotos.updateId, width: jobPhotos.width, height: jobPhotos.height }).from(jobPhotos).where(eq(jobPhotos.jobId, job.id)).orderBy(asc(jobPhotos.createdAt)),
     db.select({ token: reviewRequests.token }).from(reviewRequests).where(eq(reviewRequests.jobId, job.id)),
     db
-      .select({ number: schema.invoices.number, amount: schema.invoices.amount, status: schema.invoices.status, dueAt: schema.invoices.dueAt, payToken: schema.invoices.payToken, paid: sql<number>`(select coalesce(sum(p.amount),0) from payments p where p.invoice_id = "invoices"."id")` })
+      .select({ number: schema.invoices.number, amount: schema.invoices.amount, status: schema.invoices.status, dueAt: schema.invoices.dueAt, payToken: schema.invoices.payToken, paid: invoicePaidSql })
       .from(schema.invoices)
       .where(and(eq(schema.invoices.jobId, job.id), sql`${schema.invoices.status} <> 'void'`))
       .orderBy(asc(schema.invoices.issuedAt)),
@@ -126,6 +126,9 @@ export default async function ProjectPage({ params }: { params: Promise<{ token:
   const started = events.some((e) => e.startsAt <= now);
   const itemsDone = checklist.filter((i) => i.doneAt).length;
   const allDone = checklist.length > 0 && itemsDone === checklist.length;
+  // The completed card's bill: everything still owing, or the last bill once it's all paid.
+  const owingBills = bills.filter((i) => i.amount > Number(i.paid));
+  const leftToPay = owingBills.reduce((sum, i) => sum + i.amount - Number(i.paid), 0);
   const stage = isDone(job.status) ? 4 : allDone || job.reviewedAt ? 3 : job.status === "in_progress" || started || itemsDone > 0 ? 2 : events.length && (job.scheduleConfirmedAt || job.status !== "scheduled") ? 1 : 0;
   const pct = checklist.length ? Math.round((itemsDone / checklist.length) * 100) : 0;
   const shown = checklist.filter((i) => SHOWN.includes(i.section));
@@ -174,29 +177,22 @@ export default async function ProjectPage({ params }: { params: Promise<{ token:
           <section className="card space-y-2">
             <h2 className="font-semibold">Your project is complete 🎉</h2>
             <p className="text-sm">Thank you for choosing {b.name}.{guarantee ? ` Our guarantee: if anything isn't right, tell us within ${guaranteeWithin(guarantee)} of finishing and we'll come back and make it right.` : " If anything isn't right, just call or reply to our message and we'll make it right."}</p>
-            {(() => {
-              // The final bill, right on the completion card: the newest one still owing (or the last one, paid).
-              const owing = bills.filter((i) => i.amount - Number(i.paid) > 0);
-              const inv = owing.at(-1) ?? bills.at(-1);
-              if (!inv) return null;
-              const left = owing.reduce((s, i) => s + i.amount - Number(i.paid), 0);
-              return (
-                <div className="rounded-lg border border-line p-3 text-sm" data-portal-final-invoice={left > 0 ? "owing" : "paid"}>
-                  {left > 0 ? (
-                    <>
-                      <div className="font-medium">Your invoice{owing.length > 1 ? "s" : ""}: {moneyExact(left)} to pay{owing.length === 1 && inv.dueAt ? `, due ${new Date(`${inv.dueAt}T12:00:00Z`).toLocaleDateString("en-CA", { timeZone: "UTC", month: "short", day: "numeric" })}` : ""}</div>
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {owing.map((i) => (
-                          <a key={i.payToken} href={`/pay/${i.payToken}`} className="btn py-1.5 text-sm" style={{ background: b.color }} data-portal-invoice-link>View and pay invoice {i.number}</a>
-                        ))}
-                      </div>
-                    </>
-                  ) : (
-                    <div>Invoice <a href={`/pay/${inv.payToken}`} className="font-medium underline" data-portal-invoice-link>{inv.number}</a> is paid in full ✓ Thank you!</div>
-                  )}
-                </div>
-              );
-            })()}
+            {bills.length > 0 && (
+              <div className="rounded-lg border border-line p-3 text-sm" data-portal-final-invoice={leftToPay > 0 ? "owing" : "paid"}>
+                {leftToPay > 0 ? (
+                  <>
+                    <div className="font-medium">Your invoice{owingBills.length > 1 ? "s" : ""}: {moneyExact(leftToPay)} to pay{owingBills.length === 1 && owingBills[0].dueAt ? `, due ${fmtDue(owingBills[0].dueAt)}` : ""}</div>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {owingBills.map((i) => (
+                        <a key={i.payToken} href={`/pay/${i.payToken}`} className="btn py-1.5 text-sm" style={{ background: b.color }} data-portal-invoice-link>View and pay invoice {i.number}</a>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <div>Invoice <a href={`/pay/${bills.at(-1)!.payToken}`} className="font-medium underline" data-portal-invoice-link>{bills.at(-1)!.number}</a> is paid in full ✓ Thank you!</div>
+                )}
+              </div>
+            )}
             {reviewHref && <a href={reviewHref} className="btn inline-block" style={{ background: b.color }}>Leave us a review</a>}
           </section>
         ) : job.status === "scheduled" && !job.scheduleConfirmedAt ? (

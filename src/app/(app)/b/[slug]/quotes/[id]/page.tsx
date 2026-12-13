@@ -48,22 +48,23 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   const name = `${c.firstName} ${c.lastName}`.trim();
   const billIds = (q.paymentPlan?.stages ?? []).map((x) => x.invoiceId).filter((x): x is string => Boolean(x));
   const billed = new Map((billIds.length ? await db.select({ id: schema.invoices.id, number: schema.invoices.number, status: schema.invoices.status }).from(schema.invoices).where(inArray(schema.invoices.id, billIds)) : []).map((x) => [x.id, x]));
-  const revised = q.revisesJob && q.jobId ? (await db.select({ id: schema.jobs.id, name: schema.jobs.name, contractValue: schema.jobs.contractValue }).from(schema.jobs).where(eq(schema.jobs.id, q.jobId)))[0] : undefined;
+  // The quote's job, once: its price-change details, the job link, and whether it's missing or cancelled.
+  const [theJob] = q.jobId ? await db.select({ id: schema.jobs.id, name: schema.jobs.name, number: schema.jobs.number, status: schema.jobs.status, closeout: schema.jobs.closeout, contractValue: schema.jobs.contractValue, address: schema.jobs.address }).from(schema.jobs).where(eq(schema.jobs.id, q.jobId)) : [];
+  const revised = q.revisesJob ? theJob : undefined;
+  const place = await quotePlace(q, theJob ? theJob.address : undefined);
   const mayApprove = canApproveRevision(user, q);
   // The margin and numbers, checked before the quote is approved and sent.
-  const sendChecks = q.status === "draft" && hasScope && mayApprove ? await quoteSendChecks(b, q) : [];
+  const sendChecks = q.status === "draft" && hasScope && mayApprove ? await quoteSendChecks(b, q, place) : [];
   const sendOff = sendChecks.filter((x) => !x.ok).length;
   const sendBlocked = sendChecks.some((x) => !x.ok && x.blocks);
   const jobForLead = q.status === "accepted" && !q.jobId && q.leadId ? (await db.select({ id: schema.jobs.id }).from(schema.jobs).where(eq(schema.jobs.leadId, q.leadId)).limit(1))[0] : undefined;
 
   // An accepted quote should always have a live job; offer to make (or bring back) one if it doesn't.
-  const ownJob = q.status === "accepted" && !q.revisesJob ? (q.jobId ? (await db.select({ id: schema.jobs.id, status: schema.jobs.status, closeout: schema.jobs.closeout }).from(schema.jobs).where(eq(schema.jobs.id, q.jobId)))[0] : undefined) : undefined;
-  const theJob = q.jobId ? (await db.select({ id: schema.jobs.id, number: schema.jobs.number, status: schema.jobs.status }).from(schema.jobs).where(eq(schema.jobs.id, q.jobId)))[0] : undefined;
+  const ownJob = q.status === "accepted" && !q.revisesJob ? theJob : undefined;
   // Another accepted quote already holds this job (accepted on the same request before this was fixed).
   const sharedWith = q.status === "accepted" && !q.revisesJob && q.jobId
     ? (await db.select({ number: schema.quotes.number }).from(schema.quotes).where(and(eq(schema.quotes.jobId, q.jobId), eq(schema.quotes.status, "accepted"), eq(schema.quotes.revisesJob, false), sql`${schema.quotes.id} <> ${q.id}`)).limit(1))[0]
     : undefined;
-  const place = await quotePlace(q);
   const needsAddress = ["draft", "approved"].includes(q.status) && !place;
   const jobMissing = q.status === "accepted" && !q.revisesJob && (!ownJob || (ownJob.status === "cancelled" && !ownJob.closeout));
   return (

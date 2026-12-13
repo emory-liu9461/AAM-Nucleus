@@ -18,11 +18,7 @@ const { changeOrders, jobs, quotes, teamMessages } = schema;
 export const canSendChangeOrders = (u: Pick<User, "role" | "canSendQuotes">) => u.role !== "crew" && (u.role === "owner" || u.canSendQuotes);
 
 /** Price with the business's sales tax on top (a credit gets negative tax). */
-export function priceWithTax(subtotal: number, b: Pick<Business, "taxRate" | "taxLabel">) {
-  const rate = Number(b.taxRate ?? 0);
-  const taxAmount = rate > 0 ? Math.round((subtotal * rate) / 100) : 0;
-  return { subtotal, taxAmount, taxLabel: rate > 0 ? `${b.taxLabel || "Tax"} ${rate}%` : null, amount: subtotal + taxAmount };
-}
+export { withTax as priceWithTax } from "./invoice-new";
 
 export async function nextChangeOrderNumber(job: Pick<Job, "id" | "number" | "businessId">) {
   const [{ n }] = await db.select({ n: sql<number>`count(*)` }).from(changeOrders).where(eq(changeOrders.jobId, job.id));

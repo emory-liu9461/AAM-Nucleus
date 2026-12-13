@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { addDays, businessTz, localDay, occurrences } from "./calendar";
 import { db, schema } from "@/db";
 import { syncChecklistBookings } from "./checklist-bookings";
-import type { Business, ChecklistItem, ChecklistTemplate, Job } from "@/db/schema";
+import type { Business, ChecklistItem, ChecklistTemplate, Job, Quote } from "@/db/schema";
 import { ON_SITE, kindOf } from "./quote-math";
 
 /*
@@ -99,13 +99,7 @@ export function suggestedScope(b: Pick<Business, "trade" | "checklistTemplate">,
 
 /** Scope lines from the job's accepted quote and approved change orders. */
 async function scopeLines(job: Pick<Job, "id" | "leadId">) {
-  const [q] = await db
-    .select()
-    .from(schema.quotes)
-    .where(and(job.leadId ? sql`(${schema.quotes.jobId} = ${job.id} or (${schema.quotes.jobId} is null and ${schema.quotes.leadId} = ${job.leadId}))` : eq(schema.quotes.jobId, job.id), inArray(schema.quotes.status, ["accepted", "sent", "approved"])))
-    // The job's own quote first: a request can have several jobs, each from its own quote.
-    .orderBy(sql`case when ${schema.quotes.jobId} = ${job.id} then 0 when ${schema.quotes.jobId} is null then 1 else 2 end`, sql`case ${schema.quotes.status} when 'accepted' then 0 else 1 end`, desc(schema.quotes.createdAt))
-    .limit(1);
+  const q = await jobQuote(job, ["accepted", "sent", "approved"]);
   const lines: { label: string; detail?: string }[] = [];
   for (const l of (q?.scope ?? "").split(/\r?\n/)) {
     const t = l.replace(/^\s*([-*•·]|\d+[.)])\s*/, "").trim();
@@ -140,14 +134,18 @@ export function jobSpan(job: Pick<Job, "startDate" | "endDate">) {
   return Math.min(60, Math.round((Date.parse(job.endDate) - Date.parse(job.startDate)) / 864e5) + 1);
 }
 
-/** The job's quote (accepted first, else the latest). */
-export async function jobQuote(job: Pick<Job, "id" | "leadId">) {
+/**
+ * The job's quote (accepted first, else the latest), optionally only with these statuses. Its own
+ * quote first, then one on its request not linked to any job: a request can have several jobs, each
+ * from its own quote.
+ */
+export async function jobQuote(job: Pick<Job, "id" | "leadId">, statuses?: Quote["status"][]) {
+  const mine = job.leadId ? sql`(${schema.quotes.jobId} = ${job.id} or (${schema.quotes.jobId} is null and ${schema.quotes.leadId} = ${job.leadId}))` : eq(schema.quotes.jobId, job.id);
   const [q] = await db
     .select()
     .from(schema.quotes)
-    .where(job.leadId ? sql`(${schema.quotes.jobId} = ${job.id} or (${schema.quotes.jobId} is null and ${schema.quotes.leadId} = ${job.leadId}))` : eq(schema.quotes.jobId, job.id))
-    // The job's own quote first: a request can have several jobs, each from its own quote.
-    .orderBy(sql`case when ${schema.quotes.jobId} = ${job.id} then 0 when ${schema.quotes.jobId} is null then 1 else 2 end`, sql`case ${schema.quotes.status} when 'accepted' then 0 else 1 end`, desc(schema.quotes.createdAt))
+    .where(statuses ? and(mine, inArray(schema.quotes.status, statuses)) : mine)
+    .orderBy(sql`case when ${schema.quotes.jobId} = ${job.id} then 0 else 1 end`, sql`case ${schema.quotes.status} when 'accepted' then 0 else 1 end`, desc(schema.quotes.createdAt))
     .limit(1);
   return q;
 }

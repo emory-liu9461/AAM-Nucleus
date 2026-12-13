@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { channelsText } from "@/lib/format";
 import { shownStatus } from "@/lib/schedule-confirm";
 import { jobSetups } from "@/lib/job-setup";
 import { and, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
@@ -159,7 +160,7 @@ async function JobsView({ b, owner }: { b: Business; owner: boolean }) {
                           <span className="w-28 shrink-0 text-xs text-muted">{u.createdAt.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="text-xs font-semibold">{STEPS.find((s) => s.key === u.kind)?.title ?? "Note"}
-                              <span className={`ml-2 font-normal ${u.channels ? "text-good" : "text-muted"}`}>{u.channels ? `sent by ${u.channels.replace("sms", "text").replace(",", " and ")}` : u.error ? `not sent: ${u.error}` : "on the project page only"}</span>
+                              <span className={`ml-2 font-normal ${u.channels ? "text-good" : "text-muted"}`}>{u.channels ? `sent by ${channelsText(u.channels)}` : u.error ? `not sent: ${u.error}` : "on the project page only"}</span>
                             </div>
                             <p className="whitespace-pre-line text-muted">{u.kind === "progress" ? u.note : u.message}</p>
                             {pics.length > 0 && (

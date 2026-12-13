@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { channelsText } from "@/lib/format";
 import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -57,10 +58,10 @@ export async function sendScheduleToCustomer(slug: string, jobId: string, _: For
   const channel = picked === "sms" || picked === "email" ? picked : undefined;
   const r = await sendScheduleConfirm(b, jobId, plan, { userId: user.id, channel });
   await db.update(jobs).set({ scheduleSentAt: new Date(), scheduleConfirmedAt: null, scheduleReply: null, scheduleReplyAt: null }).where(eq(jobs.id, job.id));
-  await postTeamNote(b.id, { jobId, leadId: job.leadId }, `📨 ${user.name} sent the schedule to the customer to confirm${r.channels.length ? ` (by ${r.channels.join(" and ").replace("sms", "text")})` : ""}: ${plan.text}.`);
+  await postTeamNote(b.id, { jobId, leadId: job.leadId }, `📨 ${user.name} sent the schedule to the customer to confirm${r.channels.length ? ` (by ${channelsText(r.channels)})` : ""}: ${plan.text}.`);
   refresh(slug, jobId);
   if (r.error) return { error: `Shown on the customer's project page, but the ${channel === "email" ? "email" : channel === "sms" ? "text" : "message"} didn't go out (${r.error}).${channel ? ` Try the other way, or send them the link yourself.` : " Send them the link yourself."}` };
-  return { ok: r.channels.length ? `Sent by ${r.channels.join(" and ").replace("sms", "text")}. The customer confirms on their project page.` : "Put on the customer's project page." };
+  return { ok: r.channels.length ? `Sent by ${channelsText(r.channels)}. The customer confirms on their project page.` : "Put on the customer's project page." };
 }
 
 /** The office marks it confirmed (the customer said yes by phone). */

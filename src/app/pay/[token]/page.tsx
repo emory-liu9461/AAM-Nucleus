@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { invoicePaidSql } from "@/lib/job-paid";
 import { notFound } from "next/navigation";
 import { eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -24,7 +25,7 @@ export default async function PayPage({ params, searchParams }: { params: Promis
   const load = async () =>
     (
       await db
-        .select({ inv: invoices, b: businesses, c: contacts, job: jobs.name, portal: jobs.portalToken, paid: sql<number>`(select coalesce(sum(p.amount),0) from payments p where p.invoice_id = "invoices"."id")` })
+        .select({ inv: invoices, b: businesses, c: contacts, job: jobs.name, portal: jobs.portalToken, paid: invoicePaidSql })
         .from(invoices)
         .innerJoin(businesses, eq(businesses.id, invoices.businessId))
         .innerJoin(contacts, eq(contacts.id, invoices.contactId))

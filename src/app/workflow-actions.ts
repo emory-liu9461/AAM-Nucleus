@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { channelsText } from "@/lib/format";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { FormState } from "@/app/auth-actions";
@@ -23,7 +24,7 @@ const refresh = (slug: string) => {
   revalidatePath("/field", "layout");
 };
 const sentText = (r: { channels: string[]; error: string | null } | null) =>
-  !r ? "" : r.channels.length ? ` Sent by ${r.channels.join(" and ").replace("sms", "text")}.` : r.error ? ` Not sent: ${r.error}.` : "";
+  !r ? "" : r.channels.length ? ` Sent by ${channelsText(r.channels)}.` : r.error ? ` Not sent: ${r.error}.` : "";
 
 /** Messages & rules (owner). */
 export async function saveWorkflowSettings(slug: string, _: FormState, form: FormData): Promise<FormState> {

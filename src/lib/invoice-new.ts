@@ -5,21 +5,27 @@ import { jobPayment, syncJobPaid } from "./job-paid";
 
 const { invoices, changeOrders } = schema;
 
-/** The next invoice number: the business's initials and a running count (APC-2003). */
+/** The business's invoice prefix: its initials (APC for arcus-painting-co). */
+export const invoicePrefix = (b: Pick<Business, "slug">) => b.slug.split("-").map((p) => p[0]).join("").toUpperCase().slice(0, 3);
+
+/** The next invoice number: the prefix and one more than the highest so far (APC-2003). Deleting a bill never frees its number for reuse by a later one. */
 export async function nextInvoiceNumber(b: Pick<Business, "id" | "slug">) {
-  const [{ count }] = await db.select({ count: sql<number>`count(*)` }).from(invoices).where(eq(invoices.businessId, b.id));
-  const prefix = b.slug.split("-").map((p) => p[0]).join("").toUpperCase().slice(0, 3);
-  return `${prefix}-${2000 + Number(count)}`;
+  const prefix = invoicePrefix(b);
+  const [{ top }] = await db
+    .select({ top: sql<number | null>`max(substring(${invoices.number} from '-([0-9]+)$')::int)` })
+    .from(invoices)
+    .where(and(eq(invoices.businessId, b.id), sql`${invoices.number} ~ ${`^${prefix}-[0-9]+$`}`));
+  return `${prefix}-${Math.max(2000, Number(top ?? 1999) + 1)}`;
 }
 
-/** The amount before tax plus the business's sales tax (Settings → Sales tax). */
-export function withTax(subtotal: number, b: { taxRate: string | null; taxLabel: string | null }) {
+/** The amount before tax plus the business's sales tax (Settings → Sales tax); a credit gets negative tax. */
+export function withTax(subtotal: number, b: Pick<Business, "taxRate" | "taxLabel">) {
   const rate = Number(b.taxRate ?? 0);
   const taxAmount = rate > 0 ? Math.round((subtotal * rate) / 100) : 0;
   return { subtotal, taxAmount, taxLabel: rate > 0 ? `${b.taxLabel || "Tax"} ${rate}%` : null, amount: subtotal + taxAmount };
 }
 
-export const FINAL_TERMS_DAYS = 15;
+const FINAL_TERMS_DAYS = 15;
 
 /**
  * The final bill: whatever of the contract (change orders included) hasn't been billed yet, as one

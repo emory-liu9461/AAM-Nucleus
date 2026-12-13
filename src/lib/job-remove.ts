@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Business, Job } from "@/db/schema";
 import { cancelCrewInvites } from "./staff";
@@ -6,7 +6,7 @@ import { moneyExact } from "./format";
 
 const { jobs, invoices, leads, payments, quotes, scheduleEvents } = schema;
 
-/** Money the customer has paid on the job: a job with payments is real history and can't be deleted. */
+/** Money recorded against the job's bills, void ones included: a job with any payment is real history and can't be deleted. */
 export async function jobPaidTotal(jobId: string) {
   const [{ paid }] = await db
     .select({ paid: sql<number>`coalesce(sum(${payments.amount}), 0)` })
@@ -24,11 +24,10 @@ export async function jobPaidTotal(jobId: string) {
 export async function removeJob(b: Business, job: Pick<Job, "id" | "name" | "leadId">, opts: { deleteRequest?: boolean } = {}): Promise<{ error?: string }> {
   const paid = await jobPaidTotal(job.id);
   if (paid > 0) return { error: `${job.name} has ${moneyExact(paid)} in payments recorded, so it can't be deleted. Close it out instead (bottom of the job page).` };
-  const events = await db.select({ id: scheduleEvents.id, endsAt: scheduleEvents.endsAt }).from(scheduleEvents).where(and(eq(scheduleEvents.jobId, job.id), eq(scheduleEvents.businessId, b.id)));
-  const now = Date.now();
-  for (const e of events) if (e.endsAt.getTime() > now) await cancelCrewInvites(b, e.id).catch((err) => console.error("cancel invite:", err));
-  const bills = await db.select({ id: invoices.id }).from(invoices).where(eq(invoices.jobId, job.id));
-  if (bills.length) await db.delete(invoices).where(inArray(invoices.id, bills.map((x) => x.id)));
+  // Bookings still to come: the crew gets the cancellation (all at once).
+  const upcoming = await db.select({ id: scheduleEvents.id }).from(scheduleEvents).where(and(eq(scheduleEvents.jobId, job.id), eq(scheduleEvents.businessId, b.id), gt(scheduleEvents.endsAt, new Date())));
+  await Promise.allSettled(upcoming.map((e) => cancelCrewInvites(b, e.id).catch((err) => console.error("cancel invite:", err))));
+  await db.delete(invoices).where(eq(invoices.jobId, job.id));
   await db.delete(quotes).where(and(eq(quotes.jobId, job.id), eq(quotes.businessId, b.id)));
   await db.delete(jobs).where(and(eq(jobs.id, job.id), eq(jobs.businessId, b.id)));
   // The request it came from: with no job left it isn't won any more (so Sales won and the close rate

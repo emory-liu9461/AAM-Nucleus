@@ -1,3 +1,4 @@
+import { nextInvoiceNumber, withTax } from "./invoice-new";
 import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Business, Job, JobCloseout, User } from "@/db/schema";
@@ -52,17 +53,13 @@ const cents = (v: FormDataEntryValue | null) => {
 
 /** A bill for the agreed balance, due on receipt (tax added like any invoice). */
 async function billAgreed(b: Business, job: Job, amount: number, userId: string) {
-  const [{ count }] = await db.select({ count: sql<number>`count(*)` }).from(invoices).where(eq(invoices.businessId, b.id));
-  const prefix = b.slug.split("-").map((p) => p[0]).join("").toUpperCase().slice(0, 3);
-  const rate = Number(b.taxRate ?? 0);
-  const tax = rate > 0 ? Math.round((amount * rate) / 100) : 0;
   const today = new Date().toISOString().slice(0, 10);
   const [inv] = await db
     .insert(invoices)
     .values({
-      businessId: b.id, contactId: job.contactId, jobId: job.id, number: `${prefix}-${2000 + Number(count)}`,
+      businessId: b.id, contactId: job.contactId, jobId: job.id, number: await nextInvoiceNumber(b),
       description: "Agreed balance on cancellation",
-      subtotal: amount, taxAmount: tax, taxLabel: rate > 0 ? `${b.taxLabel || "Tax"} ${rate}%` : null, amount: amount + tax,
+      ...withTax(amount, b),
       status: "sent", issuedAt: today, dueAt: today, createdById: userId,
     })
     .returning({ id: invoices.id, number: invoices.number, amount: invoices.amount, payToken: invoices.payToken });

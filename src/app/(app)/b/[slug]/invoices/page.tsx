@@ -1,4 +1,5 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { invoicePaidSql } from "@/lib/job-paid";
 import { alias } from "drizzle-orm/pg-core";
 import { db, schema } from "@/db";
 import { createInvoice, voidInvoice } from "@/app/actions";
@@ -31,7 +32,7 @@ export default async function InvoicesPage({ params, searchParams }: { params: P
     view === "open" ? sql`${invoices.status} in ('sent','partial')`
     : view === "overdue" ? sql`${invoices.status} in ('sent','partial') and ${invoices.dueAt} < ${today}`
     : view === "paid" ? sql`${invoices.status} = 'paid'` : sql`true`;
-  const paidSql = sql<number>`(select coalesce(sum(p.amount),0) from payments p where p.invoice_id = "invoices"."id")`;
+  const paidSql = invoicePaidSql;
   const [rows, openJobs, aging] = await Promise.all([
     db
       .select({ inv: invoices, first: contacts.firstName, last: contacts.lastName, job: jobs.name, paid: paidSql, by: users.name })

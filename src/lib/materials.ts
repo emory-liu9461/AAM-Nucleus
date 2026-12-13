@@ -30,12 +30,6 @@ export async function materialsFor(job: Pick<Job, "id" | "leadId" | "materialsLi
   return db.select().from(jobMaterials).where(eq(jobMaterials.jobId, job.id)).orderBy(asc(jobMaterials.position), asc(jobMaterials.createdAt));
 }
 
-/** Picked up / total per job (for the Field cards and the pickup task). */
-export async function materialsCount(jobId: string) {
-  const rows = await db.select({ picked: jobMaterials.pickedAt }).from(jobMaterials).where(and(eq(jobMaterials.jobId, jobId), eq(jobMaterials.pending, false)));
-  return { picked: rows.filter((r) => r.picked).length, total: rows.length };
-}
-
 /** The pick-up list's planned cost (cents) and how many lines have no price yet. */
 export async function materialsPlan(jobId: string) {
   // Lines the crew asked for count once they're approved.
@@ -44,12 +38,10 @@ export async function materialsPlan(jobId: string) {
 }
 
 /**
- * After the quote, the pick-up list is the materials plan: a change to it moves the job's planned
- * (estimated) cost by the same amount. `before` is the list's cost before the change.
+ * After the quote, the pick-up list is the materials plan: a change to one line moves the job's
+ * planned (estimated) cost by that line's change in cost. Returns the change.
  */
-export async function syncMaterialsCost(jobId: string, before: number) {
-  const { cost } = await materialsPlan(jobId);
-  if (cost === before) return 0;
-  await db.update(jobs).set({ estimatedCost: sql`greatest(0, ${jobs.estimatedCost} + ${cost - before})` }).where(eq(jobs.id, jobId));
-  return cost - before;
+export async function shiftPlannedCost(jobId: string, delta: number) {
+  if (delta) await db.update(jobs).set({ estimatedCost: sql`greatest(0, ${jobs.estimatedCost} + ${delta})` }).where(eq(jobs.id, jobId));
+  return delta;
 }

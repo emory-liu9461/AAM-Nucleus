@@ -5,8 +5,9 @@ import { managersOf } from "./field";
 import { postTeamNote } from "./team-chat";
 import { reviewSettings, sendReviewRequest } from "./reviews";
 import { sendCompleted, sendFinalInvoice, workflowSettings } from "./workflow";
-import { moneyExact } from "./format";
+import { channelsText, moneyExact } from "./format";
 import { billRemainder } from "./invoice-new";
+import { currentBill, jobBills } from "./job-paid";
 
 /*
  * Two checks once every checklist item is done:
@@ -56,21 +57,26 @@ export async function noteIfReady(b: Business, job: Job, leadId: string | null) 
   await postTeamNote(b.id, { jobId: job.id, leadId }, `📋 All ${list.length} checklist items are done. Ready for ${next}.`);
 }
 
-/** The job is finished: the customer workflow's "completed" message (with the review link), or the plain review request. */
+/**
+ * The job is finished: bill what's left of the contract (if the Final invoice message is on), then the
+ * customer workflow's "completed" message (with the review link) or the plain review request, then the
+ * bill's link on its own. Returns the bill that was sent and a one-line summary of it.
+ */
 export async function afterCompleted(b: Business, jobId: string, userId: string | null) {
-  // The final bill first, so the completed message's project page link already has it.
+  const wf = workflowSettings(b);
   const [job] = await db.select().from(schema.jobs).where(eq(schema.jobs.id, jobId));
-  const made = job && workflowSettings(b).steps.invoice.enabled ? await billRemainder(b, job, userId).catch((e) => (console.error("final invoice:", e), null)) : null;
-  const done = workflowSettings(b).steps.completed.enabled ? await sendCompleted(b, jobId, { userId }).catch((e) => (console.error("completed message:", e), null)) : null;
+  // The final bill first, so the completed message's project page link already has it.
+  const made = job && wf.steps.invoice.enabled ? await billRemainder(b, job, userId).catch((e) => (console.error("final invoice:", e), null)) : null;
+  const bills = await jobBills(jobId);
+  const done = wf.steps.completed.enabled ? await sendCompleted(b, jobId, { userId, invoiceOwing: bills.some((x) => x.left > 0) }).catch((e) => (console.error("completed message:", e), null)) : null;
   if (!done && reviewSettings(b).enabled) {
     const r = await sendReviewRequest(b, jobId);
     if ("error" in r && r.error && !r.error.startsWith("A review request was already")) console.error("review request:", r.error);
   }
-  // Then the bill: the rest of the contract on a final invoice, its link sent on its own (and on the project page).
-  const inv = await sendFinalInvoice(b, jobId, { userId, madeId: made?.id ?? null }).catch((e) => (console.error("final invoice:", e), null));
-  if (inv) {
-    const how = inv.channels.length ? `sent to the customer by ${inv.channels.map((c) => (c === "sms" ? "text" : c)).join(" and ")}` : `not sent (${inv.error}): send the link from the job's invoices`;
-    await postTeamNote(b.id, { jobId, leadId: job?.leadId ?? null }, `🧾 ${inv.made ? "Final invoice" : "Invoice"} ${inv.invoice.number} for ${moneyExact(inv.amount)} ${how}.`);
-  }
-  return inv;
+  const bill = currentBill(bills, made?.id);
+  const sent = await sendFinalInvoice(b, jobId, bill, { userId }).catch((e) => (console.error("final invoice:", e), null));
+  if (!sent || !bill) return null;
+  const summary = `${made ? "Final invoice" : "Invoice"} ${bill.inv.number} (${moneyExact(bill.left)}) ${sent.channels.length ? `sent to the customer by ${channelsText(sent.channels)}` : `made but not sent (${sent.error}): send the link from the job's invoices`}`;
+  await postTeamNote(b.id, { jobId, leadId: job?.leadId ?? null }, `🧾 ${summary}.`);
+  return { ...sent, summary };
 }

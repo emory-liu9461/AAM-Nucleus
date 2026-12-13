@@ -11,7 +11,7 @@ import { CopyButton } from "@/components/CopyButton";
 import { uninvoicedChangeOrders } from "@/lib/change-orders";
 import { fmtDate, moneyExact } from "@/lib/format";
 import { HANDED_IN, PAYMENT_METHODS, paymentLabel } from "@/lib/payments";
-import { jobPayment } from "@/lib/job-paid";
+import { jobPayment, invoicePaidSql } from "@/lib/job-paid";
 
 const { invoices, payments, users } = schema;
 const confirmer = alias(users, "confirmer");
@@ -24,7 +24,7 @@ const confirmer = alias(users, "confirmer");
 export async function JobInvoices({ b, user, job, base, tz }: { b: Business; user: Pick<User, "id" | "role">; job: Job; base: string; tz: string }) {
   const owner = user.role === "owner";
   const [list, summary, cos] = await Promise.all([
-    db.select({ inv: invoices, paid: sql<number>`(select coalesce(sum(p.amount),0) from payments p where p.invoice_id = "invoices"."id")` }).from(invoices).where(eq(invoices.jobId, job.id)).orderBy(asc(invoices.issuedAt), asc(invoices.createdAt)),
+    db.select({ inv: invoices, paid: invoicePaidSql }).from(invoices).where(eq(invoices.jobId, job.id)).orderBy(asc(invoices.issuedAt), asc(invoices.createdAt)),
     jobPayment(job),
     uninvoicedChangeOrders([job.id]),
   ]);

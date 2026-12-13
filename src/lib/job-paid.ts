@@ -1,6 +1,6 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import type { Job } from "@/db/schema";
+import type { Invoice, Job } from "@/db/schema";
 
 /*
  * Fully paid and Closed.
@@ -16,6 +16,23 @@ const { jobs, invoices, payments } = schema;
 /** Finished work: Completed, or Completed and paid (Closed). */
 export const isDone = (status: string) => status === "completed" || status === "closed";
 export const DONE_STATUSES = ["completed", "closed"] as const;
+
+/**
+ * Paid so far on an invoice, as the customer sees it: every recorded payment (cash or a cheque counts
+ * as soon as it's recorded; Fully paid below waits for an owner to confirm those).
+ */
+export const invoicePaidSql = sql<number>`(select coalesce(sum(p.amount),0) from payments p where p.invoice_id = "invoices"."id")::int`;
+
+export type Bill = { inv: Invoice; paid: number; left: number };
+
+/** A job's live bills (not void), newest first, with what's paid and left on each. */
+export async function jobBills(jobId: string): Promise<Bill[]> {
+  const rows = await db.select({ inv: invoices, paid: invoicePaidSql }).from(invoices).where(and(eq(invoices.jobId, jobId), sql`${invoices.status} <> 'void'`)).orderBy(desc(invoices.createdAt));
+  return rows.map((r) => ({ inv: r.inv, paid: Number(r.paid), left: Math.max(0, r.inv.amount - Number(r.paid)) }));
+}
+
+/** The bill to show or send: the one given (a new final bill), else the newest still owing, else the newest. */
+export const currentBill = (bills: Bill[], id?: string | null) => bills.find((b) => b.inv.id === id) ?? bills.find((b) => b.left > 0) ?? bills[0];
 
 /** What's been billed and paid on a job (cents). */
 export async function jobPayment(job: Pick<Job, "id" | "contractValue">) {

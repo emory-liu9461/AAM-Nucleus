@@ -33,3 +33,10 @@ export const slugify = (s: string) =>
   s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48);
 
 export const isoDate = (d: Date) => d.toISOString().slice(0, 10);
+
+/** "text and email" from the channels a message went by ("sms,email" or ["sms", "email"]). */
+export const channelsText = (channels: string[] | string | null | undefined) =>
+  (typeof channels === "string" ? channels.split(",") : channels ?? []).filter(Boolean).map((c) => (c === "sms" ? "text" : c)).join(" and ");
+
+/** A yyyy-mm-dd due date as "Dec 28". */
+export const fmtDue = (ymd: string) => new Date(`${ymd}T12:00:00Z`).toLocaleDateString("en-CA", { timeZone: "UTC", month: "short", day: "numeric" });

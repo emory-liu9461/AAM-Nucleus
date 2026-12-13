@@ -1,5 +1,7 @@
 "use server";
 
+import { nextInvoiceNumber, withTax } from "@/lib/invoice-new";
+import { jobQuote } from "@/lib/checklist";
 import type { QuoteItems } from "@/db/schema";
 import { quotePlace, quoteSendChecks } from "@/lib/quote-check";
 import { headers } from "next/headers";
@@ -126,9 +128,7 @@ export async function reviseJobPrice(slug: string, jobId: string) {
   if (!job) throw new Error("Job not found");
   const [open] = await db.select({ id: quotes.id }).from(quotes).where(and(eq(quotes.jobId, job.id), eq(quotes.revisesJob, true), sql`${quotes.status} in ('draft','approved','sent')`)).orderBy(desc(quotes.createdAt)).limit(1);
   if (open) redirect(`/b/${slug}/quotes/${open.id}`);
-  const [base] = await db.select().from(quotes)
-    .where(and(eq(quotes.businessId, b.id), sql`(${quotes.jobId} = ${job.id} or (${quotes.jobId} is null and ${job.leadId}::uuid is not null and ${quotes.leadId} = ${job.leadId}))`, eq(quotes.status, "accepted")))
-    .orderBy(desc(quotes.acceptedAt)).limit(1);
+  const base = await jobQuote(job, ["accepted"]);
   const s = quoteSettings(b);
   const valid = new Date(Date.now() + s.validDays * 864e5).toISOString().slice(0, 10);
   const items = base?.items ?? { labour: [], materials: [], other: [{ description: "Agreed price", amount: job.contractValue / 100 }] };
@@ -330,17 +330,13 @@ export async function invoicePayment(slug: string, quoteId: string, index: numbe
     const [inv] = await db.select({ status: schema.invoices.status }).from(schema.invoices).where(eq(schema.invoices.id, st.invoiceId));
     if (inv && inv.status !== "void") throw new Error("That payment is already invoiced.");
   }
-  const [{ count }] = await db.select({ count: sql<number>`count(*)` }).from(schema.invoices).where(eq(schema.invoices.businessId, b.id));
-  const prefix = b.slug.split("-").map((p) => p[0]).join("").toUpperCase().slice(0, 3);
-  const rate = q.includeTax ? Number(b.taxRate ?? 0) : 0;
-  const taxAmount = rate > 0 ? Math.round((st.amount * rate) / 100) : 0;
   const today = new Date().toISOString().slice(0, 10);
   const [inv] = await db
     .insert(schema.invoices)
     .values({
-      businessId: b.id, contactId: job.contactId, jobId: job.id, number: `${prefix}-${2000 + Number(count)}`,
+      businessId: b.id, contactId: job.contactId, jobId: job.id, number: await nextInvoiceNumber(b),
       description: `${st.label} (${st.percent}%) · quote ${q.number}`,
-      subtotal: st.amount, taxAmount, taxLabel: rate > 0 ? `${b.taxLabel || "Tax"} ${rate}%` : null, amount: st.amount + taxAmount,
+      ...withTax(st.amount, q.includeTax ? b : { taxRate: null, taxLabel: null }),
       status: "sent", issuedAt: today, dueAt: today, createdById: user.id,
     })
     .returning({ id: schema.invoices.id });
@@ -351,7 +347,7 @@ export async function invoicePayment(slug: string, quoteId: string, index: numbe
   revalidatePath("/");
 }
 
-/** An accepted quote with no job (or a cancelled one): make or bring back its job, then open it. */
+/** A quote that shares its job with another accepted quote: give it a job of its own, then open it. */
 export async function splitJob(slug: string, quoteId: string) {
   const { business: b } = await requireBusiness(slug, "view_financials");
   const [q] = await db.select().from(quotes).where(and(eq(quotes.id, quoteId), eq(quotes.businessId, b.id)));
@@ -374,7 +370,9 @@ export async function setQuoteAddress(slug: string, quoteId: string, _: FormStat
   // The next step: travel measured from the address, and the price follows (drafts only; a quote that's
   // approved or out with the customer keeps its price).
   let note = "";
-  if (q.status === "draft") {
+  // Same address as the travel already measured: nothing to look up again.
+  const same = q.items.travel?.to?.trim().toLowerCase() === `${address}, ${city}`.toLowerCase() && Boolean(q.items.travel?.km);
+  if (q.status === "draft" && !same) {
     const travel = await travelFor(b, q.items, `${address}, ${city}`, q.items.travel);
     if (travel) {
       const items = { ...q.items, travel };
@@ -387,6 +385,7 @@ export async function setQuoteAddress(slug: string, quoteId: string, _: FormStat
   return { ok: `Address saved.${note}` };
 }
 
+/** An accepted quote with no job (or a cancelled one): make or bring back its job, then open it. */
 export async function fixQuoteJob(slug: string, quoteId: string) {
   const { business: b } = await requireBusiness(slug, "view_financials");
   const [q] = await db.select().from(quotes).where(and(eq(quotes.id, quoteId), eq(quotes.businessId, b.id)));

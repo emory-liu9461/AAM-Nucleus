@@ -1,6 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
+import { channelsText } from "@/lib/format";
 import { revalidatePath } from "next/cache";
 import { and, eq, gt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -181,7 +182,7 @@ export async function saveWork(slug: string, eventId: string | null, _: FormStat
   let customer = "";
   if (jobId && (!eventId || timeChanged)) {
     const r = await sendScheduled(b, id!, { userId: user.id, changed: Boolean(eventId) }).catch((e) => (console.error("scheduled message:", e), null));
-    if (r?.channels.length) customer = ` The customer was told by ${r.channels.join(" and ").replace("sms", "text")}.`;
+    if (r?.channels.length) customer = ` The customer was told by ${channelsText(r.channels)}.`;
   }
   refresh(slug);
   const invites = sent ? ` Calendar invite${sent === 1 ? "" : "s"} sent to ${sent} ${sent === 1 ? "person" : "people"}.` : "";

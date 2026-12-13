@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
-import { dollarsToCents, slugify } from "@/lib/format";
+import { dollarsToCents, slugify, channelsText } from "@/lib/format";
 import { can, requireBusiness, requirePermission } from "@/lib/session";
 import { BRAND_LOGOS, SITE_THEMES, guaranteeDays, guaranteeLabel, guaranteeWithin, normalizeDomain, pageSections, presetWarranty, toLines } from "@/lib/site-defaults";
 import type { AlertSettings, AssistantSettings, EmailSettings, PhoneSettings, ReviewSettings, SiteContent, SiteSectionKey, SiteSectionText } from "@/db/schema";
@@ -831,7 +831,7 @@ export async function sendReviewRequestNow(slug: string, jobId: string, _: { err
   const { business: b } = await requireBusiness(slug);
   const r = await sendReviewRequest(b, jobId, { force: true });
   revalidatePath(`/b/${slug}/jobs`);
-  return "error" in r && r.error ? { error: r.error } : { ok: `Review request sent by ${(r as { channels: string[] }).channels.join(" and ").replace("sms", "text")}.` };
+  return "error" in r && r.error ? { error: r.error } : { ok: `Review request sent by ${channelsText((r as { channels: string[] }).channels)}.` };
 }
 
 /* ---------- project photos (owner) ---------- */

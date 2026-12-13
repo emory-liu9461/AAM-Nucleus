@@ -9,8 +9,10 @@ import { phoneSettings, sendBusinessSms } from "./sms";
 import { toE164, twilioConfigured } from "./twilio";
 import { reviewSettings } from "./reviews";
 import { guaranteeDays, guaranteeWithin } from "./site-defaults";
-import { billRemainder } from "./invoice-new";
-import { moneyExact } from "./format";
+import { type Bill, jobBills } from "./job-paid";
+import { payWaysText } from "./payments";
+import { cardPaymentsOn } from "./stripe";
+import { fmtDue, moneyExact } from "./format";
 import { customerJobTitle, defaultJobName, greetingName, jobLabel } from "./names";
 
 /*
@@ -47,7 +49,7 @@ export const STEPS: { key: WorkflowStep; title: string; when: string; placeholde
   { key: "started", title: "Job started", when: "Once, when work starts: the first work day begins, the crew ticks off the first checklist item, or the job is set to In progress. Sent by email, or by text if there's no email.", placeholders: "{name} {business} {job} {link}" },
   { key: "progress", title: "Progress update", when: "When you post an update (with photos) on a job", placeholders: "{name} {business} {job} {update} {link}" },
   { key: "completed", title: "Job completed", when: "When the job is marked Completed", placeholders: "{name} {business} {job} {link} {review_link} {guarantee_line} {invoice_line}" },
-  { key: "invoice", title: "Final invoice", when: "Right after the job is marked Completed: whatever of the contract isn't billed yet goes on a final invoice (due in 15 days), sent with its link to view and pay. The project page shows it too. Off: no invoice is made or sent.", placeholders: "{name} {business} {job} {invoice} {amount} {due} {pay_link}" },
+  { key: "invoice", title: "Final invoice", when: "Right after the job is marked Completed: whatever of the contract isn't billed yet goes on a final invoice (due in 15 days), sent with its link to view and pay. The project page shows it too. Off: no invoice is made or sent.", placeholders: "{name} {business} {job} {invoice} {amount} {due} {ways} {pay_link}" },
 ];
 
 const DEFAULT_MESSAGES: Record<WorkflowStep, string> = {
@@ -59,7 +61,7 @@ const DEFAULT_MESSAGES: Record<WorkflowStep, string> = {
   on_the_way: "Hi {name}, {crew} from {business} {eta}. See you soon!",
   started: "Hi {name}, we've started work on your {job}! Follow the progress, with photos and updates, on your project page: {link}",
   progress: "Update on your {job}: {update} Photos: {link}",
-  invoice: "Hi {name}, here's your invoice {invoice} from {business} for your {job}: {amount}{due}. View and pay: {pay_link}",
+  invoice: "Hi {name}, here's your invoice {invoice} from {business} for your {job}: {amount}{due}. View and pay {ways}: {pay_link}",
   completed: "Hi {name}, your {job} is complete! Thank you for choosing {business}.{guarantee_line} Photos and details{invoice_line}: {link}{review_line}",
 };
 
@@ -356,7 +358,7 @@ export async function sendProgress(b: Business, jobId: string, update: string, u
 }
 
 /** Job marked Completed: thank-you + review link (this replaces the separate review request). */
-export async function sendCompleted(b: Business, jobId: string, opts: { userId?: string | null } = {}) {
+export async function sendCompleted(b: Business, jobId: string, opts: { userId?: string | null; invoiceOwing?: boolean } = {}) {
   const s = workflowSettings(b).steps.completed;
   const ctx = await context(b, jobId);
   if (!ctx || !s.enabled || (await already(jobId, "completed"))) return null;
@@ -369,19 +371,16 @@ export async function sendCompleted(b: Business, jobId: string, opts: { userId?:
     reviewLink = appUrl() ? `${appUrl()}/r/${token}` : r.link;
   }
   const days = guaranteeDays(b);
-  const [{ owing }] = await db
-    .select({ owing: sql<number>`count(*) filter (where ${schema.invoices.amount} > (select coalesce(sum(p.amount),0) from payments p where p.invoice_id = "invoices"."id"))::int` })
-    .from(schema.invoices)
-    .where(and(eq(schema.invoices.jobId, jobId), sql`${schema.invoices.status} <> 'void'`));
+  const owing = opts.invoiceOwing ?? (await jobBills(jobId)).some((x) => x.left > 0);
   const vars = {
-    invoice_line: Number(owing) > 0 ? " (and your invoice)" : "",
+    invoice_line: owing ? " (and your invoice)" : "",
     ...base(ctx),
     review_link: reviewLink,
     review_line: reviewLink ? ` If you're happy with the work, a quick review helps a local business a lot: ${reviewLink}` : "",
     guarantee_line: days ? ` If anything isn't right, tell us within ${guaranteeWithin(days)} and we'll make it right.` : "",
   };
   const msg = s.message.includes("{review_link}") || s.message.includes("{review_line}") || !reviewLink ? fill(s.message, vars) : `${fill(s.message, vars)} Leave us a review: ${reviewLink}`;
-  const sent = await deliver(ctx, "completed", msg, opts);
+  const sent = await deliver(ctx, "completed", msg, { userId: opts.userId });
   // Track the review link like a review request, so clicks and the reminder still work.
   if (token && sent.channels.length) {
     await db.insert(reviewRequests).values({ businessId: b.id, jobId, contactId: ctx.contact.id, token, channels: sent.channels.join(",") }).onConflictDoNothing();
@@ -390,30 +389,17 @@ export async function sendCompleted(b: Business, jobId: string, opts: { userId?:
 }
 
 /**
- * Job completed: bill what's left of the contract (if anything) and send the customer the invoice's
- * link on its own (text and/or email, as set for the step). Once per job.
+ * Job completed: send the customer the bill's link on its own (text and/or email, as set for the
+ * step). afterCompleted makes the final bill first and picks which one to send. Once per job.
  */
-export async function sendFinalInvoice(b: Business, jobId: string, opts: { userId?: string | null; madeId?: string | null } = {}) {
+export async function sendFinalInvoice(b: Business, jobId: string, bill: Bill | undefined, opts: { userId?: string | null } = {}) {
   const s = workflowSettings(b).steps.invoice;
+  if (!bill || bill.left <= 0 || !s.enabled) return null;
   const ctx = await context(b, jobId);
-  if (!ctx || !s.enabled || (await already(jobId, "invoice"))) return null;
-  // Billed just before the completed message (afterCompleted), or now.
-  const made = opts.madeId ? { id: opts.madeId } : await billRemainder(b, ctx.job, opts.userId ?? null);
-  // The bill to send: the new final one, or else the newest one still owing.
-  const owing = await db
-    .select({ inv: schema.invoices, paid: sql<number>`(select coalesce(sum(p.amount),0) from payments p where p.invoice_id = "invoices"."id")::int` })
-    .from(schema.invoices)
-    .where(and(eq(schema.invoices.jobId, jobId), sql`${schema.invoices.status} <> 'void'`))
-    .orderBy(sql`${schema.invoices.createdAt} desc`);
-  const pick = owing.find((r) => r.inv.id === made?.id) ?? owing.find((r) => r.inv.amount - Number(r.paid) > 0);
-  if (!pick) return null;
-  const left = pick.inv.amount - Number(pick.paid);
-  if (left <= 0) return null;
-  const due = pick.inv.dueAt ? `, due ${new Date(`${pick.inv.dueAt}T12:00:00Z`).toLocaleDateString("en-CA", { timeZone: "UTC", month: "short", day: "numeric" })}` : "";
-  const payLink = `${appUrl()}/pay/${pick.inv.payToken}`;
-  const text = fill(s.message, { ...base(ctx), invoice: pick.inv.number, amount: moneyExact(left), due, pay_link: payLink });
-  const sent = await deliver(ctx, "invoice", text, { userId: opts.userId ?? null, note: pick.inv.number });
-  return { ...sent, invoice: pick.inv, made: Boolean(made), amount: left, payLink };
+  if (!ctx || (await already(jobId, "invoice"))) return null;
+  const payLink = `${appUrl()}/pay/${bill.inv.payToken}`;
+  const text = fill(s.message, { ...base(ctx), invoice: bill.inv.number, amount: moneyExact(bill.left), due: bill.inv.dueAt ? `, due ${fmtDue(bill.inv.dueAt)}` : "", ways: payWaysText(b, cardPaymentsOn(b)), pay_link: payLink });
+  return deliver(ctx, "invoice", text, { userId: opts.userId ?? null, note: bill.inv.number });
 }
 
 /** Daily: remind customers whose crew arrives in N days (default tomorrow). Once per schedule entry. */

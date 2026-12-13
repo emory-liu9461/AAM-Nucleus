@@ -7,7 +7,7 @@ import { jobQuote as findJobQuote, bookedCrewHours, checklistFor, checklistProgr
 import { crewHoursByPerson, crewReplies } from "@/lib/checklist-bookings";
 import { businessTz, fmtYmd, localDay } from "@/lib/calendar";
 import { fullName } from "@/lib/names";
-import { label, moneyExact } from "@/lib/format";
+import { channelsText, label, moneyExact } from "@/lib/format";
 
 const dollars = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: cents % 100 ? 2 : 0 });
 import { Badge } from "@/components/Badge";
@@ -16,6 +16,7 @@ import { ChecklistApproval } from "@/components/ChecklistApproval";
 import { QuoteChecks } from "@/components/QuoteChecks";
 import { jobQuoteChecks } from "@/lib/quote-check";
 import { MaterialsList } from "@/components/MaterialsList";
+import { DeleteRequestBox, deleteJobConfirm } from "@/components/DeleteRequestBox";
 import { materialsFor } from "@/lib/materials";
 import { ChecklistTable, JobChecklist } from "@/components/JobChecklist";
 import { PlanGantt } from "@/components/PlanGantt";
@@ -44,7 +45,7 @@ import { appBase } from "@/lib/twilio";
 import { headers } from "next/headers";
 import { updateJob } from "@/app/actions";
 import { jobStatus } from "@/db/schema";
-import { isDone } from "@/lib/job-paid";
+import { currentBill, isDone, jobBills } from "@/lib/job-paid";
 
 export const metadata = { title: "Job plan" };
 
@@ -56,15 +57,6 @@ const { jobs, contacts, users, userBusinesses, staffMembers } = schema;
  * as a Gantt chart in the same order, each person's hours per day, and each
  * person's day in 30-minute steps including travel, prep and material pickups.
  */
-function DeleteRequestBox() {
-  return (
-    <label className="flex items-start gap-2 text-muted">
-      <input type="checkbox" name="deleteRequest" className="mt-0.5" data-delete-request />
-      <span>Also delete the request it came from (and that request&apos;s other quotes), if no other job uses it. Left unticked, the request goes back to open and stops counting as won.</span>
-    </label>
-  );
-}
-
 export default async function JobPlan({ params }: { params: Promise<{ slug: string; id: string }> }) {
   const { slug, id } = await params;
   const { business: b, user } = await requireBusinessPage(slug);
@@ -136,32 +128,27 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
   const quotedDays = quotedQ ? quoteDays(quotedQ) : null;
   const pickedCrew = staff.filter((p) => job.crewIds.includes(p.id));
   const review = reviewState(job, list);
-  // Once it's complete: the final bill's link (the newest one still owing, or the newest), for people who see the money.
-  const finalBill = money && review.stage === "completed"
-    ? (await db
-        .select({ number: schema.invoices.number, token: schema.invoices.payToken, amount: schema.invoices.amount, paid: sql<number>`(select coalesce(sum(p.amount),0) from payments p where p.invoice_id = "invoices"."id")::int` })
-        .from(schema.invoices)
-        .where(and(eq(schema.invoices.jobId, job.id), sql`${schema.invoices.status} <> 'void'`))
-        .orderBy(desc(schema.invoices.createdAt)))
-    : [];
-  const billRow = finalBill.find((i) => i.amount > Number(i.paid)) ?? finalBill[0];
-  const [billSent] = billRow ? await db.select({ channels: schema.jobUpdates.channels }).from(schema.jobUpdates).where(and(eq(schema.jobUpdates.jobId, job.id), eq(schema.jobUpdates.kind, "invoice"), eq(schema.jobUpdates.note, billRow.number))).orderBy(desc(schema.jobUpdates.createdAt)).limit(1) : [];
-  const invoiceLine = billRow
-    ? { number: billRow.number, href: `/pay/${billRow.token}`, owing: billRow.amount > Number(billRow.paid) ? moneyExact(billRow.amount - Number(billRow.paid)) : null, sent: billSent?.channels ? billSent.channels.split(",").map((c) => (c === "sms" ? "text" : c)).join(" and ") : null }
-    : null;
+  // Independent lookups, together: the bills (once it's complete, for people who see the money), the
+  // close-out figures, payments so far (for Delete), the agreed close-out bill, and how the customer likes to be reached.
+  const [bills, closeFig, paidSoFar, closeInv, [leadRow]] = await Promise.all([
+    money && review.stage === "completed" ? jobBills(job.id) : Promise.resolve([]),
+    can(user, "view_financials") && (job.closeout || job.status === "scheduled" || job.status === "in_progress") ? closeoutFigures(job) : Promise.resolve(null),
+    user.role === "owner" ? jobPaidTotal(job.id) : Promise.resolve(0),
+    job.closeout?.agreedInvoiceId ? db.select({ n: schema.invoices.number }).from(schema.invoices).where(eq(schema.invoices.id, job.closeout.agreedInvoiceId)).then((r) => r[0]?.n ?? null) : Promise.resolve(null),
+    job.leadId ? db.select({ intake: schema.leads.intake }).from(schema.leads).where(eq(schema.leads.id, job.leadId)) : Promise.resolve([]),
+  ]);
+  // Once it's complete: the bill's link (the newest one still owing, or the newest) and how it was sent.
+  const bill = currentBill(bills);
+  const [billSent] = bill ? await db.select({ channels: schema.jobUpdates.channels }).from(schema.jobUpdates).where(and(eq(schema.jobUpdates.jobId, job.id), eq(schema.jobUpdates.kind, "invoice"), eq(schema.jobUpdates.note, bill.inv.number))).orderBy(desc(schema.jobUpdates.createdAt)).limit(1) : [];
+  const invoiceLine = bill ? { number: bill.inv.number, href: `/pay/${bill.inv.payToken}`, owing: bill.left > 0 ? moneyExact(bill.left) : null, sent: channelsText(billSent?.channels) || null } : null;
   const reviewBox = (
     <JobReview jobId={job.id} {...review} invoice={invoiceLine} me={{ check: canCheck(user, job), confirm: canConfirm(user), both: confirmsBoth(user, job) }} managers={managers.map((m) => m.name)}
       reviewed={{ by: job.reviewedById ? people.get(job.reviewedById) ?? null : null, note: job.reviewNote, when: job.reviewedAt ? job.reviewedAt.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null }}
       confirmed={{ by: job.confirmedById ? people.get(job.confirmedById) ?? null : null, note: job.confirmNote, when: job.confirmedAt ? job.confirmedAt.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null }} />
   );
 
-  // Close-out (the customer cancelled part way): for people who see the money.
-  const closeFig = can(user, "view_financials") && (job.closeout || job.status === "scheduled" || job.status === "in_progress") ? await closeoutFigures(job) : null;
-  const paidSoFar = user.role === "owner" ? await jobPaidTotal(job.id) : 0;
-  const closeInv = job.closeout?.agreedInvoiceId ? (await db.select({ n: schema.invoices.number }).from(schema.invoices).where(eq(schema.invoices.id, job.closeout.agreedInvoiceId)))[0]?.n ?? null : null;
   // How the schedule goes out: text or email, starting from how the customer said they like to be reached.
   const canText = Boolean(c.phone?.trim()) && !c.smsOptOut;
-  const [leadRow] = job.leadId ? await db.select({ intake: schema.leads.intake }).from(schema.leads).where(eq(schema.leads.id, job.leadId)) : [];
   const prefers = leadRow?.intake?.contactMethod?.trim() || null;
   const wantsEmail = /mail/i.test(prefers ?? "");
   const sendBy: "sms" | "email" | null = wantsEmail && c.email ? "email" : canText ? "sms" : c.email ? "email" : null;
@@ -486,7 +473,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
             ) : (
               <>
                 <p className="text-muted">For test jobs and duplicates. Deletes the job with its plan, crew bookings (the crew is told they&apos;re cancelled), bills, the quotes made for it, photos and chat. The customer and their request stay. This can&apos;t be undone.</p>
-                <ActionForm action={deleteJob.bind(null, b.slug, job.id, "page")} submit="Delete this job" pendingText="Deleting…" className="space-y-2" buttonClassName="btn border-bad/60 bg-bad/10 text-bad" confirm={`Delete ${job.number ?? job.name} for good? Its plan, bookings, bills and quotes go too. This can't be undone.`}>
+                <ActionForm action={deleteJob.bind(null, b.slug, job.id, "page")} submit="Delete this job" pendingText="Deleting…" className="space-y-2" buttonClassName="btn border-bad/60 bg-bad/10 text-bad" confirm={deleteJobConfirm(job)}>
                   {job.leadId ? <DeleteRequestBox /> : null}
                 </ActionForm>
               </>

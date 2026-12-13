@@ -45,3 +45,9 @@ export function paymentWays(b: Pick<Business, "paymentSettings">, card: boolean)
 }
 
 export const joinWays = (ways: string[]) => (ways.length <= 1 ? ways.join("") : `${ways.slice(0, -1).join(", ")} or ${ways.at(-1)}`);
+
+/** "by e-Transfer, cheque or card", or "and see how to pay" when no way is set up: for invoice links. */
+export function payWaysText(b: Pick<Business, "paymentSettings">, card: boolean) {
+  const list = paymentWays(b, card);
+  return list.length ? `by ${joinWays(list)}` : "and see how to pay";
+}

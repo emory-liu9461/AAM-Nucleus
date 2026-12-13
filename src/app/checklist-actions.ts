@@ -1,6 +1,5 @@
 "use server";
 
-import { moneyExact } from "@/lib/format";
 import { jobQuoteChecks } from "@/lib/quote-check";
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray, isNotNull, isNull, max, ne } from "drizzle-orm";
@@ -263,7 +262,7 @@ export async function completeJob(jobId: string, _: FormState, form: FormData): 
   done(w);
   revalidatePath("/chat");
   revalidatePath("/");
-  const bill = inv ? ` ${inv.made ? "Final invoice" : "Invoice"} ${inv.invoice.number} (${moneyExact(inv.amount)}) ${inv.channels.length ? `sent by ${inv.channels.map((c) => (c === "sms" ? "text" : c)).join(" and ")}` : `made but not sent (${inv.error})`}, and it's on their project page.` : "";
+  const bill = inv ? ` ${inv.summary}, and it's on their project page.` : "";
   return { ok: `Job complete${paid?.closed ? " and fully paid, so it's Closed" : ""}. The customer gets the completed message and review link (if those are on in Workflow).${bill}` };
 }
 

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { QuoteJobLink } from "@/components/QuoteJobLink";
 import { paymentLabel } from "@/lib/payments";
 import { notFound } from "next/navigation";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
@@ -9,14 +10,14 @@ import { Badge } from "@/components/Badge";
 import { Transcript } from "@/components/Transcript";
 import { ContactActions } from "@/components/ContactActions";
 import { jobsForQuotes } from "@/lib/quotes";
-import { fmtDate, fmtDateTime, label, moneyExact } from "@/lib/format";
+import { fmtDate, fmtDateTime, label, moneyExact, channelsText } from "@/lib/format";
 import { can, requireBusinessPage } from "@/lib/session";
 import { businessTz, whenLabel } from "@/lib/calendar";
 import { crewFor } from "@/lib/staff";
 import { transcript } from "@/lib/assistant";
 import { prettyPhone } from "@/lib/twilio";
 import { STEPS } from "@/lib/workflow";
-import { isDone } from "@/lib/job-paid";
+import { isDone, invoicePaidSql } from "@/lib/job-paid";
 
 /*
  * One lead or customer: who they are, what they've asked for, the work we've done, what
@@ -26,10 +27,6 @@ import { isDone } from "@/lib/job-paid";
 const { contacts, leads, jobs, invoices, payments, scheduleEvents, chatConversations, inboxMessages, calls, jobUpdates } = schema;
 
 type Entry = { at: Date; kind: string; title: string; body?: string | null; dir?: "in" | "out"; extra?: React.ReactNode; href?: string };
-
-function QuoteJobLink({ slug, job }: { slug: string; job: { id: string; number: string | null; status: string } }) {
-  return <Link className="mt-1 inline-block text-xs font-medium text-accent hover:underline" href={`/b/${slug}/jobs/${job.id}`} data-quote-job={job.number ?? job.id}>→ Job {job.number ?? ""} · {label(job.status)}</Link>;
-}
 
 export default async function ContactProfile({ params }: { params: Promise<{ slug: string; id: string }> }) {
   const { slug, id } = await params;
@@ -44,7 +41,7 @@ export default async function ContactProfile({ params }: { params: Promise<{ slu
     db.select().from(leads).where(eq(leads.contactId, c.id)).orderBy(desc(leads.createdAt)),
     db.select().from(jobs).where(eq(jobs.contactId, c.id)).orderBy(desc(jobs.createdAt)),
     db
-      .select({ inv: invoices, paid: sql<number>`(select coalesce(sum(p.amount),0) from payments p where p.invoice_id = "invoices"."id")` })
+      .select({ inv: invoices, paid: invoicePaidSql })
       .from(invoices)
       .where(eq(invoices.contactId, c.id))
       .orderBy(desc(invoices.issuedAt)),
@@ -91,7 +88,7 @@ export default async function ContactProfile({ params }: { params: Promise<{ slu
       body: x.textedBack ? "Texted back automatically" : null,
       extra: x.recordingUrl ? <audio controls preload="none" src={`/api/recordings/${x.id}`} className="mt-1 h-8 w-full max-w-sm" /> : null,
     })),
-    ...updates.map((u) => ({ at: u.createdAt, kind: "Update", dir: "out" as const, title: `${STEPS.find((s) => s.key === u.kind)?.title ?? "Note"} · ${jobRows.find((j) => j.id === u.jobId)?.name ?? ""}${u.channels ? ` · sent by ${u.channels.replace("sms", "text").replace(",", " and ")}` : u.error ? " · not sent" : ""}`, body: u.kind === "progress" ? u.note : u.message })),
+    ...updates.map((u) => ({ at: u.createdAt, kind: "Update", dir: "out" as const, title: `${STEPS.find((s) => s.key === u.kind)?.title ?? "Note"} · ${jobRows.find((j) => j.id === u.jobId)?.name ?? ""}${u.channels ? ` · sent by ${channelsText(u.channels)}` : u.error ? " · not sent" : ""}`, body: u.kind === "progress" ? u.note : u.message })),
     ...leadRows.map((l) => ({ at: l.createdAt, kind: "Inquiry", title: `New inquiry: ${l.title} (${label(l.source)})`, body: l.notes, href: `/b/${b.slug}/leads/${l.id}` })),
     ...jobRows.map((j) => ({ at: j.createdAt, kind: "Job", title: `Job booked: ${j.name}`, body: null })),
     ...(money ? pays.map((p) => ({ at: p.receivedAt, kind: "Payment", title: `Payment received: ${moneyExact(p.amount)} (${paymentLabel(p.method)})`, body: null })) : []),
@@ -169,7 +166,7 @@ export default async function ContactProfile({ params }: { params: Promise<{ slu
                       {q.acceptedAt && <span className="text-good">Accepted {fmtDate(q.acceptedAt)}</span>}
                     </div>
                   </Link>
-                  {quoteJobs.get(q.id) && <QuoteJobLink slug={b.slug} job={quoteJobs.get(q.id)!} />}
+                  {quoteJobs.has(q.id) && <QuoteJobLink slug={b.slug} job={quoteJobs.get(q.id)!} />}
                   </>
                 );
               })()}
@@ -178,7 +175,7 @@ export default async function ContactProfile({ params }: { params: Promise<{ slu
                   {contactQuotes.slice(1).map((q) => (
                     <li key={q.id} className="flex items-center justify-between gap-2 py-1.5">
                       <Link className="hover:underline" href={`/b/${b.slug}/quotes/${q.id}`}>{q.number} · {q.title}</Link>
-                      <span className="flex items-center gap-2 text-xs">{moneyExact(q.total)} <Badge value={q.status} />{quoteJobs.get(q.id) && <QuoteJobLink slug={b.slug} job={quoteJobs.get(q.id)!} />}</span>
+                      <span className="flex items-center gap-2 text-xs">{moneyExact(q.total)} <Badge value={q.status} />{quoteJobs.has(q.id) && <QuoteJobLink slug={b.slug} job={quoteJobs.get(q.id)!} />}</span>
                     </li>
                   ))}
                 </ul>

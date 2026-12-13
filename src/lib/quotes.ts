@@ -81,19 +81,16 @@ export async function nextQuoteNumber(b: Business) {
 }
 
 /**
- * Win a lead: mark it Won and create its job once (with the customer-workflow welcome message).
- * A quote's price and cost become the job's contract value and estimated cost.
+ * Win a lead by hand (no quote): mark it Won and create its job once (with the customer-workflow
+ * welcome message), priced at the request's estimated value. Accepted quotes go through jobForQuote.
  */
-export async function winLead(b: Business, leadId: string, opts: { userId?: string | null; managerId?: string | null; contractValue?: number; estimatedCost?: number } = {}) {
-  const [lead] = await db.update(leads).set({ stage: "won", closedAt: new Date(), reopenedAt: null, ...(opts.contractValue ? { estimatedValue: opts.contractValue } : {}) }).where(and(eq(leads.id, leadId), eq(leads.businessId, b.id))).returning();
+export async function winLead(b: Business, leadId: string, opts: { userId?: string | null } = {}) {
+  const [lead] = await db.update(leads).set({ stage: "won", closedAt: new Date(), reopenedAt: null }).where(and(eq(leads.id, leadId), eq(leads.businessId, b.id))).returning();
   if (!lead) return null;
   const [existing] = await db.select({ id: jobs.id, status: jobs.status, closeout: jobs.closeout }).from(jobs).where(eq(jobs.leadId, lead.id)).orderBy(desc(jobs.createdAt)).limit(1);
   if (existing) {
     // Winning it again brings back a job that was cancelled (it would otherwise stay hidden from the Jobs list).
-    await db
-      .update(jobs)
-      .set({ ...(opts.contractValue ? { contractValue: opts.contractValue } : {}), ...(opts.estimatedCost ? { estimatedCost: opts.estimatedCost } : {}), ...(existing.status === "cancelled" ? { status: "scheduled" as const, closeout: null } : {}) })
-      .where(eq(jobs.id, existing.id));
+    if (existing.status === "cancelled") await db.update(jobs).set({ status: "scheduled", closeout: null }).where(eq(jobs.id, existing.id));
     return existing.id;
   }
   const [c] = await db.select().from(contacts).where(eq(contacts.id, lead.contactId));
@@ -104,12 +101,12 @@ export async function winLead(b: Business, leadId: string, opts: { userId?: stri
       contactId: lead.contactId,
       leadId: lead.id,
       name: `${isPlaceholderTitle(lead.title) ? defaultJobName(b.trade) : lead.title} – ${realName(c?.lastName) || realName(c?.firstName) || c?.phone || "Customer"}`,
-      contractValue: opts.contractValue ?? lead.estimatedValue,
-      estimatedCost: opts.estimatedCost ?? 0,
+      contractValue: lead.estimatedValue,
+      estimatedCost: 0,
       address: [c?.address, c?.city].filter(Boolean).join(", ") || null,
       // Whoever won it runs it until someone else is picked on the job's plan page.
-      managerId: opts.managerId ?? opts.userId ?? null,
-      managerIds: (opts.managerId ?? opts.userId) ? [(opts.managerId ?? opts.userId)!] : [],
+      managerId: opts.userId ?? null,
+      managerIds: opts.userId ? [opts.userId] : [],
     })
     .returning({ id: jobs.id });
   // Its checklist and a suggested timeline (materials, prep, travel, work days, finish).

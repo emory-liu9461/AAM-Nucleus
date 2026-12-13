@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { QuoteJobLink } from "@/components/QuoteJobLink";
 import { notFound } from "next/navigation";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -68,8 +69,10 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
   };
   const canQuote = can(user, "view_financials");
   const leadQuotes = canQuote ? await db.select().from(schema.quotes).where(eq(schema.quotes.leadId, lead.id)).orderBy(desc(schema.quotes.createdAt)) : [];
-  const quoteJobs = await jobsForQuotes(b, leadQuotes);
-  const [job] = await db.select({ id: jobs.id, name: jobs.name, status: jobs.status, closeout: jobs.closeout }).from(jobs).where(and(eq(jobs.leadId, lead.id), eq(jobs.businessId, b.id))).orderBy(desc(jobs.createdAt)).limit(1);
+  const [quoteJobs, [job]] = await Promise.all([
+    jobsForQuotes(b, leadQuotes),
+    db.select({ id: jobs.id, name: jobs.name, status: jobs.status, closeout: jobs.closeout }).from(jobs).where(and(eq(jobs.leadId, lead.id), eq(jobs.businessId, b.id))).orderBy(desc(jobs.createdAt)).limit(1),
+  ]);
   const others = await db.select({ id: leads.id, title: leads.title, number: leads.number, stage: leads.stage, createdAt: leads.createdAt }).from(leads).where(and(eq(leads.contactId, c.id), eq(leads.businessId, b.id)));
   // Site visits (and job work) with who's going, and the crew to pick from.
   const visits = await db
@@ -215,7 +218,7 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
                       <span>Cost {money(q.cost)} · profit <span className={q.price - q.cost < 0 ? "text-bad" : "text-good"}>{money(q.price - q.cost)}</span></span>
                       <span className="font-semibold text-ink">{moneyExact(q.total)}{q.taxAmount ? " incl. tax" : ""}</span>
                       <Badge value={q.status} />
-                      {quoteJobs.get(q.id) && <Link className="font-medium text-accent hover:underline" href={`/b/${b.slug}/jobs/${quoteJobs.get(q.id)!.id}`} data-quote-job={quoteJobs.get(q.id)!.number ?? ""}>→ Job {quoteJobs.get(q.id)!.number} · {label(quoteJobs.get(q.id)!.status)}</Link>}
+                      {quoteJobs.has(q.id) && <QuoteJobLink slug={b.slug} job={quoteJobs.get(q.id)!} className="" />}
                     </span>
                   </li>
                 ))}

@@ -148,7 +148,8 @@ export async function planMargin(b: Business, job: Job, q: Quote): Promise<Quote
  * The quote's numbers checked before it's approved and sent: the margin against the business's
  * target, the price above cost, labour priced at what the crew really costs, and a time to complete.
  */
-export async function quoteSendChecks(b: Business, q: Quote): Promise<QuoteCheck[]> {
+/** `place` is the job address when the caller already worked it out (quotePlace). */
+export async function quoteSendChecks(b: Business, q: Quote, place?: string | null): Promise<QuoteCheck[]> {
   const s = quoteSettings(b);
   const t = quoteTotals(q.items, { marginType: q.marginType, marginValue: q.marginValue, discountType: q.discountType, discountValue: q.discountValue, includeTax: false, taxRate: 0 });
   const out: QuoteCheck[] = [];
@@ -205,7 +206,7 @@ export async function quoteSendChecks(b: Business, q: Quote): Promise<QuoteCheck
         : `${mats.length} line${mats.length === 1 ? "" : "s"}, ${moneyExact(Math.round(t.materials))} at cost`,
   });
   // Where the work is: a quote can be started without it, but not approved or sent.
-  const place = await quotePlace(q);
+  if (place === undefined) place = await quotePlace(q);
   out.push({ key: "address", ok: Boolean(place), blocks: !place, label: "Job address", detail: place ?? "No street address and town for the job yet. Enter them at the top of this quote to approve and send it" });
   // Walking the job with the customer before quoting: measurements, access, scope agreed in person.
   const walk = await walkStatus(q.leadId, businessTz(b));
@@ -216,8 +217,9 @@ export async function quoteSendChecks(b: Business, q: Quote): Promise<QuoteCheck
 }
 
 /** The job's address for a quote: the job's own (a price change), else the request's or the customer's. */
-export async function quotePlace(q: Pick<Quote, "contactId" | "jobId" | "leadId">): Promise<string | null> {
-  if (q.jobId) {
+export async function quotePlace(q: Pick<Quote, "contactId" | "jobId" | "leadId">, jobAddress?: string | null): Promise<string | null> {
+  if (jobAddress?.trim()) return jobAddress.trim();
+  if (q.jobId && jobAddress === undefined) {
     const [j] = await db.select({ address: schema.jobs.address }).from(schema.jobs).where(eq(schema.jobs.id, q.jobId));
     if (j?.address?.trim()) return j.address.trim();
   }
