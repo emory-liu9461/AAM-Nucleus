@@ -71,7 +71,22 @@ export function planSummary(list: Pick<ChecklistItem, "position" | "startDate" |
   const sorted = [...days].sort();
   // Daily hours on site: the prep and travel before arriving don't count.
   const onSite = dated.filter((i) => !offSite(i));
-  const from = onSite.map((i) => i.startTime).filter((t): t is string => Boolean(t)).sort()[0] ?? null;
+  // When the crew shows up: on a day with a "Travel to site" row, nothing starts before they arrive
+  // (rows placed before the drive are done at the shop, whatever their section).
+  const arrive = new Map<string, string>();
+  for (const i of dated) if (itemKind(i) === "travel" && i.endTime && i.startDate) {
+    const cur = arrive.get(i.startDate);
+    if (!cur || i.endTime < cur) arrive.set(i.startDate, i.endTime);
+  }
+  const startOf = (i: (typeof onSite)[number]) => {
+    const a = i.startDate ? arrive.get(i.startDate) : undefined;
+    if (!i.startTime) return null;
+    if (!a) return i.startTime;
+    // Ends before they arrive: not on site. Starts before: counts from the arrival.
+    if (i.endTime && i.endTime <= a) return null;
+    return i.startTime < a ? a : i.startTime;
+  };
+  const from = onSite.map(startOf).filter((t): t is string => Boolean(t)).sort()[0] ?? null;
   const to = onSite.map((i) => i.endTime).filter((t): t is string => Boolean(t)).sort().reverse()[0] ?? null;
   const day = (d: string) => fmtYmd(d, { weekday: "short", month: "short", day: "numeric" });
   const dates = sorted.length === 1 ? day(sorted[0]) : `${day(sorted[0])} – ${day(sorted[sorted.length - 1])}`;

@@ -146,6 +146,39 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
   const closeFig = can(user, "view_financials") && (job.closeout || job.status === "scheduled" || job.status === "in_progress") ? await closeoutFigures(job) : null;
   const paidSoFar = user.role === "owner" ? await jobPaidTotal(job.id) : 0;
   const closeInv = job.closeout?.agreedInvoiceId ? (await db.select({ n: schema.invoices.number }).from(schema.invoices).where(eq(schema.invoices.id, job.closeout.agreedInvoiceId)))[0]?.n ?? null : null;
+  // Sending the schedule to the customer: up top and highlighted while it's the next step, in the plan once confirmed.
+  const scheduleBox = (
+    <section className={`card space-y-2 ${job.scheduleConfirmedAt ? "" : job.scheduleReply ? "border-2 border-bad/60 bg-bad/5" : "border-2 border-accent bg-accent/5 shadow-md"}`} id="customer-schedule" data-customer-schedule={shownStatus(job)} data-next-step={job.scheduleConfirmedAt ? undefined : "schedule"}>
+            <div className="flex flex-wrap items-center gap-2">
+              {!job.scheduleConfirmedAt && <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-white">➡️ Next step</span>}
+              <div className="card-title mb-0">📨 Schedule for the customer</div>
+            </div>
+            {plan && <p className="text-sm">Planned: <b data-plan-summary>{plan.text}</b>{hasPrefs(job) ? <span className="text-muted"> · they asked for {prefsText(job) || "see the note"}</span> : null}</p>}
+            {job.scheduleConfirmedAt ? (
+              <p className="text-sm font-semibold text-good" data-schedule-confirmed>✓ The customer confirmed the schedule {job.scheduleConfirmedAt.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. The job is scheduled.</p>
+            ) : (
+              <>
+                {job.scheduleReply && (
+                  <div className="rounded-lg border border-bad/50 bg-bad/10 p-2 text-sm" data-schedule-reply>
+                    <b className="text-bad">The customer asked for a change:</b> &ldquo;{job.scheduleReply}&rdquo;
+                    <p className="text-xs text-muted">Undo the task list approval, change the plan, approve it again and send the new schedule.</p>
+                  </div>
+                )}
+                <p className="text-sm text-muted">
+                  {job.scheduleSentAt && !job.scheduleReply
+                    ? `Sent ${job.scheduleSentAt.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. Waiting for the customer to confirm on their project page.`
+                    : "Nothing is booked with the customer until they confirm. Send them the planned dates and hours: they confirm, or ask for a change, on their project page."}
+                </p>
+                {canPlan(user, job) && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <ActionForm action={sendScheduleToCustomer.bind(null, b.slug, job.id)} submit={job.scheduleSentAt ? "Send the schedule again" : "📨 Send the schedule to the customer"} pendingText="Sending…">{null}</ActionForm>
+                    <form action={markScheduleConfirmed.bind(null, b.slug, job.id)}><button className="text-xs text-accent hover:underline" data-mark-confirmed>They confirmed by phone: mark it confirmed</button></form>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+  );
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -169,6 +202,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
 
       {/* Not approved yet: up top, since nothing moves on until it is. */}
       {!job.checklistApprovedAt && !["completed", "closed", "cancelled"].includes(job.status) && <div id="approve-tasks">{approval}</div>}
+      {job.status === "scheduled" && job.checklistApprovedAt && !job.scheduleConfirmedAt && scheduleBox}
       {closeFig && job.closeout && <JobCloseout slug={b.slug} job={job} f={closeFig} tz={businessTz(b)} invoiceNumber={closeInv} />}
       {job.status === "scheduled" && <JobSetup steps={setupSteps(job, { crew: setupCrew, tasks: gaps.filled ? gaps.total : 0 }, `/b/${b.slug}/jobs/${job.id}`)} />}
 
@@ -371,35 +405,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
         </section>
       )}
 
-      {job.status === "scheduled" && job.checklistApprovedAt && (
-        <section className={`card space-y-2 ${job.scheduleConfirmedAt ? "" : job.scheduleReply ? "border-bad/50" : "border-accent/50"}`} id="customer-schedule" data-customer-schedule={shownStatus(job)}>
-          <div className="card-title mb-0">📨 Schedule for the customer</div>
-          {plan && <p className="text-sm">Planned: <b data-plan-summary>{plan.text}</b>{hasPrefs(job) ? <span className="text-muted"> · they asked for {prefsText(job) || "see the note"}</span> : null}</p>}
-          {job.scheduleConfirmedAt ? (
-            <p className="text-sm font-semibold text-good" data-schedule-confirmed>✓ The customer confirmed the schedule {job.scheduleConfirmedAt.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. The job is scheduled.</p>
-          ) : (
-            <>
-              {job.scheduleReply && (
-                <div className="rounded-lg border border-bad/50 bg-bad/10 p-2 text-sm" data-schedule-reply>
-                  <b className="text-bad">The customer asked for a change:</b> &ldquo;{job.scheduleReply}&rdquo;
-                  <p className="text-xs text-muted">Undo the task list approval, change the plan, approve it again and send the new schedule.</p>
-                </div>
-              )}
-              <p className="text-sm text-muted">
-                {job.scheduleSentAt && !job.scheduleReply
-                  ? `Sent ${job.scheduleSentAt.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. Waiting for the customer to confirm on their project page.`
-                  : "Nothing is booked with the customer until they confirm. Send them the planned dates and hours: they confirm, or ask for a change, on their project page."}
-              </p>
-              {canPlan(user, job) && (
-                <div className="flex flex-wrap items-center gap-3">
-                  <ActionForm action={sendScheduleToCustomer.bind(null, b.slug, job.id)} submit={job.scheduleSentAt ? "Send the schedule again" : "📨 Send the schedule to the customer"} pendingText="Sending…">{null}</ActionForm>
-                  <form action={markScheduleConfirmed.bind(null, b.slug, job.id)}><button className="text-xs text-accent hover:underline" data-mark-confirmed>They confirmed by phone: mark it confirmed</button></form>
-                </div>
-              )}
-            </>
-          )}
-        </section>
-      )}
+      {job.status === "scheduled" && job.checklistApprovedAt && job.scheduleConfirmedAt && scheduleBox}
 
       <section className="card min-w-0 space-y-4" id="checklist">
         <div className="flex flex-wrap items-start justify-between gap-2">
