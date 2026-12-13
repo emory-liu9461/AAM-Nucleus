@@ -32,13 +32,14 @@ export async function materialsFor(job: Pick<Job, "id" | "leadId" | "materialsLi
 
 /** Picked up / total per job (for the Field cards and the pickup task). */
 export async function materialsCount(jobId: string) {
-  const rows = await db.select({ picked: jobMaterials.pickedAt }).from(jobMaterials).where(and(eq(jobMaterials.jobId, jobId)));
+  const rows = await db.select({ picked: jobMaterials.pickedAt }).from(jobMaterials).where(and(eq(jobMaterials.jobId, jobId), eq(jobMaterials.pending, false)));
   return { picked: rows.filter((r) => r.picked).length, total: rows.length };
 }
 
 /** The pick-up list's planned cost (cents) and how many lines have no price yet. */
 export async function materialsPlan(jobId: string) {
-  const rows = await db.select({ qty: jobMaterials.qty, unitCost: jobMaterials.unitCost }).from(jobMaterials).where(eq(jobMaterials.jobId, jobId));
+  // Lines the crew asked for count once they're approved.
+  const rows = await db.select({ qty: jobMaterials.qty, unitCost: jobMaterials.unitCost }).from(jobMaterials).where(and(eq(jobMaterials.jobId, jobId), eq(jobMaterials.pending, false)));
   return { cost: rows.reduce((s, m) => s + lineCostOf(m), 0), unpriced: rows.filter((m) => m.unitCost == null).length, lines: rows.length };
 }
 

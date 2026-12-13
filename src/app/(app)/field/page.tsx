@@ -63,7 +63,7 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
   const pickJobs = [...new Set(visits.filter((v) => v.work.kind === "job" && v.type === "materials").map((v) => v.work.id))];
   const pickCounts = new Map(
     (pickJobs.length
-      ? await db.select({ jobId: schema.jobMaterials.jobId, total: sql<number>`count(*)::int`, picked: sql<number>`count(${schema.jobMaterials.pickedAt})::int` }).from(schema.jobMaterials).where(inArray(schema.jobMaterials.jobId, pickJobs)).groupBy(schema.jobMaterials.jobId)
+      ? await db.select({ jobId: schema.jobMaterials.jobId, total: sql<number>`count(*)::int`, picked: sql<number>`count(${schema.jobMaterials.pickedAt})::int` }).from(schema.jobMaterials).where(and(inArray(schema.jobMaterials.jobId, pickJobs), eq(schema.jobMaterials.pending, false))).groupBy(schema.jobMaterials.jobId)
       : []
     ).map((r) => [r.jobId, r]),
   );

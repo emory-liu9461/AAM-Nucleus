@@ -1,21 +1,24 @@
 import type { JobMaterial } from "@/db/schema";
 import { ActionForm } from "./ActionForm";
-import { addMaterial, removeMaterial, togglePicked, updateMaterial } from "@/app/material-actions";
+import { addMaterial, approveMaterial, declineMaterial, removeMaterial, togglePicked, updateMaterial } from "@/app/material-actions";
 import { lineCostOf } from "@/lib/material-cost";
 import { moneyExact } from "@/lib/format";
 
 /**
  * The job's materials pick-up list, separate from the task checklist: one line per material, ticked
- * off as it's picked up. The office or the job's manager edits the list; anyone on the job ticks.
+ * off as it's picked up. The office or the job's manager edits the list; anyone on the job ticks, and
+ * the crew can ask for something more (canAsk), which waits for the office or the manager to approve.
  */
-export function MaterialsList({ jobId, list, canEdit, canTick, who, when, money = false, quoted = null }: { jobId: string; list: JobMaterial[]; canEdit: boolean; canTick: boolean; who: Map<string, string>; when: (d: Date) => string; money?: boolean; quoted?: number | null }) {
+export function MaterialsList({ jobId, list: all, canEdit, canTick, canAsk = false, me = null, who, when, money = false, quoted = null }: { jobId: string; list: JobMaterial[]; canEdit: boolean; canTick: boolean; canAsk?: boolean; me?: string | null; who: Map<string, string>; when: (d: Date) => string; money?: boolean; quoted?: number | null }) {
+  const list = all.filter((m) => !m.pending);
+  const asked = all.filter((m) => m.pending);
   const picked = list.filter((m) => m.pickedAt).length;
   // Costs are for people who see financials (the crew sees the list without prices).
   const planned = list.reduce((s, m) => s + lineCostOf(m), 0);
   const unpriced = list.filter((m) => m.unitCost == null).length;
   const cols = money ? "sm:grid-cols-[1fr_80px_90px_110px]" : "sm:grid-cols-[1fr_80px_90px]";
   return (
-    <section className="card min-w-0 space-y-3 text-sm" id="materials" data-materials={list.length} data-picked={picked}>
+    <section className="card min-w-0 space-y-3 text-sm" id="materials" data-materials={list.length} data-picked={picked} data-materials-pending={asked.length}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <div className="card-title mb-0">🛒 Materials to pick up</div>
@@ -23,6 +26,39 @@ export function MaterialsList({ jobId, list, canEdit, canTick, who, when, money 
         </div>
         {list.length > 0 && <span className={`text-xs font-semibold ${picked === list.length ? "text-good" : "text-muted"}`} data-picked-count>{picked} of {list.length} picked up{picked === list.length ? " ✓" : ""}</span>}
       </div>
+      {asked.length > 0 && (
+        <div className={`space-y-2 rounded-lg border-2 p-2.5 ${canEdit ? "border-accent bg-accent/5" : "border-line bg-bg"}`} data-material-requests>
+          <div className="text-xs font-semibold">{canEdit ? `🙋 ${asked.length} asked for by the crew: approve to add ${asked.length === 1 ? "it" : "them"} to the list` : `🙋 Waiting for approval (${asked.length})`}</div>
+          <ul className="space-y-2">
+            {asked.map((m) => (
+              <li key={m.id} className="rounded-md border border-line bg-panel px-2.5 py-2" data-material-request={m.id}>
+                <div className="flex items-start gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium">{m.qty && <span className="mr-1 font-semibold">{m.qty}{m.unit ? ` ${m.unit}` : ""} ·</span>}{m.name}</div>
+                    {m.note && <div className="text-xs text-muted">{m.note}</div>}
+                    <div className="text-xs text-muted">Asked by {(m.requestedById && who.get(m.requestedById)) || "the crew"}, {when(m.createdAt)}{canEdit ? "" : " · not on the list until it's approved"}</div>
+                  </div>
+                  {!canEdit && me && m.requestedById === me && (
+                    <form action={declineMaterial.bind(null, jobId, m.id)}>
+                      <button className="text-xs text-muted hover:text-bad" data-material-withdraw>Take back</button>
+                    </form>
+                  )}
+                </div>
+                {canEdit && (
+                  <div className="mt-2 flex flex-wrap items-end gap-2">
+                    <ActionForm action={approveMaterial.bind(null, jobId, m.id)} submit="✓ Approve" buttonClassName="btn py-1 text-xs" className="flex flex-wrap items-end gap-2">
+                      {money && <input className="input w-24 py-1 text-xs" name="unitCost" inputMode="decimal" aria-label="Cost each ($)" placeholder="$ each" data-approve-unitcost />}
+                    </ActionForm>
+                    <form action={declineMaterial.bind(null, jobId, m.id)}>
+                      <button className="btn-ghost py-1 text-xs text-bad" data-material-decline>Turn down</button>
+                    </form>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {list.length === 0 && <p className="text-muted">No materials listed yet.</p>}
       {list.length > 0 && (
         <ul className="divide-y divide-line rounded-lg border border-line">
@@ -85,6 +121,18 @@ export function MaterialsList({ jobId, list, canEdit, canTick, who, when, money 
             <input className="input" name="unit" aria-label="Unit" placeholder="gal" maxLength={30} />
             {money && <input className="input" name="unitCost" inputMode="decimal" aria-label="Cost each ($)" placeholder="$ each" data-new-material-unitcost />}
             <input className="input sm:col-span-full" name="note" aria-label="Note" placeholder="Colour, size, store… (optional)" maxLength={300} />
+          </ActionForm>
+        </details>
+      )}
+      {canAsk && !canEdit && (
+        <details className="text-xs" data-ask-material>
+          <summary className="cursor-pointer font-medium text-accent">+ Need something not on the list?</summary>
+          <p className="mt-1 text-muted">Ask for it here: the office or the job&apos;s manager approves it, then it&apos;s on the list to pick up.</p>
+          <ActionForm action={addMaterial.bind(null, jobId)} submit="Ask for it" className="mt-2 grid gap-2 sm:grid-cols-[1fr_80px_90px]" resetOnSuccess>
+            <input className="input" name="name" aria-label="Material" placeholder="e.g. 2 more rolls of tape" maxLength={200} required />
+            <input className="input" name="qty" aria-label="How many" placeholder="Qty" maxLength={20} />
+            <input className="input" name="unit" aria-label="Unit" placeholder="gal" maxLength={30} />
+            <input className="input sm:col-span-full" name="note" aria-label="Why or where" placeholder="Why it's needed, colour, store… (optional)" maxLength={300} />
           </ActionForm>
         </details>
       )}

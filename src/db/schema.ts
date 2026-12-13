@@ -350,6 +350,12 @@ export const jobMaterials = pgTable(
     position: integer("position").notNull().default(0),
     pickedAt: timestamp("picked_at", { withTimezone: true }),
     pickedById: uuid("picked_by_id").references(() => users.id, { onDelete: "set null" }),
+    // Asked for by the crew: waits for the office or the job's manager to approve it (it isn't on the
+    // list, ticked or costed until then). Approved lines keep who asked and who approved.
+    pending: boolean("pending").notNull().default(false),
+    requestedById: uuid("requested_by_id").references(() => users.id, { onDelete: "set null" }),
+    approvedById: uuid("approved_by_id").references(() => users.id, { onDelete: "set null" }),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("job_materials_job_idx").on(t.jobId, t.position)],
