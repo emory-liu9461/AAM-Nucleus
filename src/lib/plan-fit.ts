@@ -53,7 +53,11 @@ export async function fitPlanToQuote(jobId: string, opts: { userId?: string | nu
 
   const [b] = await db.select().from(schema.businesses).where(eq(schema.businesses.id, job.businessId));
   // Dates someone set by hand stay; otherwise the plan starts on the customer's date.
-  const start = (job.datesSet ? job.startDate : null) ?? job.preferredStart ?? job.startDate ?? planStart(job, localDay(new Date(), businessTz(b)));
+  let start = (job.datesSet ? job.startDate : null) ?? job.preferredStart ?? job.startDate ?? planStart(job, localDay(new Date(), businessTz(b)));
+  // A start on a day they don't want (a Saturday for "weekdays only") moves to the next day that suits them.
+  const weekend = (d: string) => [0, 6].includes(new Date(`${d}T12:00:00Z`).getUTCDay());
+  if (!job.datesSet && job.preferredDays === "weekdays") while (weekend(start)) start = addDays(start, 1);
+  if (!job.datesSet && job.preferredDays === "weekends") while (!weekend(start)) start = addDays(start, 1);
   const list = await db.select().from(items).where(eq(items.jobId, jobId));
   let changed = 0;
   for (const i of list.filter((x) => x.position >= 0 && !x.doneAt)) {
