@@ -160,7 +160,10 @@ export default async function InvoicesPage({ params, searchParams }: { params: P
               </div>
             </fieldset>
           )}
-          <div className="flex items-end lg:col-start-5"><button className="btn w-full">Create invoice</button></div>
+          <div className="flex flex-col justify-end gap-2 lg:col-start-5">
+            <button className="btn w-full" name="send" value="1" data-create-send>Create and send to customer</button>
+            <button className="w-full text-xs text-accent hover:underline" data-create-only>Create without sending</button>
+          </div>
         </form>
       </details>
 

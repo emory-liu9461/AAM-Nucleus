@@ -4,14 +4,14 @@ import { alias } from "drizzle-orm/pg-core";
 import { db, schema } from "@/db";
 import type { Business, Job, User } from "@/db/schema";
 import { createInvoice, voidInvoice } from "@/app/actions";
-import { markJobPaid, recordPayment, removePayment, sendInvoiceLink } from "@/app/payment-actions";
+import { billFinalNow, resendOutstanding, markJobPaid, recordPayment, removePayment, sendInvoiceLink } from "@/app/payment-actions";
 import { ActionForm } from "@/components/ActionForm";
 import { Badge } from "@/components/Badge";
 import { CopyButton } from "@/components/CopyButton";
 import { uninvoicedChangeOrders } from "@/lib/change-orders";
 import { fmtDate, moneyExact } from "@/lib/format";
 import { HANDED_IN, PAYMENT_METHODS, paymentLabel } from "@/lib/payments";
-import { jobPayment, invoicePaidSql } from "@/lib/job-paid";
+import { isDone, jobPayment, invoicePaidSql } from "@/lib/job-paid";
 
 const { invoices, payments, users } = schema;
 const confirmer = alias(users, "confirmer");
@@ -52,6 +52,20 @@ export async function JobInvoices({ b, user, job, base, tz }: { b: Business; use
         <div className="rounded-lg border border-line p-2"><div className="text-xs text-muted">Paid</div><div className="font-semibold">{moneyExact(summary.paid)}{summary.waiting > 0 && <span className="ml-1 text-xs font-normal text-muted">+ {moneyExact(summary.waiting)} to confirm</span>}</div></div>
         <div className={`rounded-lg border p-2 ${job.paidAt ? "border-good/50 bg-good/10" : "border-line"}`}><div className="text-xs text-muted">Status</div><div className={`font-semibold ${job.paidAt ? "text-good" : summary.owing > 0 ? "text-bad" : ""}`} data-paid-state>{paidState}</div></div>
       </div>
+
+      {isDone(job.status) && summary.unbilled > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm" data-final-missing>
+          <p className="min-w-0 flex-1">This job is complete, but <b>{moneyExact(summary.unbilled)}</b> (before tax) of the contract isn&apos;t billed yet. That happens when a job was completed before final invoices were automatic, or with the Final invoice message off.</p>
+          <ActionForm action={billFinalNow.bind(null, b.slug, job.id)} submit="Make the final invoice and send it" pendingText="Billing…">{null}</ActionForm>
+        </div>
+      )}
+
+      {summary.owing > 0 && (
+        <div className="flex flex-wrap items-center gap-3 text-sm" data-resend-owing>
+          <ActionForm action={resendOutstanding.bind(null, b.slug, job.id)} submit={`Resend outstanding invoices (${moneyExact(summary.owing)})`} pendingText="Sending…">{null}</ActionForm>
+          <span className="text-xs text-muted">Texts and emails the customer each unpaid invoice with its link to pay, in one message.</span>
+        </div>
+      )}
 
       {list.length === 0 ? (
         <p className="text-sm text-muted">No invoices for this job yet.</p>
@@ -144,7 +158,10 @@ export async function JobInvoices({ b, user, job, base, tz }: { b: Business; use
               </div>
             </fieldset>
           )}
-          <div className="flex items-end"><button className="btn w-full">Create invoice</button></div>
+          <div className="flex flex-col justify-end gap-2">
+            <button className="btn w-full" name="send" value="1" data-create-send>Create and send to customer</button>
+            <button className="w-full text-xs text-accent hover:underline" data-create-only>Create without sending</button>
+          </div>
         </form>
       </details>
 

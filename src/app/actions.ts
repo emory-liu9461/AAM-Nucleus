@@ -26,6 +26,8 @@ import { cancelCrewInvites } from "@/lib/staff";
 import { syncJobDates } from "@/lib/jobs";
 import { sendStarted, sendVisitCancelled } from "@/lib/workflow";
 import { afterCompleted } from "@/lib/job-review";
+import { postTeamNote } from "@/lib/team-chat";
+import { sendInvoiceLink } from "@/app/payment-actions";
 import { winLead } from "@/lib/quotes";
 import { sendMetaReply } from "@/lib/meta-inbox";
 import { isGenericTitle, isPlaceholderTitle, realName, refreshJobNames } from "@/lib/names";
@@ -326,9 +328,14 @@ export async function createInvoice(slug: string, form: FormData) {
     issuedAt: issued.toISOString().slice(0, 10),
     dueAt: due.toISOString().slice(0, 10),
     createdById: user.id,
-  }).returning({ id: invoices.id });
+  }).returning({ id: invoices.id, number: invoices.number });
   if (cos.length) await db.update(schema.changeOrders).set({ invoiceId: inv.id }).where(inArray(schema.changeOrders.id, cos.map((c) => c.id)));
   await syncJobPaid(job.id); // a new bill: the job isn't fully paid until it's paid
+  // "Create and send to customer": text and email them its link to pay; the job's team chat says how it went.
+  if (form.get("send") === "1") {
+    const r = await sendInvoiceLink(slug, inv.id, null, new FormData());
+    await postTeamNote(b.id, { jobId: job.id, leadId: job.leadId }, r?.ok ? `🧾 Invoice ${inv.number} ${r.ok.replace(/^Sent/, "sent to the customer")}` : `🧾 Invoice ${inv.number} made but not sent: ${r?.error ?? "unknown error"}`);
+  }
   revalidatePath(`/b/${slug}`, "layout");
   revalidatePath("/");
 }

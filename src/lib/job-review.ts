@@ -59,8 +59,9 @@ export async function noteIfReady(b: Business, job: Job, leadId: string | null) 
 
 /**
  * The job is finished: bill what's left of the contract (if the Final invoice message is on), then the
- * customer workflow's "completed" message (with the review link) or the plain review request, then the
- * bill's link on its own. Returns the bill that was sent and a one-line summary of it.
+ * customer workflow's "completed" message, with the invoice's link to pay and the review link (or the plain
+ * review request), and the bill's link on its own only if the completed message didn't go out.
+ * Returns the bill that was sent and a one-line summary of it.
  */
 export async function afterCompleted(b: Business, jobId: string, userId: string | null) {
   const wf = workflowSettings(b);
@@ -68,13 +69,16 @@ export async function afterCompleted(b: Business, jobId: string, userId: string 
   // The final bill first, so the completed message's project page link already has it.
   const made = job && wf.steps.invoice.enabled ? await billRemainder(b, job, userId).catch((e) => (console.error("final invoice:", e), null)) : null;
   const bills = await jobBills(jobId);
-  const done = wf.steps.completed.enabled ? await sendCompleted(b, jobId, { userId, invoiceOwing: bills.some((x) => x.left > 0) }).catch((e) => (console.error("completed message:", e), null)) : null;
+  // The bill to send: the new final invoice, else the newest one still owing (none when it's all paid).
+  const owing = currentBill(bills, made?.id);
+  const bill = wf.steps.invoice.enabled && owing && owing.left > 0 ? owing : undefined;
+  const done = wf.steps.completed.enabled ? await sendCompleted(b, jobId, { userId, bill }).catch((e) => (console.error("completed message:", e), null)) : null;
   if (!done && reviewSettings(b).enabled) {
     const r = await sendReviewRequest(b, jobId);
     if ("error" in r && r.error && !r.error.startsWith("A review request was already")) console.error("review request:", r.error);
   }
-  const bill = currentBill(bills, made?.id);
-  const sent = await sendFinalInvoice(b, jobId, bill, { userId }).catch((e) => (console.error("final invoice:", e), null));
+  // The invoice went with the completed message; on its own only when that message didn't go out.
+  const sent = done?.channels.length ? done : await sendFinalInvoice(b, jobId, bill, { userId }).catch((e) => (console.error("final invoice:", e), null));
   if (!sent || !bill) return null;
   const summary = `${made ? "Final invoice" : "Invoice"} ${bill.inv.number} (${moneyExact(bill.left)}) ${sent.channels.length ? `sent to the customer by ${channelsText(sent.channels)}` : `made but not sent (${sent.error}): send the link from the job's invoices`}`;
   await postTeamNote(b.id, { jobId, leadId: job?.leadId ?? null }, `🧾 ${summary}.`);

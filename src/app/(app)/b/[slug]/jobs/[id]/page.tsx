@@ -139,7 +139,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
   ]);
   // Once it's complete: the bill's link (the newest one still owing, or the newest) and how it was sent.
   const bill = currentBill(bills);
-  const [billSent] = bill ? await db.select({ channels: schema.jobUpdates.channels }).from(schema.jobUpdates).where(and(eq(schema.jobUpdates.jobId, job.id), eq(schema.jobUpdates.kind, "invoice"), eq(schema.jobUpdates.note, bill.inv.number))).orderBy(desc(schema.jobUpdates.createdAt)).limit(1) : [];
+  const [billSent] = bill ? await db.select({ channels: schema.jobUpdates.channels }).from(schema.jobUpdates).where(and(eq(schema.jobUpdates.jobId, job.id), inArray(schema.jobUpdates.kind, ["invoice", "completed"]), eq(schema.jobUpdates.note, bill.inv.number))).orderBy(desc(schema.jobUpdates.createdAt)).limit(1) : [];
   const invoiceLine = bill ? { number: bill.inv.number, href: `/pay/${bill.inv.payToken}`, owing: bill.left > 0 ? moneyExact(bill.left) : null, sent: channelsText(billSent?.channels) || null } : null;
   const reviewBox = (
     <JobReview jobId={job.id} {...review} invoice={invoiceLine} me={{ check: canCheck(user, job), confirm: canConfirm(user), both: confirmsBoth(user, job) }} managers={managers.map((m) => m.name)}
