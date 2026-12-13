@@ -27,47 +27,48 @@ export const SECTION_COLORS: Record<string, string> = {
   Finish: "bg-emerald-500",
 };
 
+// Short titles; the how-to goes in the notes (the crew sees both).
 const PAINTING: ChecklistTemplate = [
-  { section: "Prep", label: "Walk the job with the customer and confirm exactly which walls, ceilings and trim are being painted" },
-  { section: "Prep", label: "Move furniture to the middle of the room or out; take down art, curtains and wall plates" },
-  { section: "Prep", label: "Tarps / drop cloths laid over every floor in the work area, edges taped down, no gaps or trip hazards" },
-  { section: "Prep", label: "Furniture and fixtures covered with plastic" },
-  { section: "Prep", label: "Trim, windows, outlets and edges masked with tape" },
-  { section: "Materials", label: "Check every can against the spec before opening: brand, colour name and code, sheen", detail: "Colour and sheen: (fill in, e.g. Benjamin Moore Hale Navy HC-154, eggshell)" },
-  { section: "Materials", label: "Box the paint (mix cans of the same colour together) so the colour is even" },
-  { section: "Scope", label: "Prep: fill holes and cracks, sand, clean, spot-prime patches" },
-  { section: "Scope", label: "Ceilings: cut in the edges, then roll", detail: "Colour and sheen: (fill in)" },
-  { section: "Scope", label: "Walls: cut in at ceiling, corners and trim, then roll the first coat" },
-  { section: "Scope", label: "Walls: second coat once the first is dry; check coverage" },
-  { section: "Scope", label: "Trim, doors and baseboards: light sand, then paint" },
-  { section: "Finish", label: "Pull tape, touch up, and check every wall in good light (no holidays, drips or lap marks)" },
-  { section: "Finish", label: "Put back wall plates, hardware, art and furniture" },
-  { section: "Finish", label: "Clean up: tarps and plastic removed, no paint on floors, brushes cleaned off-site" },
-  { section: "Finish", label: "After photos taken" },
-  { section: "Finish", label: "Walk the customer through the finished work and leave leftover paint labelled" },
+  { section: "Prep", label: "Confirm the scope", detail: "With the customer: exactly which walls, ceilings and trim are being painted" },
+  { section: "Prep", label: "Move furniture", detail: "To the middle of the room or out; take down art, curtains and wall plates" },
+  { section: "Prep", label: "Lay tarps", detail: "Drop cloths over every floor in the work area, edges taped down, no gaps or trip hazards" },
+  { section: "Prep", label: "Cover furniture", detail: "Furniture and fixtures covered with plastic" },
+  { section: "Prep", label: "Mask edges", detail: "Trim, windows, outlets and edges masked with tape" },
+  { section: "Materials", label: "Check the paint", detail: "Every can against the spec before opening: brand, colour name and code, sheen. Colour and sheen: (fill in, e.g. Benjamin Moore Hale Navy HC-154, eggshell)" },
+  { section: "Materials", label: "Box the paint", detail: "Mix cans of the same colour together so the colour is even" },
+  { section: "Scope", label: "Patch and sand", detail: "Fill holes and cracks, sand, clean, spot-prime patches" },
+  { section: "Scope", label: "Paint ceilings", detail: "Cut in the edges, then roll. Colour and sheen: (fill in)" },
+  { section: "Scope", label: "Walls: first coat", detail: "Cut in at ceiling, corners and trim, then roll" },
+  { section: "Scope", label: "Walls: second coat", detail: "Once the first is dry; check coverage" },
+  { section: "Scope", label: "Paint trim and doors", detail: "Light sand, then paint trim, doors and baseboards" },
+  { section: "Finish", label: "Touch up", detail: "Pull tape, touch up, check every wall in good light (no holidays, drips or lap marks)" },
+  { section: "Finish", label: "Put things back", detail: "Wall plates, hardware, art and furniture" },
+  { section: "Finish", label: "Clean up", detail: "Tarps and plastic removed, no paint on floors, brushes cleaned off-site" },
+  { section: "Finish", label: "After photos" },
+  { section: "Finish", label: "Final walkthrough", detail: "Walk the customer through the finished work; leave leftover paint labelled" },
 ];
 
 const CLEANING: ChecklistTemplate = [
-  { section: "Prep", label: "Confirm the rooms and areas included and any special requests with the customer" },
-  { section: "Prep", label: "Note anything fragile, valuable or off-limits before starting" },
-  { section: "Prep", label: "Right products for each surface (stone, wood, stainless); test in a hidden spot first" },
-  { section: "Scope", label: "Kitchen: counters, sink, appliance fronts, stovetop, cabinet fronts, floor" },
-  { section: "Scope", label: "Bathrooms: toilet, tub/shower, sink, mirrors, floor" },
-  { section: "Scope", label: "Living areas and bedrooms: dust, vacuum, mop, make beds if asked" },
-  { section: "Finish", label: "Walk every room against this list; empty bins" },
-  { section: "Finish", label: "After photos taken" },
-  { section: "Finish", label: "Lights off, doors locked, alarm set as instructed" },
+  { section: "Prep", label: "Confirm the areas", detail: "Rooms and areas included and any special requests, with the customer" },
+  { section: "Prep", label: "Note fragile items", detail: "Anything fragile, valuable or off-limits, before starting" },
+  { section: "Prep", label: "Check products", detail: "Right products for each surface (stone, wood, stainless); test in a hidden spot first" },
+  { section: "Scope", label: "Kitchen", detail: "Counters, sink, appliance fronts, stovetop, cabinet fronts, floor" },
+  { section: "Scope", label: "Bathrooms", detail: "Toilet, tub/shower, sink, mirrors, floor" },
+  { section: "Scope", label: "Living areas and bedrooms", detail: "Dust, vacuum, mop, make beds if asked" },
+  { section: "Finish", label: "Final check", detail: "Walk every room against this list; empty bins" },
+  { section: "Finish", label: "After photos" },
+  { section: "Finish", label: "Lock up", detail: "Lights off, doors locked, alarm set as instructed" },
 ];
 
 const GENERAL: ChecklistTemplate = [
-  { section: "Prep", label: "Walk the job with the customer and confirm the exact scope" },
-  { section: "Prep", label: "Safety: PPE, ladders checked, power or water off where needed" },
-  { section: "Prep", label: "Floors and furniture in the work area protected (tarps, runners, plastic)" },
-  { section: "Materials", label: "Materials on site match the spec (model, size, colour, finish)" },
-  { section: "Finish", label: "Work checked against the scope and the customer's photos or drawings" },
-  { section: "Finish", label: "Clean up: debris removed, area swept or vacuumed" },
-  { section: "Finish", label: "After photos taken" },
-  { section: "Finish", label: "Walk the customer through the finished work" },
+  { section: "Prep", label: "Confirm the scope", detail: "Walk the job with the customer and confirm the exact scope" },
+  { section: "Prep", label: "Safety check", detail: "PPE, ladders checked, power or water off where needed" },
+  { section: "Prep", label: "Protect the area", detail: "Floors and furniture in the work area protected (tarps, runners, plastic)" },
+  { section: "Materials", label: "Check materials", detail: "Materials on site match the spec (model, size, colour, finish)" },
+  { section: "Finish", label: "Check the work", detail: "Against the scope and the customer's photos or drawings" },
+  { section: "Finish", label: "Clean up", detail: "Debris removed, area swept or vacuumed" },
+  { section: "Finish", label: "After photos" },
+  { section: "Finish", label: "Final walkthrough", detail: "Walk the customer through the finished work" },
 ];
 
 /** The checklist a new job starts with: the business's own, or the default for its trade. */
@@ -180,16 +181,16 @@ export async function suggestedTimeline(job: Pick<Job, "id" | "leadId" | "name">
   const mats = (q?.items.materials ?? []).filter((m) => m.name).slice(0, 10).map((m) => `${m.qty ? `${m.qty} ${m.unit ?? ""} ` : ""}${m.name}`.replace(/\s+/g, " ").trim());
   const what = job.name.split(" – ")[0];
   const rows: (ChecklistTemplate[number] & Slot)[] = [
-    { section: "Materials", label: "Order / pick up materials", detail: mats.length ? mats.join(", ") : undefined, startDay: 0, endDay: 0, startTime: "15:00", endTime: "16:00" },
-    { section: "Prep", label: "Prep / load the truck: materials, tools, drop cloths", startDay: 1, endDay: 1, startTime: "07:30", endTime: "08:00" },
-    { section: "Prep", label: "Travel to site and unload", startDay: 1, endDay: 1, startTime: "08:00", endTime: "08:30" },
+    { section: "Materials", label: "Pick up materials", detail: mats.length ? mats.join(", ") : undefined, startDay: 0, endDay: 0, startTime: "15:00", endTime: "16:00" },
+    { section: "Prep", label: "Load the truck", detail: "Materials, tools, drop cloths", startDay: 1, endDay: 1, startTime: "07:30", endTime: "08:00" },
+    { section: "Prep", label: "Travel to site", detail: "Drive to the job and unload", startDay: 1, endDay: 1, startTime: "08:00", endTime: "08:30" },
     {
       section: "Scope",
       label: `Work: ${what}`,
       detail: personHours ? `${Math.round(personHours * 2) / 2} crew hours of work: about ${estimate} day${estimate === 1 ? "" : "s"} for a crew of ${crew}` : undefined,
       ...slotFor("Scope", days),
     },
-    { section: "Finish", label: "Final touch-ups, clean up and walkthrough with the customer", ...slotFor("Finish", days) },
+    { section: "Finish", label: "Final walkthrough", detail: "Touch-ups, clean up and walk the customer through the work", ...slotFor("Finish", days) },
   ];
   return rows;
 }

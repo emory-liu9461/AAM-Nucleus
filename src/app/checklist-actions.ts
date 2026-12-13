@@ -506,7 +506,7 @@ export async function fillHours(jobId: string, _: FormState, form: FormData): Pr
           if (!crewOf(has).length) await db.update(items).set({ startTime: toHm(a), endTime: toHm(z) }).where(eq(items.id, has.id));
         } else adds.push({ jobId, section: "Prep", label, startDate: d, dueDate: d, startTime: toHm(a), endTime: toHm(z), assigneeIds: crew, assigneeId: crew[0], position: (pos += 10) });
       };
-      await fix(/^\s*(prep|load)/i, p0, t0, "Prep / load the truck");
+      await fix(/^\s*(prep|load)/i, p0, t0, "Load the truck");
       await fix(/^\s*travel/i, t0, s0, "Travel to site");
     }
   }
