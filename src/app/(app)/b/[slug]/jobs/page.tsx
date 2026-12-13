@@ -4,6 +4,7 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { sendReviewRequestNow } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
+import { deleteJob } from "@/app/closeout-actions";
 import { can, requireBusinessPage } from "@/lib/session";
 import { tidyJobNames } from "@/lib/names";
 import { fmtDate, label, money as fmtMoney, pct } from "@/lib/format";
@@ -22,8 +23,8 @@ import { checkWork, completeJob } from "@/app/checklist-actions";
 
 const { jobs, contacts, invoices, payments, scheduleEvents, staffMembers } = schema;
 
-export default async function JobsPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ view?: string }> }) {
-  const [{ slug }, { view = "active" }] = await Promise.all([params, searchParams]);
+export default async function JobsPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ view?: string; deleted?: string }> }) {
+  const [{ slug }, { view = "active", deleted }] = await Promise.all([params, searchParams]);
   const { business: b, user } = await requireBusinessPage(slug);
   await tidyJobNames(b.id);
   const money = can(user, "view_financials");
@@ -76,6 +77,7 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
           <a key={v} href={`?view=${v}`} className={`rounded-lg px-3 py-1 ${view === v ? "bg-panel font-semibold border border-line" : "text-muted"}`}>{v === "mine" ? "Managed by me" : v === "ready" ? "Ready to check" : v === "completed" ? "Completed (unpaid)" : label(v)}</a>
         ))}
       </div>
+      {deleted && <p className="card border-good/50 bg-good/5 text-sm" data-job-deleted>🗑 Deleted {deleted}.</p>}
       {readyForMe > 0 && view !== "ready" && (
         <a href="?view=ready" className="card block border-good/50 bg-good/10 text-sm" data-ready-count={readyForMe}>
           <span className="font-semibold text-good">✅ {readyForMe} job{readyForMe === 1 ? " is" : "s are"} waiting for your check</span>: the crew finished the checklist. The manager checks the work, then the owner confirms it&apos;s done →
@@ -135,6 +137,11 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
                 <a className="font-medium text-accent hover:underline" href={`/b/${b.slug}/jobs/${job.id}#details`} data-edit-job={job.id}>Change the status{money ? ", contract and costs" : ""} in the job →</a>
                 <span className="text-xs text-muted"> Dates are set in its plan{payer ? ", payments under Invoices & payments" : ""}.</span>
               </p>
+              {user.role === "owner" && Number(paid) === 0 && (
+                <ActionForm action={deleteJob.bind(null, b.slug, job.id, "list")} submit="🗑 Delete job" pendingText="Deleting…" className="mt-2" buttonClassName="text-xs font-medium text-bad hover:underline" confirm={`Delete ${job.number ?? job.name} for good? Its plan, bookings, bills and quotes go too. This can't be undone.`}>
+                  <span data-delete-job={job.id} />
+                </ActionForm>
+              )}
               {job.address && <p className="mt-2 text-xs text-muted">Site: {job.address}</p>}
               <div className="mt-4 space-y-2 border-t border-line pt-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">

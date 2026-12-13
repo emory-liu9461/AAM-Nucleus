@@ -7,7 +7,7 @@ import { jobQuote as findJobQuote, bookedCrewHours, checklistFor, checklistProgr
 import { crewHoursByPerson, crewReplies } from "@/lib/checklist-bookings";
 import { businessTz, fmtYmd, localDay } from "@/lib/calendar";
 import { fullName } from "@/lib/names";
-import { label } from "@/lib/format";
+import { label, moneyExact } from "@/lib/format";
 
 const dollars = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: cents % 100 ? 2 : 0 });
 import { Badge } from "@/components/Badge";
@@ -28,6 +28,8 @@ import { markScheduleConfirmed, saveJobPrefs, sendScheduleToCustomer, startOnPre
 import { changeOrdersForJob } from "@/lib/change-orders";
 import { JobSetup } from "@/components/JobSetup";
 import { JobCloseout } from "@/components/JobCloseout";
+import { deleteJob } from "@/app/closeout-actions";
+import { jobPaidTotal } from "@/lib/job-remove";
 import { closeoutFigures } from "@/lib/closeout";
 import { setupSteps } from "@/lib/job-setup";
 import { JobWindowForm } from "@/components/JobWindowForm";
@@ -133,6 +135,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
 
   // Close-out (the customer cancelled part way): for people who see the money.
   const closeFig = can(user, "view_financials") && (job.closeout || job.status === "scheduled" || job.status === "in_progress") ? await closeoutFigures(job) : null;
+  const paidSoFar = user.role === "owner" ? await jobPaidTotal(job.id) : 0;
   const closeInv = job.closeout?.agreedInvoiceId ? (await db.select({ n: schema.invoices.number }).from(schema.invoices).where(eq(schema.invoices.id, job.closeout.agreedInvoiceId)))[0]?.n ?? null : null;
   return (
     <div className="space-y-5">
@@ -426,6 +429,21 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
 
       {/* Rarely needed: closing out a job the customer cancelled sits at the very bottom. */}
       {closeFig && !job.closeout && <JobCloseout slug={b.slug} job={job} f={closeFig} tz={businessTz(b)} invoiceNumber={closeInv} />}
+      {user.role === "owner" && (
+        <details className="card text-sm" data-delete-job-open>
+          <summary className="cursor-pointer text-muted">🗑 Delete this job…</summary>
+          <div className="mt-3 space-y-2">
+            {paidSoFar > 0 ? (
+              <p className="text-muted" data-delete-blocked>{moneyExact(paidSoFar)} in payments is recorded on this job, so it can&apos;t be deleted. If the customer cancelled, close it out instead (above).</p>
+            ) : (
+              <>
+                <p className="text-muted">For test jobs and duplicates. Deletes the job with its plan, crew bookings (the crew is told they&apos;re cancelled), bills, the quotes made for it, photos and chat. The customer and their request stay. This can&apos;t be undone.</p>
+                <ActionForm action={deleteJob.bind(null, b.slug, job.id, "page")} submit="Delete this job" pendingText="Deleting…" buttonClassName="btn border-bad/60 bg-bad/10 text-bad" confirm={`Delete ${job.number ?? job.name} for good? Its plan, bookings, bills and quotes go too. This can't be undone.`}>{null}</ActionForm>
+              </>
+            )}
+          </div>
+        </details>
+      )}
     </div>
   );
 }

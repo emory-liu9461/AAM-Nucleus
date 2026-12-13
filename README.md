@@ -148,6 +148,9 @@ Closing out:
 
 A job with a balance still to agree is flagged on the Jobs list ("balance to agree") and its page has **Record the agreed balance** (0 if nothing more is owed; any amount is billed). A closed-out job isn't treated as a lost job by the accepted-quote check; if the customer accepts a new quote on the same request later, that quote gets a new job of its own.
 
+### Deleting a job
+Owners can delete a job outright, for test jobs and duplicates: **🗑 Delete job** when a row on the Jobs list is opened, or **🗑 Delete this job…** at the bottom of the job page. It asks first, then removes the job with its plan, crew bookings (the crew gets the cancellation), bills, the quotes made for it, photos and chat. The customer and their request stay. A job with any payment recorded can't be deleted: close it out instead, so the money keeps its history. Managers and crew don't see it, and the server checks it's an owner.
+
 ### Every accepted quote is its own job
 Each quote the customer accepts gets its own new job with its own job number, named after the quote, even when an earlier quote on the same request already has a job. (The one exception: a job made by marking the request Won by hand, with no quote accepted for it yet, is taken over by the first quote accepted on that request.) A quote with no request also gets a job. The request's page and the customer's page show **→ Job J-…** beside each accepted quote, linking straight to it, and a job's plan and scope come from its own quote.
 
