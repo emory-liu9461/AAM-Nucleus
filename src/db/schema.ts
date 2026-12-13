@@ -345,6 +345,8 @@ export const jobMaterials = pgTable(
     qty: text("qty"), // "4", "2.5"
     unit: text("unit"), // "gal", "sheets"
     note: text("note"), // "Benjamin Moore Hale Navy HC-154, eggshell", "from Home Depot on Main St"
+    // Cost per unit in cents (from the quote, or set on the job); qty × this is the line's planned cost.
+    unitCost: integer("unit_cost"),
     position: integer("position").notNull().default(0),
     pickedAt: timestamp("picked_at", { withTimezone: true }),
     pickedById: uuid("picked_by_id").references(() => users.id, { onDelete: "set null" }),

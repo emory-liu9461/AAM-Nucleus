@@ -148,6 +148,9 @@ Closing out:
 
 A job with a balance still to agree is flagged on the Jobs list ("balance to agree") and its page has **Record the agreed balance** (0 if nothing more is owed; any amount is billed). A closed-out job isn't treated as a lost job by the accepted-quote check; if the customer accepts a new quote on the same request later, that quote gets a new job of its own.
 
+### Materials: set while quoting, kept up to date on the job
+The quote's checks include **Materials**: it's flagged when the quote has none (if the job really needs none, tick that you've checked when approving) or when a line is missing a quantity or cost each. The job's **Materials to pick up** list starts from the quote's materials with their prices. Owners and managers see and set the **$ each** for every line (the crew sees the list without prices), with the list's **planned materials** total against the quote. After the quote, adding, changing or removing a line moves the job's planned cost by the same amount (the message says by how much), and Job costing's **Planned** column uses the list once every line on it has a price (until then, the quote's figure).
+
 ### Travel worked out from the customer's address
 The address a customer enters on the quote request form is kept on that request (a returning customer may be quoting another property; it's also saved to the customer if they had none). Starting a quote on it measures the travel straight away: km and driving time each way from your starting location (OpenStreetMap), round trips (one per crew-day of on-site work), the crew size, and your vehicle, fuel and crew rates. The price includes it from the start. When a quote starts without an address, saving the address on the quote does the same. The job made from the quote takes the request's address as its site.
 

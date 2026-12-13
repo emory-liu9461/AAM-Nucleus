@@ -191,6 +191,19 @@ export async function quoteSendChecks(b: Business, q: Quote): Promise<QuoteCheck
     });
   if (!t.onSiteHours)
     out.push({ key: "labour", ok: false, label: "Labour", detail: "No on-site labour hours on the quote: the plan and the crew's time are worked out from them" });
+  // Materials are set while quoting: the job's pick-up list (and its planned cost) starts from them.
+  const mats = q.items.materials.filter((m) => m.name?.trim());
+  const noPrice = mats.filter((m) => !(Number(m.qty) > 0) || !(Number(m.unitCost) > 0));
+  out.push({
+    key: "materials",
+    ok: mats.length > 0 && noPrice.length === 0,
+    label: "Materials",
+    detail: !mats.length
+      ? "None on the quote. Add the paint, supplies and anything to buy (with quantities and cost each): the job's pick-up list and planned cost start from them. If the job really needs none, tick that you've checked"
+      : noPrice.length
+        ? `${noPrice.map((m) => m.name.trim()).slice(0, 4).join(", ")}${noPrice.length > 4 ? "…" : ""}: missing a quantity or cost each`
+        : `${mats.length} line${mats.length === 1 ? "" : "s"}, ${moneyExact(Math.round(t.materials))} at cost`,
+  });
   // Where the work is: a quote can be started without it, but not approved or sent.
   const place = await quotePlace(q);
   out.push({ key: "address", ok: Boolean(place), blocks: !place, label: "Job address", detail: place ?? "No street address and town for the job yet. Enter them at the top of this quote to approve and send it" });

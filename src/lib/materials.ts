@@ -1,7 +1,8 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Job, JobMaterial } from "@/db/schema";
 import { jobQuote } from "./checklist";
+import { lineCostOf } from "./material-cost";
 
 const { jobMaterials, jobs } = schema;
 
@@ -22,7 +23,7 @@ export async function materialsFor(job: Pick<Job, "id" | "leadId" | "materialsLi
       const q = await jobQuote(job);
       const lines = (q?.items.materials ?? []).filter((m) => m.name?.trim());
       if (lines.length)
-        await tx.insert(jobMaterials).values(lines.slice(0, 100).map((m, i) => ({ jobId: job.id, name: m.name.trim().slice(0, 200), qty: qtyText(m.qty), unit: m.unit?.trim().slice(0, 30) || null, position: i * 10 })));
+        await tx.insert(jobMaterials).values(lines.slice(0, 100).map((m, i) => ({ jobId: job.id, name: m.name.trim().slice(0, 200), qty: qtyText(m.qty), unit: m.unit?.trim().slice(0, 30) || null, unitCost: Number(m.unitCost) > 0 ? Math.round(Number(m.unitCost) * 100) : null, position: i * 10 })));
       await tx.update(jobs).set({ materialsListed: true }).where(eq(jobs.id, job.id));
     });
   }
@@ -33,4 +34,21 @@ export async function materialsFor(job: Pick<Job, "id" | "leadId" | "materialsLi
 export async function materialsCount(jobId: string) {
   const rows = await db.select({ picked: jobMaterials.pickedAt }).from(jobMaterials).where(and(eq(jobMaterials.jobId, jobId)));
   return { picked: rows.filter((r) => r.picked).length, total: rows.length };
+}
+
+/** The pick-up list's planned cost (cents) and how many lines have no price yet. */
+export async function materialsPlan(jobId: string) {
+  const rows = await db.select({ qty: jobMaterials.qty, unitCost: jobMaterials.unitCost }).from(jobMaterials).where(eq(jobMaterials.jobId, jobId));
+  return { cost: rows.reduce((s, m) => s + lineCostOf(m), 0), unpriced: rows.filter((m) => m.unitCost == null).length, lines: rows.length };
+}
+
+/**
+ * After the quote, the pick-up list is the materials plan: a change to it moves the job's planned
+ * (estimated) cost by the same amount. `before` is the list's cost before the change.
+ */
+export async function syncMaterialsCost(jobId: string, before: number) {
+  const { cost } = await materialsPlan(jobId);
+  if (cost === before) return 0;
+  await db.update(jobs).set({ estimatedCost: sql`greatest(0, ${jobs.estimatedCost} + ${cost - before})` }).where(eq(jobs.id, jobId));
+  return cost - before;
 }

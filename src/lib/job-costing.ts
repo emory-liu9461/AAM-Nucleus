@@ -1,5 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { materialsPlan } from "./materials";
 import type { Job } from "@/db/schema";
 import { occurrences } from "./calendar";
 import { jobQuote } from "./checklist";
@@ -19,7 +20,7 @@ const { jobCosts, scheduleEvents: events, eventStaff, staffMembers } = schema;
 
 export type Costing = Awaited<ReturnType<typeof jobCosting>>;
 
-export async function jobCosting(job: Pick<Job, "id" | "leadId" | "contractValue" | "estimatedCost">, tz: string) {
+export async function jobCosting(job: Pick<Job, "id" | "leadId" | "contractValue" | "estimatedCost" | "materialsListed">, tz: string) {
   const q = await jobQuote(job);
   const est = q ? quoteTotals(q.items, { marginType: "percent", marginValue: 0, taxRate: 0 }) : null;
   // The quote's cost per crew hour: its labour dollars over its labour hours.
@@ -56,7 +57,13 @@ export async function jobCosting(job: Pick<Job, "id" | "leadId" | "contractValue
   const labour = perPerson.reduce((s, p) => s + p.cost, 0);
   const total = materials + labour + other;
   // The quote's travel: crew time counts as labour, the vehicle as other.
-  const estimate = est ? { materials: est.materials, labour: est.labour + est.travelTime, other: est.other + est.vehicle, hours: est.hours + est.travelHours, total: est.cost } : job.estimatedCost ? { materials: 0, labour: 0, other: 0, hours: 0, total: job.estimatedCost } : null;
+  // After the quote, the pick-up list is the materials plan (changes to it change the planned cost).
+  const plan = job.materialsListed ? await materialsPlan(job.id) : null;
+  // Only once every line has a price (older lists, or lines added without one, keep the quote's figure).
+  const planMaterials = plan && plan.lines > 0 && plan.unpriced === 0 ? plan.cost : null;
+  const estimate = est
+    ? { materials: planMaterials ?? est.materials, quotedMaterials: est.materials, labour: est.labour + est.travelTime, other: est.other + est.vehicle, hours: est.hours + est.travelHours, total: est.cost - est.materials + (planMaterials ?? est.materials) }
+    : job.estimatedCost ? { materials: planMaterials ?? 0, quotedMaterials: 0, labour: 0, other: 0, hours: 0, total: job.estimatedCost } : null;
   const price = job.contractValue;
   return {
     costs,
@@ -76,7 +83,7 @@ export async function jobCosting(job: Pick<Job, "id" | "leadId" | "contractValue
 }
 
 /** Keep jobs.actual_cost (used by the jobs list and dashboards) equal to the tracked costs, once there are any. */
-export async function syncActualCost(job: Pick<Job, "id" | "leadId" | "contractValue" | "estimatedCost" | "actualCost">, tz: string) {
+export async function syncActualCost(job: Pick<Job, "id" | "leadId" | "contractValue" | "estimatedCost" | "actualCost" | "materialsListed">, tz: string) {
   const c = await jobCosting(job, tz);
   if (c.tracked && c.total !== job.actualCost) await db.update(schema.jobs).set({ actualCost: c.total }).where(eq(schema.jobs.id, job.id));
   return c;

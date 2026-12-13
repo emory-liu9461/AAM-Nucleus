@@ -32,13 +32,13 @@ export function JobCostCard({ slug, jobId, c, money, meId, manage, names, today 
               <thead>
                 <tr className="text-left text-xs text-muted">
                   <th className="pb-1 font-medium">Cost</th>
-                  <th className="pb-1 text-right font-medium">Quote estimate</th>
+                  <th className="pb-1 text-right font-medium">Planned</th>
                   <th className="pb-1 text-right font-medium">Actual</th>
                   <th className="pb-1 text-right font-medium">Over / under</th>
                 </tr>
               </thead>
               <tbody>
-                {line("Materials", est ? est.materials : null, c.materials, `${c.costs.filter((x) => x.kind === "material").length} receipt(s)`)}
+                {line("Materials", est ? est.materials : null, c.materials, `${c.costs.filter((x) => x.kind === "material").length} receipt(s)${est && est.materials !== est.quotedMaterials ? ` · plan from the pick-up list (quote: ${moneyExact(est.quotedMaterials)})` : ""}`)}
                 {line("Labour", est ? est.labour : null, c.labour, `${h1(c.labourHours)} crew hours booked${est?.hours ? ` (quote: ${h1(est.hours)} h)` : ""}`)}
                 {line("Other", est ? est.other : null, c.other)}
                 <tr className="border-t-2 border-line font-semibold" data-total>
@@ -55,7 +55,7 @@ export function JobCostCard({ slug, jobId, c, money, meId, manage, names, today 
               Price {moneyExact(c.price)} · cost so far {moneyExact(c.total)} · profit {moneyExact(c.profit!)} ({pct(c.margin)} margin){est && est.total ? ` · quoted margin ${pct((c.price - est.total) / c.price)}` : ""}
             </p>
           )}
-          {est && c.total > est.total && <p className="rounded-md border border-bad/40 bg-bad/5 p-2 text-xs text-bad" role="alert">This job is {moneyExact(c.total - est.total)} over the quote&apos;s cost estimate.</p>}
+          {est && c.total > est.total && <p className="rounded-md border border-bad/40 bg-bad/5 p-2 text-xs text-bad" role="alert">This job is {moneyExact(c.total - est.total)} over its planned cost.</p>}
           {c.perPerson.length > 0 && (
             <details className="text-xs">
               <summary className="cursor-pointer text-accent">Labour by person</summary>

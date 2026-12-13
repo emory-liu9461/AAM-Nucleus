@@ -25,7 +25,7 @@ import { crewFor } from "@/lib/staff";
 import { businessTz, fmtYmd, whenLabel } from "@/lib/calendar";
 import { fmtDateTime, label } from "@/lib/format";
 import { prettyPhone } from "@/lib/twilio";
-import { isCrew } from "@/lib/session";
+import { can, isCrew } from "@/lib/session";
 import { ActionForm } from "@/components/ActionForm";
 import { JobWalkBox } from "@/components/JobWalkBox";
 import { walkStatus } from "@/lib/job-walk";
@@ -298,7 +298,7 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
       {/* Only before the work starts: once anything on the checklist is checked off, it stops asking. */}
       {job && !isDone(job.status) && !viewer && !checklist.some((i) => i.doneAt) && <BeforePhotos slug={b.slug} jobId={job.id} ids={beforeIds} />}
 
-      {job && materials.length > 0 && <MaterialsList jobId={job.id} list={materials} canEdit={!viewer && canPlan(user, job)} canTick={!viewer} who={pickers} when={(d) => d.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} />}
+      {job && materials.length > 0 && <MaterialsList jobId={job.id} list={materials} canEdit={!viewer && canPlan(user, job)} canTick={!viewer} money={can(user, "view_financials")} quoted={costing?.estimate?.quotedMaterials ?? null} who={pickers} when={(d) => d.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} />}
 
       {job && (
         <section className="card min-w-0 space-y-3 text-sm" id="checklist">
