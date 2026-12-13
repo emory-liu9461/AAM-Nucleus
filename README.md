@@ -137,7 +137,7 @@ Flow: **Draft → Approved** (an owner or manager approves; editing an approved 
 **Who can send quotes:** only people with **Can send quotes to customers** ticked in **Team** (owners have it by default; staff never do). Everyone else can build and approve quotes but sees no Send button or customer link, just who can send. Sending asks first ("Send quote Q-1001 for $1,940.12 to Ola Newform?"), the customer's link only works once a quote is sent, and Nucleus won't let you remove the last person who can send.
 
 ### Closing out a job the customer cancelled
-When a customer cancels part way (after accepting the quote, after the schedule is set or confirmed, or during the work), **🛑 Customer cancelled? Close out this job** on the job page (owners and managers) closes it out. It shows where the job is, the contract, what's been collected, what's billed but unpaid and what isn't billed yet, and states: *any amounts collected to date are treated as earned and are not refunded; any remaining unsettled balance has to be agreed with the customer.* Ticking that is required.
+When a customer cancels part way (after accepting the quote, after the schedule is set or confirmed, or during the work), **🛑 Customer cancelled? Close out this job** at the very bottom of the job page (owners and managers; it's rarely needed) closes it out. Once a job is closed out, its close-out card moves to the top of the page. It shows where the job is, the contract, what's been collected, what's billed but unpaid and what isn't billed yet, and states: *any amounts collected to date are treated as earned and are not refunded; any remaining unsettled balance has to be agreed with the customer.* Ticking that is required.
 
 Closing out:
 - cancels the crew's bookings still to come (with calendar cancellations) and keeps past ones for job costing;
@@ -146,10 +146,14 @@ Closing out:
 - can text or email the customer that the project is closed, with what was kept and the balance;
 - marks the job Cancelled, with a close-out record (who, when, why, the phase, the money) and a note in the team chat.
 
-A job with a balance still to agree is flagged on the Jobs list ("balance to agree") and its page has **Record the agreed balance** (0 if nothing more is owed; any amount is billed). A closed-out job isn't treated as a lost job by the accepted-quote check; if the customer accepts a new quote on the same request later, the job comes back.
+A job with a balance still to agree is flagged on the Jobs list ("balance to agree") and its page has **Record the agreed balance** (0 if nothing more is owed; any amount is billed). A closed-out job isn't treated as a lost job by the accepted-quote check; if the customer accepts a new quote on the same request later, that quote gets a new job of its own.
 
-### Every accepted quote has a job
-Accepting a quote always leaves a live job: the request's job (made, or brought back if it was cancelled), or, for a quote with no request, a job made straight from the quote. If a quote is accepted but its job is missing or cancelled, the quote page and the request's page say so, with **Create the job** (or **Bring the job back**), which makes or restores it, links the quote and opens the job.
+### Every accepted quote is its own job
+Each quote the customer accepts gets its own new job with its own job number, named after the quote, even when an earlier quote on the same request already has a job. (The one exception: a job made by marking the request Won by hand, with no quote accepted for it yet, is taken over by the first quote accepted on that request.) A quote with no request also gets a job. The request's page and the customer's page show **→ Job J-…** beside each accepted quote, linking straight to it, and a job's plan and scope come from its own quote.
+
+A **new price for an existing job** (Change price on a booked job) is numbered after the job with a letter: **J-APC-1001-A**, then -B, and so on. When the customer accepts it, it updates that job's contract instead of making a new job. Change orders keep their own numbers (J-APC-1001-CO1).
+
+Quotes accepted before this change could share one job. Their quote pages say **This quote shares job J-… with Q-…** with **Make this its own job**, which gives it a new job and puts the other quote's price back on the shared one. If a quote is accepted but its job is missing or cancelled, the quote page and the request's page say so, with **Create the job** (or **Bring the job back**).
 
 ### Job walk with the customer
 Before quoting, walk the job with the customer. The lead's **Site visit and team** box and the Field app (for the crew on the site visit) have **🚶 Walk the job with the customer**: the date, what was covered (measured the areas, went over the scope, checked access/parking/power/water, took before photos, noted materials or finishes, noted risks) and notes for the quote. Saving it posts a note to the team chat and moves a new request to Site visit. The office can instead record **Quote without a walk** with the reason (e.g. a repeat customer who sent photos and measurements); crew can't. "Change… → Clear this record" undoes it.

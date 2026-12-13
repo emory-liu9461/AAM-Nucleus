@@ -102,8 +102,9 @@ async function scopeLines(job: Pick<Job, "id" | "leadId">) {
   const [q] = await db
     .select()
     .from(schema.quotes)
-    .where(and(job.leadId ? sql`(${schema.quotes.jobId} = ${job.id} or ${schema.quotes.leadId} = ${job.leadId})` : eq(schema.quotes.jobId, job.id), inArray(schema.quotes.status, ["accepted", "sent", "approved"])))
-    .orderBy(sql`case ${schema.quotes.status} when 'accepted' then 0 else 1 end`, desc(schema.quotes.createdAt))
+    .where(and(job.leadId ? sql`(${schema.quotes.jobId} = ${job.id} or (${schema.quotes.jobId} is null and ${schema.quotes.leadId} = ${job.leadId}))` : eq(schema.quotes.jobId, job.id), inArray(schema.quotes.status, ["accepted", "sent", "approved"])))
+    // The job's own quote first: a request can have several jobs, each from its own quote.
+    .orderBy(sql`case when ${schema.quotes.jobId} = ${job.id} then 0 when ${schema.quotes.jobId} is null then 1 else 2 end`, sql`case ${schema.quotes.status} when 'accepted' then 0 else 1 end`, desc(schema.quotes.createdAt))
     .limit(1);
   const lines: { label: string; detail?: string }[] = [];
   for (const l of (q?.scope ?? "").split(/\r?\n/)) {
@@ -144,8 +145,9 @@ export async function jobQuote(job: Pick<Job, "id" | "leadId">) {
   const [q] = await db
     .select()
     .from(schema.quotes)
-    .where(job.leadId ? sql`(${schema.quotes.jobId} = ${job.id} or ${schema.quotes.leadId} = ${job.leadId})` : eq(schema.quotes.jobId, job.id))
-    .orderBy(sql`case ${schema.quotes.status} when 'accepted' then 0 else 1 end`, desc(schema.quotes.createdAt))
+    .where(job.leadId ? sql`(${schema.quotes.jobId} = ${job.id} or (${schema.quotes.jobId} is null and ${schema.quotes.leadId} = ${job.leadId}))` : eq(schema.quotes.jobId, job.id))
+    // The job's own quote first: a request can have several jobs, each from its own quote.
+    .orderBy(sql`case when ${schema.quotes.jobId} = ${job.id} then 0 when ${schema.quotes.jobId} is null then 1 else 2 end`, sql`case ${schema.quotes.status} when 'accepted' then 0 else 1 end`, desc(schema.quotes.createdAt))
     .limit(1);
   return q;
 }

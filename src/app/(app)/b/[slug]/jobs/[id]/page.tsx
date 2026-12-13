@@ -155,7 +155,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
         </div>
       </div>
 
-      {closeFig && <JobCloseout slug={b.slug} job={job} f={closeFig} tz={businessTz(b)} invoiceNumber={closeInv} />}
+      {closeFig && job.closeout && <JobCloseout slug={b.slug} job={job} f={closeFig} tz={businessTz(b)} invoiceNumber={closeInv} />}
       {job.status === "scheduled" && <JobSetup steps={setupSteps(job, { crew: setupCrew, tasks: gaps.filled ? gaps.total : 0 }, `/b/${b.slug}/jobs/${job.id}`)} />}
 
       <details className="card" id="customer-view" data-customer-view>
@@ -424,6 +424,8 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
         <JobCostCard slug={b.slug} jobId={job.id} c={costing} money={money} meId={user.id} manage names={costNames} today={today} />
       </section>
 
+      {/* Rarely needed: closing out a job the customer cancelled sits at the very bottom. */}
+      {closeFig && !job.closeout && <JobCloseout slug={b.slug} job={job} f={closeFig} tz={businessTz(b)} invoiceNumber={closeInv} />}
     </div>
   );
 }

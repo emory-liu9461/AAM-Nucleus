@@ -4,6 +4,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { setLeadStage } from "@/app/actions";
 import { Badge } from "@/components/Badge";
+import { jobsForQuotes } from "@/lib/quotes";
 import { fmtDate, fmtDateTime, label, money, moneyExact } from "@/lib/format";
 import { createQuote, fixQuoteJob } from "@/app/quote-actions";
 import { can, isCrew, requireBusinessPage } from "@/lib/session";
@@ -67,7 +68,8 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
   };
   const canQuote = can(user, "view_financials");
   const leadQuotes = canQuote ? await db.select().from(schema.quotes).where(eq(schema.quotes.leadId, lead.id)).orderBy(desc(schema.quotes.createdAt)) : [];
-  const [job] = await db.select({ id: jobs.id, name: jobs.name, status: jobs.status, closeout: jobs.closeout }).from(jobs).where(eq(jobs.leadId, lead.id));
+  const quoteJobs = await jobsForQuotes(b, leadQuotes);
+  const [job] = await db.select({ id: jobs.id, name: jobs.name, status: jobs.status, closeout: jobs.closeout }).from(jobs).where(and(eq(jobs.leadId, lead.id), eq(jobs.businessId, b.id))).orderBy(desc(jobs.createdAt)).limit(1);
   const others = await db.select({ id: leads.id, title: leads.title, number: leads.number, stage: leads.stage, createdAt: leads.createdAt }).from(leads).where(and(eq(leads.contactId, c.id), eq(leads.businessId, b.id)));
   // Site visits (and job work) with who's going, and the crew to pick from.
   const visits = await db
@@ -213,6 +215,7 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
                       <span>Cost {money(q.cost)} · profit <span className={q.price - q.cost < 0 ? "text-bad" : "text-good"}>{money(q.price - q.cost)}</span></span>
                       <span className="font-semibold text-ink">{moneyExact(q.total)}{q.taxAmount ? " incl. tax" : ""}</span>
                       <Badge value={q.status} />
+                      {quoteJobs.get(q.id) && <Link className="font-medium text-accent hover:underline" href={`/b/${b.slug}/jobs/${quoteJobs.get(q.id)!.id}`} data-quote-job={quoteJobs.get(q.id)!.number ?? ""}>→ Job {quoteJobs.get(q.id)!.number} · {label(quoteJobs.get(q.id)!.status)}</Link>}
                     </span>
                   </li>
                 ))}
@@ -258,7 +261,7 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
           {can(user, "view_financials") || lead.estimatedValue ? (
             <p className="mt-3 text-muted">Estimated value: <span className="text-ink">{money(lead.estimatedValue)}</span>{lead.intake?.budgetRange ? " (from the customer's budget range)" : ""}</p>
           ) : null}
-          {job && <p className="mt-2">Job: <Link className="text-accent hover:underline" href={`/b/${b.slug}/jobs`}>{job.name}</Link> · {label(job.status)}</p>}
+          {job && <p className="mt-2">Job: <Link className="text-accent hover:underline" href={`/b/${b.slug}/jobs/${job.id}`}>{job.name}</Link> · {label(job.status)}</p>}
         </section>
       </div>
 

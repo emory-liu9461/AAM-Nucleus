@@ -10,7 +10,7 @@ import type { FormState } from "@/app/auth-actions";
 import type { QuoteSettings } from "@/db/schema";
 import { requireBusiness } from "@/lib/session";
 import { PAYMENT_PRESETS, cleanItems, cleanPaymentPlan, paymentSchedule, quoteTotals } from "@/lib/quote-math";
-import { acceptQuote, canApproveRevision, nextQuoteNumber, quoteSettings, repairAcceptedQuote } from "@/lib/quotes";
+import { acceptQuote, canApproveRevision, nextQuoteNumber, quoteSettings, revisionNumber, repairAcceptedQuote, splitQuoteJob } from "@/lib/quotes";
 import { appBase, toE164, twilioConfigured } from "@/lib/twilio";
 import { phoneSettings, sendBusinessSms, smsConversation } from "@/lib/sms";
 import { emailConversation, emailSettings, postmarkConfigured, sendBusinessEmail } from "@/lib/email";
@@ -120,7 +120,7 @@ export async function reviseJobPrice(slug: string, jobId: string) {
   const [open] = await db.select({ id: quotes.id }).from(quotes).where(and(eq(quotes.jobId, job.id), eq(quotes.revisesJob, true), sql`${quotes.status} in ('draft','approved','sent')`)).orderBy(desc(quotes.createdAt)).limit(1);
   if (open) redirect(`/b/${slug}/quotes/${open.id}`);
   const [base] = await db.select().from(quotes)
-    .where(and(eq(quotes.businessId, b.id), sql`(${quotes.jobId} = ${job.id} or (${job.leadId}::uuid is not null and ${quotes.leadId} = ${job.leadId}))`, eq(quotes.status, "accepted")))
+    .where(and(eq(quotes.businessId, b.id), sql`(${quotes.jobId} = ${job.id} or (${quotes.jobId} is null and ${job.leadId}::uuid is not null and ${quotes.leadId} = ${job.leadId}))`, eq(quotes.status, "accepted")))
     .orderBy(desc(quotes.acceptedAt)).limit(1);
   const s = quoteSettings(b);
   const valid = new Date(Date.now() + s.validDays * 864e5).toISOString().slice(0, 10);
@@ -132,7 +132,7 @@ export async function reviseJobPrice(slug: string, jobId: string) {
   const [q] = await db
     .insert(quotes)
     .values({
-      businessId: b.id, leadId: job.leadId, contactId: job.contactId, jobId: job.id, revisesJob: true, number: await nextQuoteNumber(b),
+      businessId: b.id, leadId: job.leadId, contactId: job.contactId, jobId: job.id, revisesJob: true, number: await revisionNumber(b, job),
       title: base?.title ?? job.name, scope: base?.scope ?? null, items, paymentPlan: base?.paymentPlan ?? s.paymentPlan,
       marginType: opts.marginType, marginValue: String(opts.marginValue), discountType: base?.discountType ?? "percent", discountValue: base?.discountValue ?? "0", discount: t.discount, includeTax: opts.includeTax,
       cost: t.cost, listPrice: t.listPrice, price: t.price, taxLabel: opts.includeTax && b.taxRate ? `${b.taxLabel || "Tax"} ${Number(b.taxRate)}%` : null, taxAmount: t.tax, total: t.total,
@@ -343,6 +343,15 @@ export async function invoicePayment(slug: string, quoteId: string, index: numbe
 }
 
 /** An accepted quote with no job (or a cancelled one): make or bring back its job, then open it. */
+export async function splitJob(slug: string, quoteId: string) {
+  const { business: b } = await requireBusiness(slug, "view_financials");
+  const [q] = await db.select().from(quotes).where(and(eq(quotes.id, quoteId), eq(quotes.businessId, b.id)));
+  if (!q) throw new Error("Quote not found.");
+  const jobId = await splitQuoteJob(b, q);
+  refresh(slug);
+  redirect(`/b/${slug}/jobs/${jobId}#setup`);
+}
+
 export async function fixQuoteJob(slug: string, quoteId: string) {
   const { business: b } = await requireBusiness(slug, "view_financials");
   const [q] = await db.select().from(quotes).where(and(eq(quotes.id, quoteId), eq(quotes.businessId, b.id)));

@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { approveQuote, deleteQuote, invoicePayment, markQuoteSent, reopenQuote, saveQuote, sendQuote, travelEstimate, fixQuoteJob } from "@/app/quote-actions";
+import { approveQuote, deleteQuote, invoicePayment, markQuoteSent, reopenQuote, saveQuote, sendQuote, travelEstimate, fixQuoteJob, splitJob } from "@/app/quote-actions";
 import { ActionForm } from "@/components/ActionForm";
 import { Badge } from "@/components/Badge";
 import { CopyField } from "@/components/CopyField";
@@ -57,6 +57,11 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
 
   // An accepted quote should always have a live job; offer to make (or bring back) one if it doesn't.
   const ownJob = q.status === "accepted" && !q.revisesJob ? (q.jobId ? (await db.select({ id: schema.jobs.id, status: schema.jobs.status, closeout: schema.jobs.closeout }).from(schema.jobs).where(eq(schema.jobs.id, q.jobId)))[0] : undefined) : undefined;
+  const theJob = q.jobId ? (await db.select({ id: schema.jobs.id, number: schema.jobs.number, status: schema.jobs.status }).from(schema.jobs).where(eq(schema.jobs.id, q.jobId)))[0] : undefined;
+  // Another accepted quote already holds this job (accepted on the same request before this was fixed).
+  const sharedWith = q.status === "accepted" && !q.revisesJob && q.jobId
+    ? (await db.select({ number: schema.quotes.number }).from(schema.quotes).where(and(eq(schema.quotes.jobId, q.jobId), eq(schema.quotes.status, "accepted"), eq(schema.quotes.revisesJob, false), sql`${schema.quotes.id} <> ${q.id}`)).limit(1))[0]
+    : undefined;
   const jobMissing = q.status === "accepted" && !q.revisesJob && (!ownJob || (ownJob.status === "cancelled" && !ownJob.closeout));
   return (
     <div className="space-y-5">
@@ -64,6 +69,12 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
         <form action={fixQuoteJob.bind(null, b.slug, q.id)} className="card flex flex-wrap items-center justify-between gap-3 border-bad/50 bg-bad/5 text-sm" data-quote-no-job>
           <span><b>⚠️ This quote was accepted but {ownJob ? "its job was cancelled" : "no job was made"}.</b> Create the job to schedule and plan the work.</span>
           <button className="btn">{ownJob ? "Bring the job back" : "Create the job"}</button>
+        </form>
+      )}
+      {sharedWith && theJob && (
+        <form action={splitJob.bind(null, b.slug, q.id)} className="card flex flex-wrap items-center justify-between gap-3 border-warn/50 bg-warn/5 text-sm" data-quote-shared-job>
+          <span><b>⚠️ This quote shares job {theJob.number ?? "on the request"} with {sharedWith.number}.</b> It was accepted on the same request, so it updated that job instead of getting its own. If it&apos;s separate work, give it its own job; {theJob.number ?? "the shared job"} goes back to {sharedWith.number}&apos;s price.</span>
+          <button className="btn">Make this its own job</button>
         </form>
       )}
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -155,7 +166,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
             </div>
           </div>
         )}
-        {q.status === "accepted" && <p className="text-sm text-good">Accepted. The lead is Won and the job was created{q.jobId ? <> (<Link className="underline" href={`/b/${b.slug}/jobs/${q.jobId}`}>open the job</Link>)</> : ""}.</p>}
+        {q.status === "accepted" && <p className="text-sm text-good">Accepted. The lead is Won and the job was created{q.jobId ? <> (<Link className="underline" href={`/b/${b.slug}/jobs/${q.jobId}`} data-quote-job-link>open job {theJob?.number ?? ""}</Link>)</> : ""}.</p>}
       </section>
 
       {q.status === "accepted" && (

@@ -8,6 +8,7 @@ import { ActionForm } from "@/components/ActionForm";
 import { Badge } from "@/components/Badge";
 import { Transcript } from "@/components/Transcript";
 import { ContactActions } from "@/components/ContactActions";
+import { jobsForQuotes } from "@/lib/quotes";
 import { fmtDate, fmtDateTime, label, moneyExact } from "@/lib/format";
 import { can, requireBusinessPage } from "@/lib/session";
 import { businessTz, whenLabel } from "@/lib/calendar";
@@ -25,6 +26,10 @@ import { isDone } from "@/lib/job-paid";
 const { contacts, leads, jobs, invoices, payments, scheduleEvents, chatConversations, inboxMessages, calls, jobUpdates } = schema;
 
 type Entry = { at: Date; kind: string; title: string; body?: string | null; dir?: "in" | "out"; extra?: React.ReactNode; href?: string };
+
+function QuoteJobLink({ slug, job }: { slug: string; job: { id: string; number: string | null; status: string } }) {
+  return <Link className="mt-1 inline-block text-xs font-medium text-accent hover:underline" href={`/b/${slug}/jobs/${job.id}`} data-quote-job={job.number ?? job.id}>→ Job {job.number ?? ""} · {label(job.status)}</Link>;
+}
 
 export default async function ContactProfile({ params }: { params: Promise<{ slug: string; id: string }> }) {
   const { slug, id } = await params;
@@ -57,6 +62,7 @@ export default async function ContactProfile({ params }: { params: Promise<{ slu
   ]);
   const crews = await crewFor(events.map((e) => e.id));
   const contactQuotes = money ? await db.select().from(schema.quotes).where(eq(schema.quotes.contactId, c.id)).orderBy(desc(schema.quotes.createdAt)) : [];
+  const quoteJobs = await jobsForQuotes(b, contactQuotes);
   const now = new Date();
 
   const isCustomer = jobRows.length > 0 || leadRows.some((l) => l.stage === "won");
@@ -146,6 +152,7 @@ export default async function ContactProfile({ params }: { params: Promise<{ slu
               {(() => {
                 const q = contactQuotes[0];
                 return (
+                  <>
                   <Link href={`/b/${b.slug}/quotes/${q.id}`} className="block rounded-lg border border-accent/40 bg-accent/5 p-3 hover:border-accent">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-semibold">{q.title}</span>
@@ -162,6 +169,8 @@ export default async function ContactProfile({ params }: { params: Promise<{ slu
                       {q.acceptedAt && <span className="text-good">Accepted {fmtDate(q.acceptedAt)}</span>}
                     </div>
                   </Link>
+                  {quoteJobs.get(q.id) && <QuoteJobLink slug={b.slug} job={quoteJobs.get(q.id)!} />}
+                  </>
                 );
               })()}
               {contactQuotes.length > 1 && (
@@ -169,7 +178,7 @@ export default async function ContactProfile({ params }: { params: Promise<{ slu
                   {contactQuotes.slice(1).map((q) => (
                     <li key={q.id} className="flex items-center justify-between gap-2 py-1.5">
                       <Link className="hover:underline" href={`/b/${b.slug}/quotes/${q.id}`}>{q.number} · {q.title}</Link>
-                      <span className="flex items-center gap-2 text-xs">{moneyExact(q.total)} <Badge value={q.status} /></span>
+                      <span className="flex items-center gap-2 text-xs">{moneyExact(q.total)} <Badge value={q.status} />{quoteJobs.get(q.id) && <QuoteJobLink slug={b.slug} job={quoteJobs.get(q.id)!} />}</span>
                     </li>
                   ))}
                 </ul>

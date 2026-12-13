@@ -1,5 +1,5 @@
 import { checklistFor } from "./checklist";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Business, Quote, QuoteSettings } from "@/db/schema";
 import { sendWelcome } from "./workflow";
@@ -74,9 +74,9 @@ export function quoteSettings(b: Pick<Business, "quoteSettings" | "trade">) {
 export const defaultMaterials = (trade: string) => MATERIALS.find(([re]) => re.test(trade))![1]!;
 
 export async function nextQuoteNumber(b: Business) {
-  const [{ c }] = await db.select({ c: sql<number>`count(*)` }).from(quotes).where(eq(quotes.businessId, b.id));
   const prefix = b.slug.split("-").map((p) => p[0]).join("").toUpperCase().slice(0, 3);
-  return `Q-${prefix}-${1001 + Number(c)}`;
+  const [{ n }] = await db.select({ n: sql<number>`coalesce(max(substring(${quotes.number} from '^Q-[A-Z]*-(\\d+)$')::int), 1000)` }).from(quotes).where(eq(quotes.businessId, b.id));
+  return `Q-${prefix}-${Number(n) + 1}`;
 }
 
 /**
@@ -156,15 +156,29 @@ export async function acceptQuote(b: Business, q: Quote) {
  * The job for an accepted quote: its request's job (made or brought back from cancelled), or a job made
  * straight from the quote when it has no request (or the request is gone).
  */
-export async function jobForQuote(b: Business, q: Quote): Promise<string> {
-  const viaLead = q.leadId ? await winLead(b, q.leadId, { contractValue: q.price, estimatedCost: q.cost, managerId: q.createdById }) : null;
-  if (viaLead) return viaLead;
+export async function jobForQuote(b: Business, q: Quote, opts: { separate?: boolean } = {}): Promise<string> {
+  // Every accepted quote is its own job. The one exception: a job made by winning the request by hand,
+  // before any quote was accepted for it, is taken over by the first quote accepted on that request.
+  if (q.leadId) {
+    await db.update(leads).set({ stage: "won", closedAt: new Date(), reopenedAt: null }).where(and(eq(leads.id, q.leadId), eq(leads.businessId, b.id)));
+    const [unquoted] = opts.separate ? [] : await db
+      .select({ id: jobs.id })
+      .from(jobs)
+      .where(and(eq(jobs.leadId, q.leadId), eq(jobs.businessId, b.id), sql`${jobs.status} in ('scheduled','in_progress')`, sql`not exists (select 1 from quotes x where x.job_id = ${jobs.id} and x.id <> ${q.id} and x.status = 'accepted')`))
+      .orderBy(desc(jobs.createdAt))
+      .limit(1);
+    if (unquoted) {
+      await db.update(jobs).set({ contractValue: q.price, estimatedCost: q.cost }).where(eq(jobs.id, unquoted.id));
+      return unquoted.id;
+    }
+  }
   const [c] = await db.select().from(contacts).where(eq(contacts.id, q.contactId));
   const [job] = await db
     .insert(jobs)
     .values({
       businessId: b.id,
       contactId: q.contactId,
+      leadId: q.leadId,
       name: `${isPlaceholderTitle(q.title) ? defaultJobName(b.trade) : q.title} – ${realName(c?.lastName) || realName(c?.firstName) || c?.phone || "Customer"}`,
       contractValue: q.price,
       estimatedCost: q.cost,
@@ -175,7 +189,23 @@ export async function jobForQuote(b: Business, q: Quote): Promise<string> {
     .returning({ id: jobs.id });
   const [full] = await db.select().from(jobs).where(eq(jobs.id, job.id));
   await checklistFor(full).catch((e) => console.error("job checklist:", e));
+  await sendWelcome(b, job.id, { userId: q.createdById ?? null }).catch((e) => console.error("welcome message:", e));
   return job.id;
+}
+
+/** A new price for an existing job is numbered after the job with a letter: J-APC-1001-A, -B, … */
+export async function revisionNumber(b: Business, job: { id: string; number: string | null }) {
+  if (!job.number) return nextQuoteNumber(b);
+  const [{ c }] = await db.select({ c: sql<number>`count(*)` }).from(quotes).where(and(eq(quotes.jobId, job.id), eq(quotes.revisesJob, true)));
+  let n = Number(c);
+  const letters = (i: number): string => (i < 26 ? "" : letters(Math.floor(i / 26) - 1)) + String.fromCharCode(65 + (i % 26));
+  // Skip any letter already used (a deleted revision leaves a gap).
+  for (;;) {
+    const num = `${job.number}-${letters(n)}`;
+    const [taken] = await db.select({ id: quotes.id }).from(quotes).where(and(eq(quotes.businessId, b.id), eq(quotes.number, num))).limit(1);
+    if (!taken) return num;
+    n++;
+  }
 }
 
 /**
@@ -192,6 +222,36 @@ export async function repairAcceptedQuote(b: Business, q: Quote) {
   }
   const jobId = await jobForQuote(b, q);
   await db.update(quotes).set({ jobId, updatedAt: new Date() }).where(eq(quotes.id, q.id));
+  return jobId;
+}
+
+/** The job each quote went to (its own link, else its request's job), with the job number and status. */
+export async function jobsForQuotes(b: Business, qs: Quote[]) {
+  const out = new Map<string, { id: string; number: string | null; name: string; status: string }>();
+  const ids = [...new Set(qs.map((q) => q.jobId).filter(Boolean))] as string[];
+  const leadIds = [...new Set(qs.filter((q) => !q.jobId && q.leadId && q.status === "accepted").map((q) => q.leadId!))];
+  if (!ids.length && !leadIds.length) return out;
+  const cols = { id: jobs.id, number: jobs.number, name: jobs.name, status: jobs.status, leadId: jobs.leadId, createdAt: jobs.createdAt };
+  const rows = await db.select(cols).from(jobs).where(and(eq(jobs.businessId, b.id), or(ids.length ? inArray(jobs.id, ids) : sql`false`, leadIds.length ? inArray(jobs.leadId, leadIds) : sql`false`)!)).orderBy(desc(jobs.createdAt));
+  for (const q of qs) {
+    const j = q.jobId ? rows.find((r) => r.id === q.jobId) : q.status === "accepted" && q.leadId ? rows.find((r) => r.leadId === q.leadId) : undefined;
+    if (j) out.set(q.id, { id: j.id, number: j.number, name: j.name, status: j.status });
+  }
+  return out;
+}
+
+/**
+ * Two accepted quotes on one request share one job (the second one updated it). When the second is separate
+ * work, give it its own job and put the first quote's price back on the shared one.
+ */
+export async function splitQuoteJob(b: Business, q: Quote) {
+  if (q.status !== "accepted" || q.revisesJob || !q.jobId) throw new Error("Only an accepted quote with a job can be split off.");
+  const [other] = await db.select().from(quotes).where(and(eq(quotes.businessId, b.id), eq(quotes.jobId, q.jobId), eq(quotes.status, "accepted"), eq(quotes.revisesJob, false), sql`${quotes.id} <> ${q.id}`)).orderBy(desc(quotes.acceptedAt)).limit(1);
+  if (!other) throw new Error("This quote already has its own job.");
+  const shared = q.jobId;
+  const jobId = await jobForQuote(b, q, { separate: true });
+  await db.update(quotes).set({ jobId, updatedAt: new Date() }).where(eq(quotes.id, q.id));
+  await db.update(jobs).set({ contractValue: other.price, estimatedCost: other.cost }).where(eq(jobs.id, shared));
   return jobId;
 }
 
