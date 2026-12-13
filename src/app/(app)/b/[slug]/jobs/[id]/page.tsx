@@ -111,7 +111,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
   const planning = job.status === "scheduled" && !job.checklistApprovedAt;
   const gaps = planGaps(list, workCrew);
   // The plan checked against the quote (days, crew hours) and the customer's dates and hours.
-  const checks = planning && gaps.filled ? await jobQuoteChecks(b, job, list) : [];
+  const checks = !job.checklistApprovedAt && gaps.filled && canPlan(user, job) ? await jobQuoteChecks(b, job, list) : [];
   const approval = (
     <ChecklistApproval jobId={job.id} approvedAt={job.checklistApprovedAt} approvedBy={approver} canApprove={canPlan(user, job)} canUndo={job.status === "scheduled" && !list.some((i) => i.doneAt)} fmt={(d) => d.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
       notReady={gaps.filled ? null : `Fill in dates and crew for every task first (${gaps.missing.length} to go). The timeline appears once they're all in, then you can approve.`}
@@ -397,7 +397,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
             {can(user, "manage_business") && <ActionForm action={saveAsTemplate.bind(null, job.id)} submit={`Use as default for new ${b.name} jobs`} pendingText="Saving…">{null}</ActionForm>}
           </div>
         </div>
-        {!planning && approval}
+        {!planning && <><QuoteChecks checks={checks} />{approval}</>}
         {review.stage !== "ready" && review.stage !== "checked" && reviewBox}
         {!planning && <JobWindowForm slug={b.slug} jobId={job.id} start={window.from} end={window.to} workHours={job.workHours} quoteHours={needed?.fromQuote ? needed.hours : null} />}
         {!planning && <PlanGantt workCrew={workCrew} list={list} staff={staff} today={today} from={window.from} to={window.to} />}

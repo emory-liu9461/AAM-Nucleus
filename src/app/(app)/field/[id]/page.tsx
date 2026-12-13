@@ -114,7 +114,7 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
   const jobCrew = job ? await jobCrewIds(job.id, checklist) : [];
   const workCrew = job ? await workCrewIds(job.id) : [];
   // The plan checked against the quote, for whoever approves it here.
-  const fieldChecks = job && !job.checklistApprovedAt && job.status === "scheduled" && !viewer && canPlan(user, job) && planGaps(checklist, workCrew).filled ? await jobQuoteChecks(b, job, checklist) : [];
+  const fieldChecks = job && !job.checklistApprovedAt && !viewer && canPlan(user, job) && planGaps(checklist, workCrew).filled ? await jobQuoteChecks(b, job, checklist) : [];
   const crewList = job ? await db.select({ id: schema.staffMembers.id, name: schema.staffMembers.name, color: schema.staffMembers.color }).from(schema.staffMembers).where(and(eq(schema.staffMembers.businessId, b.id), eq(schema.staffMembers.active, true))) : [];
   const tickers = [...new Set([...checklist.flatMap((i) => [i.doneById, i.returnedById]), job?.reviewedById, job?.confirmedById].filter((x): x is string => Boolean(x)))];
   const managerNames = job ? (await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, [...managersOf(job), "00000000-0000-0000-0000-000000000000"]))).map((u) => u.name) : [];
