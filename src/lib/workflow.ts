@@ -155,14 +155,15 @@ async function context(b: Business, jobId: string): Promise<Ctx | null> {
 }
 
 /** Text and/or email the customer, log it on the job. Returns the channels used or an error. */
-async function deliver(ctx: Ctx, kind: WorkflowStep, text: string, opts: { eventId?: string | null; note?: string | null; userId?: string | null; force?: boolean; oneChannel?: boolean } = {}) {
+async function deliver(ctx: Ctx, kind: WorkflowStep, text: string, opts: { eventId?: string | null; note?: string | null; userId?: string | null; force?: boolean; oneChannel?: boolean; only?: "sms" | "email" } = {}) {
   const { b, job, contact } = ctx;
   const step = workflowSettings(b).steps[kind];
   const used: string[] = [];
   const problems: string[] = [];
   const phone = toE164(contact.phone);
   const bySms = async () => {
-    if (!step.sms || !phone) return;
+    // Picked by the person sending: that channel, whatever the step's default channels are.
+    if ((!step.sms && opts.only !== "sms") || !phone) return;
     if (contact.smsOptOut) problems.push("customer opted out of texts");
     else if (!phoneSettings(b).number || !twilioConfigured()) problems.push("texting isn't set up");
     else {
@@ -172,7 +173,7 @@ async function deliver(ctx: Ctx, kind: WorkflowStep, text: string, opts: { event
     }
   };
   const byEmail = async () => {
-    if (!step.email || !contact.email) return;
+    if ((!step.email && opts.only !== "email") || !contact.email) return;
     if (!emailSettings(b).fromAddress || !postmarkConfigured()) problems.push("email isn't set up");
     else {
       const title = STEPS.find((s) => s.key === kind)!.title;
@@ -181,7 +182,9 @@ async function deliver(ctx: Ctx, kind: WorkflowStep, text: string, opts: { event
       else used.push("email");
     }
   };
-  if (opts.oneChannel) {
+  if (opts.only === "sms") await bySms();
+  else if (opts.only === "email") await byEmail();
+  else if (opts.oneChannel) {
     // Email or text, not both: email first (it costs nothing), a text only if the email didn't go.
     await byEmail();
     if (!used.length) await bySms();
@@ -189,7 +192,9 @@ async function deliver(ctx: Ctx, kind: WorkflowStep, text: string, opts: { event
     await bySms();
     await byEmail();
   }
-  if (!phone && !contact.email) problems.push("the customer has no phone or email");
+  if (opts.only === "sms" && !phone) problems.push("the customer has no mobile number");
+  else if (opts.only === "email" && !contact.email) problems.push("the customer has no email address");
+  else if (!phone && !contact.email) problems.push("the customer has no phone or email");
   const error = used.length ? null : problems.join("; ") || "nothing to send";
   const [row] = await db
     .insert(jobUpdates)
@@ -228,13 +233,14 @@ export async function sendWelcome(b: Business, jobId: string, opts: { userId?: s
 }
 
 /** The planned schedule, for the customer to confirm (or ask for a change) on their project page. */
-export async function sendScheduleConfirm(b: Business, jobId: string, plan: { dates: string; hours: string | null }, opts: { userId?: string | null } = {}) {
+export async function sendScheduleConfirm(b: Business, jobId: string, plan: { dates: string; hours: string | null }, opts: { userId?: string | null; channel?: "sms" | "email" } = {}) {
   const ctx = await context(b, jobId);
   if (!ctx) return { id: null, channels: [] as string[], error: "Job not found" };
   const s = workflowSettings(b).steps.confirm_schedule;
   const text = fill(s.message, { ...base(ctx), dates: plan.dates, hours: plan.hours ? `, ${plan.hours} each day` : "" });
-  if (!s.enabled) return pageOnly(ctx, "confirm_schedule", text, { userId: opts.userId });
-  return deliver(ctx, "confirm_schedule", text, { userId: opts.userId ?? null });
+  // Sent by hand with a channel picked: it goes out that way even if the step is set to the project page only.
+  if (!s.enabled && !opts.channel) return pageOnly(ctx, "confirm_schedule", text, { userId: opts.userId });
+  return deliver(ctx, "confirm_schedule", text, { userId: opts.userId ?? null, only: opts.channel });
 }
 
 /** Work for this job was scheduled or moved. */

@@ -81,7 +81,8 @@ export function planSummary(list: Pick<ChecklistItem, "position" | "startDate" |
   const startOf = (i: (typeof onSite)[number]) => {
     const a = i.startDate ? arrive.get(i.startDate) : undefined;
     if (!i.startTime) return null;
-    if (!a) return i.startTime;
+    // The work itself always counts as planned (work booked before the drive shows up as early, not hidden).
+    if (!a || i.section === "Scope") return i.startTime;
     // Ends before they arrive: not on site. Starts before: counts from the arrival.
     if (i.endTime && i.endTime <= a) return null;
     return i.startTime < a ? a : i.startTime;

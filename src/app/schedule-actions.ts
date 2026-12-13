@@ -48,16 +48,18 @@ export async function startOnPreferred(slug: string, jobId: string, state: FormS
 }
 
 /** Send the planned schedule to the customer to confirm. Needs the approved task list. */
-export async function sendScheduleToCustomer(slug: string, jobId: string, _: FormState): Promise<FormState> {
+export async function sendScheduleToCustomer(slug: string, jobId: string, _: FormState, form?: FormData): Promise<FormState> {
   const { business: b, user, job } = await requirePlanner(slug, jobId);
   if (!job.checklistApprovedAt) return { error: "Approve the task list first: the schedule comes from it." };
   const plan = planSummary(await db.select().from(jobChecklistItems).where(eq(jobChecklistItems.jobId, jobId)));
   if (!plan) return { error: "The task list has no dates yet." };
-  const r = await sendScheduleConfirm(b, jobId, plan, { userId: user.id });
+  const picked = form?.get("channel");
+  const channel = picked === "sms" || picked === "email" ? picked : undefined;
+  const r = await sendScheduleConfirm(b, jobId, plan, { userId: user.id, channel });
   await db.update(jobs).set({ scheduleSentAt: new Date(), scheduleConfirmedAt: null, scheduleReply: null, scheduleReplyAt: null }).where(eq(jobs.id, job.id));
-  await postTeamNote(b.id, { jobId, leadId: job.leadId }, `📨 ${user.name} sent the schedule to the customer to confirm: ${plan.text}.`);
+  await postTeamNote(b.id, { jobId, leadId: job.leadId }, `📨 ${user.name} sent the schedule to the customer to confirm${r.channels.length ? ` (by ${r.channels.join(" and ").replace("sms", "text")})` : ""}: ${plan.text}.`);
   refresh(slug, jobId);
-  if (r.error) return { ok: `Shown on the customer's project page, but the message didn't go out (${r.error}). Send them the link yourself.` };
+  if (r.error) return { error: `Shown on the customer's project page, but the ${channel === "email" ? "email" : channel === "sms" ? "text" : "message"} didn't go out (${r.error}).${channel ? ` Try the other way, or send them the link yourself.` : " Send them the link yourself."}` };
   return { ok: r.channels.length ? `Sent by ${r.channels.join(" and ").replace("sms", "text")}. The customer confirms on their project page.` : "Put on the customer's project page." };
 }
 

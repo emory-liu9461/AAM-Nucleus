@@ -146,6 +146,12 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
   const closeFig = can(user, "view_financials") && (job.closeout || job.status === "scheduled" || job.status === "in_progress") ? await closeoutFigures(job) : null;
   const paidSoFar = user.role === "owner" ? await jobPaidTotal(job.id) : 0;
   const closeInv = job.closeout?.agreedInvoiceId ? (await db.select({ n: schema.invoices.number }).from(schema.invoices).where(eq(schema.invoices.id, job.closeout.agreedInvoiceId)))[0]?.n ?? null : null;
+  // How the schedule goes out: text or email, starting from how the customer said they like to be reached.
+  const canText = Boolean(c.phone?.trim()) && !c.smsOptOut;
+  const [leadRow] = job.leadId ? await db.select({ intake: schema.leads.intake }).from(schema.leads).where(eq(schema.leads.id, job.leadId)) : [];
+  const prefers = leadRow?.intake?.contactMethod?.trim() || null;
+  const wantsEmail = /mail/i.test(prefers ?? "");
+  const sendBy: "sms" | "email" | null = wantsEmail && c.email ? "email" : canText ? "sms" : c.email ? "email" : null;
   // Sending the schedule to the customer: up top and highlighted while it's the next step, in the plan once confirmed.
   const scheduleBox = (
     <section className={`card space-y-2 ${job.scheduleConfirmedAt ? "" : job.scheduleReply ? "border-2 border-bad/60 bg-bad/5" : "border-2 border-accent bg-accent/5 shadow-md"}`} id="customer-schedule" data-customer-schedule={shownStatus(job)} data-next-step={job.scheduleConfirmedAt ? undefined : "schedule"}>
@@ -171,7 +177,19 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
                 </p>
                 {canPlan(user, job) && (
                   <div className="flex flex-wrap items-center gap-3">
-                    <ActionForm action={sendScheduleToCustomer.bind(null, b.slug, job.id)} submit={job.scheduleSentAt ? "Send the schedule again" : "📨 Send the schedule to the customer"} pendingText="Sending…">{null}</ActionForm>
+                    <ActionForm action={sendScheduleToCustomer.bind(null, b.slug, job.id)} submit={job.scheduleSentAt ? "Send the schedule again" : "📨 Send the schedule to the customer"} pendingText="Sending…" className="flex flex-wrap items-center gap-3">
+                      <fieldset className="flex flex-wrap items-center gap-3 text-sm" data-schedule-channel>
+                        <legend className="sr-only">How to send it</legend>
+                        <span className="text-muted">Send by</span>
+                        <label className={`flex items-center gap-1.5 ${canText ? "" : "text-muted"}`} title={canText ? c.phone ?? "" : c.smsOptOut ? "They opted out of texts" : "No mobile number on file"}>
+                          <input type="radio" name="channel" value="sms" defaultChecked={sendBy === "sms"} disabled={!canText} required /> 💬 Text{c.phone ? <span className="text-xs text-muted">{c.phone}</span> : <span className="text-xs">(no number)</span>}
+                        </label>
+                        <label className={`flex items-center gap-1.5 ${c.email ? "" : "text-muted"}`} title={c.email ?? "No email on file"}>
+                          <input type="radio" name="channel" value="email" defaultChecked={sendBy === "email"} disabled={!c.email} required /> ✉️ Email{c.email ? <span className="text-xs text-muted">{c.email}</span> : <span className="text-xs">(no email)</span>}
+                        </label>
+                        {prefers && <span className="text-xs text-muted">· they prefer {prefers}</span>}
+                      </fieldset>
+                    </ActionForm>
                     <form action={markScheduleConfirmed.bind(null, b.slug, job.id)}><button className="text-xs text-accent hover:underline" data-mark-confirmed>They confirmed by phone: mark it confirmed</button></form>
                   </div>
                 )}
