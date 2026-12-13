@@ -190,10 +190,26 @@ export async function quoteSendChecks(b: Business, q: Quote): Promise<QuoteCheck
     });
   if (!t.onSiteHours)
     out.push({ key: "labour", ok: false, label: "Labour", detail: "No on-site labour hours on the quote: the plan and the crew's time are worked out from them" });
+  // Where the work is: a quote can be started without it, but not approved or sent.
+  const place = await quotePlace(q);
+  out.push({ key: "address", ok: Boolean(place), blocks: !place, label: "Job address", detail: place ?? "No street address and town for the job yet. Enter them at the top of this quote to approve and send it" });
   // Walking the job with the customer before quoting: measurements, access, scope agreed in person.
   const walk = await walkStatus(q.leadId, businessTz(b));
   out.push({ key: "walk", ok: walk.state === "done" || walk.state === "skipped", label: "Job walk with the customer", detail: walk.detail });
   const days = quoteDays(q);
   out.push({ key: "days", ok: Boolean(days), label: "Time to complete", detail: days ? `About ${days} working day${days === 1 ? "" : "s"}` : "Not set: add the labour, or type the days" });
   return out;
+}
+
+/** The job's address for a quote: the job's own (a price change) or the customer's street and town. */
+export async function quotePlace(q: Pick<Quote, "contactId" | "jobId">): Promise<string | null> {
+  if (q.jobId) {
+    const [j] = await db.select({ address: schema.jobs.address }).from(schema.jobs).where(eq(schema.jobs.id, q.jobId));
+    if (j?.address?.trim()) return j.address.trim();
+  }
+  const [c] = await db.select({ address: schema.contacts.address, city: schema.contacts.city }).from(schema.contacts).where(eq(schema.contacts.id, q.contactId));
+  const street = c?.address?.trim() ?? "", town = c?.city?.trim() ?? "";
+  if (street && town) return `${street}, ${town}`;
+  // One line with the town in it ("12 Elm St, Whitby"), as typed in the quote's Job address box.
+  return street.includes(",") && street.split(",").every((x) => x.trim().length > 1) ? street : null;
 }

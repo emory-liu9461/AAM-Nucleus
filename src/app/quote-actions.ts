@@ -1,6 +1,6 @@
 "use server";
 
-import { quoteSendChecks } from "@/lib/quote-check";
+import { quotePlace, quoteSendChecks } from "@/lib/quote-check";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -101,7 +101,8 @@ export async function approveQuote(slug: string, quoteId: string, form?: FormDat
   // The margin and numbers: never below cost, and any other gap only once someone says they've checked it.
   if (q && q.status === "draft") {
     const off = (await quoteSendChecks(b, q)).filter((x) => !x.ok);
-    if (off.some((x) => x.blocks)) throw new Error("The price doesn't cover the cost: fix it before approving.");
+    const blocking = off.filter((x) => x.blocks);
+    if (blocking.length) throw new Error(`Fix before approving: ${blocking.map((x) => x.label).join(", ")}.`);
     if (off.length && form?.get("ackChecks") !== "on") throw new Error("Check the margin and numbers and tick that you have before approving.");
   }
   // A quote needs its scope of work (what's included) before it can be approved and go out.
@@ -157,6 +158,7 @@ export async function sendQuote(slug: string, quoteId: string, _: FormState, for
   if (!row) return { error: "Quote not found." };
   const { q, c } = row;
   if (q.status === "draft") return { error: "Approve the quote before sending it." };
+  if (!(await quotePlace(q))) return { error: "Add the job's street address and town (at the top of the quote) before sending." };
   if (!q.scope?.trim()) return { error: "Add the scope of work (What's included) and save the quote before sending it." };
   if (q.status === "accepted" || q.status === "declined") return { error: `This quote was already ${q.status}.` };
   const link = `${appBase(await headers())}/q/${q.token}`;
@@ -191,6 +193,7 @@ export async function markQuoteSent(slug: string, quoteId: string) {
   const { business: b, user } = await requireBusiness(slug, "view_financials");
   if (!user.canSendQuotes) throw new Error("You don't have permission to send quotes");
   const [q] = await db.select().from(quotes).where(and(eq(quotes.id, quoteId), eq(quotes.businessId, b.id)));
+  if (q && !(await quotePlace(q))) throw new Error("Add the job's street address and town (at the top of the quote) before sending.");
   if (q && q.status === "approved" && q.scope?.trim()) await markSentNow(b.id, q.id, q.leadId);
   refresh(slug);
 }
@@ -350,6 +353,20 @@ export async function splitJob(slug: string, quoteId: string) {
   const jobId = await splitQuoteJob(b, q);
   refresh(slug);
   redirect(`/b/${slug}/jobs/${jobId}#setup`);
+}
+
+/** The job's street address and town, entered on the quote (saved to the customer). */
+export async function setQuoteAddress(slug: string, quoteId: string, _: FormState, form: FormData): Promise<FormState> {
+  const { business: b } = await requireBusiness(slug, "view_financials");
+  const [q] = await db.select().from(quotes).where(and(eq(quotes.id, quoteId), eq(quotes.businessId, b.id)));
+  if (!q) return { error: "Quote not found." };
+  const address = String(form.get("address") ?? "").trim().slice(0, 200);
+  const city = String(form.get("city") ?? "").trim().slice(0, 100);
+  if (address.length < 3) return { error: "Enter the street address." };
+  if (city.length < 2) return { error: "Enter the town or city." };
+  await db.update(contacts).set({ address, city }).where(and(eq(contacts.id, q.contactId), eq(contacts.businessId, b.id)));
+  refresh(slug);
+  return { ok: "Address saved." };
 }
 
 export async function fixQuoteJob(slug: string, quoteId: string) {

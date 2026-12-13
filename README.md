@@ -148,6 +148,9 @@ Closing out:
 
 A job with a balance still to agree is flagged on the Jobs list ("balance to agree") and its page has **Record the agreed balance** (0 if nothing more is owed; any amount is billed). A closed-out job isn't treated as a lost job by the accepted-quote check; if the customer accepts a new quote on the same request later, that quote gets a new job of its own.
 
+### The job address on a quote
+A quote can be started without the job's address, but it can't be approved or sent until it has one. While it's missing, the quote page asks **Where is the job?** (street address and town, saved to the customer). The send checks include **Job address** as a blocking check, and sending (or marking sent) is refused without it. A street with the town on one line ("12 Elm St, Whitby", as the Travel box saves it) counts; a price change for a booked job uses the job's site address.
+
 ### Where each booking is
 The Schedule page shows each booking's location under its title (📍 the job's site address, or the customer's address for a site visit or appointment), linked to the map.
 

@@ -3,7 +3,8 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { approveQuote, deleteQuote, invoicePayment, markQuoteSent, reopenQuote, saveQuote, sendQuote, travelEstimate, fixQuoteJob, splitJob } from "@/app/quote-actions";
+import { approveQuote, deleteQuote, invoicePayment, markQuoteSent, reopenQuote, saveQuote, sendQuote, travelEstimate, fixQuoteJob, splitJob, setQuoteAddress } from "@/app/quote-actions";
+import { quotePlace } from "@/lib/quote-check";
 import { ActionForm } from "@/components/ActionForm";
 import { Badge } from "@/components/Badge";
 import { CopyField } from "@/components/CopyField";
@@ -62,6 +63,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   const sharedWith = q.status === "accepted" && !q.revisesJob && q.jobId
     ? (await db.select({ number: schema.quotes.number }).from(schema.quotes).where(and(eq(schema.quotes.jobId, q.jobId), eq(schema.quotes.status, "accepted"), eq(schema.quotes.revisesJob, false), sql`${schema.quotes.id} <> ${q.id}`)).limit(1))[0]
     : undefined;
+  const place = ["draft", "approved"].includes(q.status) ? await quotePlace(q) : "n/a";
   const jobMissing = q.status === "accepted" && !q.revisesJob && (!ownJob || (ownJob.status === "cancelled" && !ownJob.closeout));
   return (
     <div className="space-y-5">
@@ -70,6 +72,13 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
           <span><b>⚠️ This quote was accepted but {ownJob ? "its job was cancelled" : "no job was made"}.</b> Create the job to schedule and plan the work.</span>
           <button className="btn">{ownJob ? "Bring the job back" : "Create the job"}</button>
         </form>
+      )}
+      {!place && (
+        <ActionForm action={setQuoteAddress.bind(null, b.slug, q.id)} submit="Save address" pendingText="Saving…" className="card grid gap-2 border-amber-500/50 bg-amber-500/10 text-sm sm:grid-cols-[2fr_1fr]">
+          <p className="sm:col-span-full" data-quote-needs-address>📍 <b>Where is the job?</b> You can build the quote now; the street address and town are needed before it&apos;s approved and sent. They&apos;re saved to the customer.</p>
+          <label className="field">Street address *<input className="input" name="address" required minLength={3} maxLength={200} defaultValue={c.address ?? ""} placeholder="123 Main St" data-quote-address-street /></label>
+          <label className="field">Town / city *<input className="input" name="city" required minLength={2} maxLength={100} defaultValue={c.city ?? ""} placeholder="Springfield" data-quote-address-city /></label>
+        </ActionForm>
       )}
       {sharedWith && theJob && (
         <form action={splitJob.bind(null, b.slug, q.id)} className="card flex flex-wrap items-center justify-between gap-3 border-warn/50 bg-warn/5 text-sm" data-quote-shared-job>
