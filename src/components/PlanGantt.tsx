@@ -9,6 +9,7 @@ const DAY_TO = 20 * 60; // …to 8:00 PM
 
 const TICKS: [number, string][] = [[8 * 60, "8a"], [12 * 60, "12p"], [16 * 60, "4p"]];
 const mins = (t: string | null, fallback: number) => (t ? +t.slice(0, 2) * 60 + +t.slice(3) : fallback);
+const fmtH = (h: number) => String(Math.round(h * 10) / 10);
 const frac = (m: number) => Math.min(1, Math.max(0, (m - DAY_FROM) / (DAY_TO - DAY_FROM)));
 
 /**
@@ -77,7 +78,15 @@ export function PlanGantt({
             const a = i.startDate ? idx(i.startDate) + frac(mins(i.startTime, DAY_FROM)) : 0;
             const z = i.startDate ? idx(i.dueDate ?? i.startDate) + frac(mins(i.endTime, i.startTime && !i.endTime ? mins(i.startTime, 0) + 60 : DAY_TO)) : 0;
             const when = i.startTime ? `${hm12(i.startTime)}${i.endTime ? `–${hm12(i.endTime)}` : ""}` : "";
-            const name = itemCrew(i, workCrew).map((id) => who.get(id)).filter(Boolean).join(", ");
+            const crew = itemCrew(i, workCrew);
+            const name = crew.map((id) => who.get(id)).filter(Boolean).join(", ");
+            // Work hours: the time each day × the days it covers × the people on it (timed items only).
+            const perDay = i.startTime && i.endTime ? Math.max(0, mins(i.endTime, 0) - mins(i.startTime, 0)) / 60 : 0;
+            const nDays = i.startDate ? Math.max(1, Math.round((Date.parse(i.dueDate ?? i.startDate) - Date.parse(i.startDate)) / 864e5) + 1) : 0;
+            const people = Math.max(1, crew.length);
+            const total = perDay * nDays * people;
+            const hrs = total > 0 ? `${fmtH(total)}h` : "";
+            const hrsWhy = total > 0 ? `${fmtH(perDay)} h a day${nDays > 1 ? ` × ${nDays} days` : ""}${people > 1 ? ` × ${people} people` : ""} = ${fmtH(total)} work hours` : "";
             return (
               <div key={i.id} className="relative flex h-8 items-center border-b border-line/50 last:border-b-0">
                 <div className={`sticky left-0 z-10 flex h-full shrink-0 items-center gap-1.5 bg-panel px-2 ${i.doneAt ? "text-muted line-through" : ""}`} style={{ width: LABEL_W }} title={i.label}>
@@ -89,14 +98,17 @@ export function PlanGantt({
                   const left = LABEL_W + a * DAY_W;
                   const w = Math.max(14, (z - a) * DAY_W);
                   const text = `${i.doneAt ? "✓ " : ""}${[when, name].filter(Boolean).join(" · ") || i.section}`;
-                  const fits = w >= text.length * 5.5 + 12; // roughly: short bars put their text after the bar
+                  const badge = hrs ? hrs.length * 6 + 8 : 0;
+                  const fits = w >= text.length * 5.5 + 12 + badge; // roughly: short bars put their text after the bar
                   return (
                     <>
                       <div
-                        className={`absolute flex h-6 items-center overflow-hidden rounded px-1.5 text-[10px] font-medium text-white ${SECTION_COLORS[i.section] ?? "bg-gray-500"} ${i.doneAt ? "opacity-40" : ""} ${late ? "ring-2 ring-bad" : ""}`}
+                        className={`absolute flex h-6 items-center overflow-hidden rounded ${w < 34 ? "justify-center px-0" : "px-1.5"} text-[10px] font-medium text-white ${SECTION_COLORS[i.section] ?? "bg-gray-500"} ${i.doneAt ? "opacity-40" : ""} ${late ? "ring-2 ring-bad" : ""}`}
                         style={{ left, width: w }}
-                        title={`${r + 1}. ${i.label} · ${fmtYmd(i.startDate!, { month: "short", day: "numeric" })}${i.dueDate && i.dueDate !== i.startDate ? ` – ${fmtYmd(i.dueDate, { month: "short", day: "numeric" })}` : ""}${when ? ` · ${when}` : ""}${name ? ` · ${name}` : ""}`}
+                        title={`${r + 1}. ${i.label} · ${fmtYmd(i.startDate!, { month: "short", day: "numeric" })}${i.dueDate && i.dueDate !== i.startDate ? ` – ${fmtYmd(i.dueDate, { month: "short", day: "numeric" })}` : ""}${when ? ` · ${when}` : ""}${name ? ` · ${name}` : ""}${hrsWhy ? ` · ${hrsWhy}` : ""}`}
+                        data-bar-hours={hrs ? fmtH(total) : undefined}
                       >
+                        {hrs && <span className={`shrink-0 font-bold ${w < badge ? "text-[9px]" : ""} ${fits ? "mr-1.5 rounded bg-black/20 px-1" : ""}`}>{hrs}</span>}
                         {fits && <span className="truncate">{text}</span>}
                       </div>
                       {!fits && <span className={`pointer-events-none absolute whitespace-nowrap text-[10px] ${i.doneAt ? "text-muted line-through" : "text-ink"}`} style={{ left: left + w + 4 }}>{text}</span>}
@@ -114,7 +126,7 @@ export function PlanGantt({
       <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-muted">
         {Object.entries(SECTION_COLORS).map(([k, c]) => <span key={k} className="flex items-center gap-1"><span className={`h-2.5 w-2.5 rounded-sm ${c}`} />{k}</span>)}
         <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm ring-2 ring-bad" />Overdue</span>
-        <span>Each day runs 6 AM – 8 PM · scroll sideways for more days</span>
+        <span>Numbers in the bars are work hours (time × days × people) · each day runs 6 AM – 8 PM · scroll sideways for more days</span>
       </div>
     </div>
   );
