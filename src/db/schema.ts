@@ -27,6 +27,27 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () =>
 /** The pre-quote job walk with the customer. `skipped` = quoted without one, with the reason. */
 export type JobWalk = { at: string; byId: string; byName: string; covered: string[]; notes?: string; skipped?: string };
 
+/**
+ * A job closed out because the customer cancelled part way (after accepting the quote, after the
+ * schedule, or during the work). Money collected to date is treated as earned; anything more is agreed.
+ */
+export type JobCloseout = {
+  at: string;
+  byId: string;
+  byName: string;
+  reason: string;
+  phase: string; // where the job was: "Quote accepted", "Schedule confirmed", "Work started"
+  collected: number; // cents of confirmed payments when it was closed (kept as earned)
+  waiting: number; // cents of payments recorded but not confirmed yet
+  voided: string[]; // invoice numbers voided at close-out (unpaid bills, balance agreed separately)
+  balance: "to_agree" | "agreed";
+  agreedAmount?: number; // cents, before tax; 0 = nothing more owed
+  agreedAt?: string;
+  agreedInvoiceId?: string;
+  agreedNote?: string;
+  told?: string; // how the customer was told ("text", "email")
+};
+
 export const leadStage = pgEnum("lead_stage", [
   "new",
   "contacted",
@@ -273,6 +294,8 @@ export const jobs = pgTable(
     address: text("address"),
     startDate: date("start_date"),
     endDate: date("end_date"),
+    // Closed out because the customer cancelled part way: what was collected and how the balance is settled.
+    closeout: jsonb("closeout").$type<JobCloseout>(),
     // Secret in the customer's project page link (/p/<token>): schedule, prep guide, progress photos.
     portalToken: text("portal_token")
       .notNull()

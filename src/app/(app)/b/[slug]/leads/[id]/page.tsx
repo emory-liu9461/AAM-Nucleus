@@ -67,7 +67,7 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
   };
   const canQuote = can(user, "view_financials");
   const leadQuotes = canQuote ? await db.select().from(schema.quotes).where(eq(schema.quotes.leadId, lead.id)).orderBy(desc(schema.quotes.createdAt)) : [];
-  const [job] = await db.select({ id: jobs.id, name: jobs.name, status: jobs.status }).from(jobs).where(eq(jobs.leadId, lead.id));
+  const [job] = await db.select({ id: jobs.id, name: jobs.name, status: jobs.status, closeout: jobs.closeout }).from(jobs).where(eq(jobs.leadId, lead.id));
   const others = await db.select({ id: leads.id, title: leads.title, number: leads.number, stage: leads.stage, createdAt: leads.createdAt }).from(leads).where(and(eq(leads.contactId, c.id), eq(leads.businessId, b.id)));
   // Site visits (and job work) with who's going, and the crew to pick from.
   const visits = await db
@@ -102,7 +102,7 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
   const preferredReply = lastIn ? replyOptions.find(([v]) => v.endsWith(`:${lastIn.conversationId}`))?.[0] : undefined;
   const sentQuote = leadQuotes.find((q) => q.status === "sent");
   // Accepted but no live job (made before every accept got a job, or cancelled since).
-  const strandedQuote = leadQuotes.find((q) => q.status === "accepted" && !q.revisesJob && (!job || job.status === "cancelled"));
+  const strandedQuote = leadQuotes.find((q) => q.status === "accepted" && !q.revisesJob && (!job || (job.status === "cancelled" && !job.closeout)));
   // Only this job's conversation: messages filed under this lead (or its job), plus untagged texts, emails and
   // calls when this is the person's current open request with this business (the same rule as Messages).
   const convLeadOf = new Map(threads.map((t) => [t.id, t.leadId]));

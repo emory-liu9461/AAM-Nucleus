@@ -27,6 +27,8 @@ import { daysText, quoteDays } from "@/lib/quote-math";
 import { markScheduleConfirmed, saveJobPrefs, sendScheduleToCustomer, startOnPreferred } from "@/app/schedule-actions";
 import { changeOrdersForJob } from "@/lib/change-orders";
 import { JobSetup } from "@/components/JobSetup";
+import { JobCloseout } from "@/components/JobCloseout";
+import { closeoutFigures } from "@/lib/closeout";
 import { setupSteps } from "@/lib/job-setup";
 import { JobWindowForm } from "@/components/JobWindowForm";
 import { canPlan, managersOf } from "@/lib/field";
@@ -129,6 +131,9 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
       confirmed={{ by: job.confirmedById ? people.get(job.confirmedById) ?? null : null, note: job.confirmNote, when: job.confirmedAt ? job.confirmedAt.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null }} />
   );
 
+  // Close-out (the customer cancelled part way): for people who see the money.
+  const closeFig = can(user, "view_financials") && (job.closeout || job.status === "scheduled" || job.status === "in_progress") ? await closeoutFigures(job) : null;
+  const closeInv = job.closeout?.agreedInvoiceId ? (await db.select({ n: schema.invoices.number }).from(schema.invoices).where(eq(schema.invoices.id, job.closeout.agreedInvoiceId)))[0]?.n ?? null : null;
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -150,6 +155,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
         </div>
       </div>
 
+      {closeFig && <JobCloseout slug={b.slug} job={job} f={closeFig} tz={businessTz(b)} invoiceNumber={closeInv} />}
       {job.status === "scheduled" && <JobSetup steps={setupSteps(job, { crew: setupCrew, tasks: gaps.filled ? gaps.total : 0 }, `/b/${b.slug}/jobs/${job.id}`)} />}
 
       <details className="card" id="customer-view" data-customer-view>

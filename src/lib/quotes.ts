@@ -86,12 +86,12 @@ export async function nextQuoteNumber(b: Business) {
 export async function winLead(b: Business, leadId: string, opts: { userId?: string | null; managerId?: string | null; contractValue?: number; estimatedCost?: number } = {}) {
   const [lead] = await db.update(leads).set({ stage: "won", closedAt: new Date(), reopenedAt: null, ...(opts.contractValue ? { estimatedValue: opts.contractValue } : {}) }).where(and(eq(leads.id, leadId), eq(leads.businessId, b.id))).returning();
   if (!lead) return null;
-  const [existing] = await db.select({ id: jobs.id, status: jobs.status }).from(jobs).where(eq(jobs.leadId, lead.id)).orderBy(desc(jobs.createdAt)).limit(1);
+  const [existing] = await db.select({ id: jobs.id, status: jobs.status, closeout: jobs.closeout }).from(jobs).where(eq(jobs.leadId, lead.id)).orderBy(desc(jobs.createdAt)).limit(1);
   if (existing) {
     // Winning it again brings back a job that was cancelled (it would otherwise stay hidden from the Jobs list).
     await db
       .update(jobs)
-      .set({ ...(opts.contractValue ? { contractValue: opts.contractValue } : {}), ...(opts.estimatedCost ? { estimatedCost: opts.estimatedCost } : {}), ...(existing.status === "cancelled" ? { status: "scheduled" as const } : {}) })
+      .set({ ...(opts.contractValue ? { contractValue: opts.contractValue } : {}), ...(opts.estimatedCost ? { estimatedCost: opts.estimatedCost } : {}), ...(existing.status === "cancelled" ? { status: "scheduled" as const, closeout: null } : {}) })
       .where(eq(jobs.id, existing.id));
     return existing.id;
   }
@@ -184,8 +184,8 @@ export async function jobForQuote(b: Business, q: Quote): Promise<string> {
  */
 export async function repairAcceptedQuote(b: Business, q: Quote) {
   if (q.status !== "accepted" || q.revisesJob) return q.jobId;
-  const [j] = q.jobId ? await db.select({ id: jobs.id, status: jobs.status }).from(jobs).where(eq(jobs.id, q.jobId)) : [];
-  if (j && j.status !== "cancelled") return j.id;
+  const [j] = q.jobId ? await db.select({ id: jobs.id, status: jobs.status, closeout: jobs.closeout }).from(jobs).where(eq(jobs.id, q.jobId)) : [];
+  if (j && (j.status !== "cancelled" || j.closeout)) return j.id; // closed out on purpose: leave it
   if (j) {
     await db.update(jobs).set({ status: "scheduled" }).where(eq(jobs.id, j.id));
     return j.id;

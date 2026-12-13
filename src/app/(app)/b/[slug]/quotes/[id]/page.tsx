@@ -56,8 +56,8 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   const jobForLead = q.status === "accepted" && !q.jobId && q.leadId ? (await db.select({ id: schema.jobs.id }).from(schema.jobs).where(eq(schema.jobs.leadId, q.leadId)).limit(1))[0] : undefined;
 
   // An accepted quote should always have a live job; offer to make (or bring back) one if it doesn't.
-  const ownJob = q.status === "accepted" && !q.revisesJob ? (q.jobId ? (await db.select({ id: schema.jobs.id, status: schema.jobs.status }).from(schema.jobs).where(eq(schema.jobs.id, q.jobId)))[0] : undefined) : undefined;
-  const jobMissing = q.status === "accepted" && !q.revisesJob && (!ownJob || ownJob.status === "cancelled");
+  const ownJob = q.status === "accepted" && !q.revisesJob ? (q.jobId ? (await db.select({ id: schema.jobs.id, status: schema.jobs.status, closeout: schema.jobs.closeout }).from(schema.jobs).where(eq(schema.jobs.id, q.jobId)))[0] : undefined) : undefined;
+  const jobMissing = q.status === "accepted" && !q.revisesJob && (!ownJob || (ownJob.status === "cancelled" && !ownJob.closeout));
   return (
     <div className="space-y-5">
       {jobMissing && (

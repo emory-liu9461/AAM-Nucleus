@@ -136,6 +136,18 @@ Flow: **Draft → Approved** (an owner or manager approves; editing an approved 
 
 **Who can send quotes:** only people with **Can send quotes to customers** ticked in **Team** (owners have it by default; staff never do). Everyone else can build and approve quotes but sees no Send button or customer link, just who can send. Sending asks first ("Send quote Q-1001 for $1,940.12 to Ola Newform?"), the customer's link only works once a quote is sent, and Nucleus won't let you remove the last person who can send.
 
+### Closing out a job the customer cancelled
+When a customer cancels part way (after accepting the quote, after the schedule is set or confirmed, or during the work), **🛑 Customer cancelled? Close out this job** on the job page (owners and managers) closes it out. It shows where the job is, the contract, what's been collected, what's billed but unpaid and what isn't billed yet, and states: *any amounts collected to date are treated as earned and are not refunded; any remaining unsettled balance has to be agreed with the customer.* Ticking that is required.
+
+Closing out:
+- cancels the crew's bookings still to come (with calendar cancellations) and keeps past ones for job costing;
+- can void the unpaid bills (on by default), since the balance is settled by agreement instead;
+- settles the balance now (nothing more owed, or an agreed amount billed on a new invoice, due on receipt) or leaves it **to be agreed**;
+- can text or email the customer that the project is closed, with what was kept and the balance;
+- marks the job Cancelled, with a close-out record (who, when, why, the phase, the money) and a note in the team chat.
+
+A job with a balance still to agree is flagged on the Jobs list ("balance to agree") and its page has **Record the agreed balance** (0 if nothing more is owed; any amount is billed). A closed-out job isn't treated as a lost job by the accepted-quote check; if the customer accepts a new quote on the same request later, the job comes back.
+
 ### Every accepted quote has a job
 Accepting a quote always leaves a live job: the request's job (made, or brought back if it was cancelled), or, for a quote with no request, a job made straight from the quote. If a quote is accepted but its job is missing or cancelled, the quote page and the request's page say so, with **Create the job** (or **Bring the job back**), which makes or restores it, links the quote and opens the job.
 

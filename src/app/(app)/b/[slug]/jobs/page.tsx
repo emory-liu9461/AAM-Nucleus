@@ -99,6 +99,11 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
                     {job.paidAt ? "✓ Fully paid" : Number(invoiced) - Number(paid) > 0 ? `${fmtMoney(Number(invoiced) - Number(paid))} owing` : "Not all billed yet"}
                   </span>
                 )}
+                {job.closeout && (
+                  <span className={`text-xs font-medium ${job.closeout.balance === "to_agree" ? "text-bad" : "text-muted"}`} data-closeout-row={job.closeout.balance}>
+                    🛑 Customer cancelled{job.closeout.balance === "to_agree" ? " · balance to agree" : ""}
+                  </span>
+                )}
                 {money && <span className="text-sm">{fmtMoney(job.contractValue)}</span>}
                 {money && <span className="text-xs text-muted">Billed {fmtMoney(Number(invoiced))} · Paid {fmtMoney(Number(paid))} · Margin {pct(margin)}{job.actualCost ? "" : " (est.)"}</span>}
                 {!money && (job.startDate || job.endDate) && <span className="text-xs text-muted">{job.startDate ?? "?"} → {job.endDate ?? "?"}</span>}
