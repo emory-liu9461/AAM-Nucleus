@@ -19,6 +19,7 @@ import { notify } from "@/lib/alerts";
 import { greetingName, isPlaceholderTitle, shownTitle, takeName } from "@/lib/names";
 import { syncJobPaid } from "@/lib/job-paid";
 import { prefsFrom } from "@/lib/schedule-confirm";
+import { geocode, travelTo } from "@/lib/maps";
 
 // Quotes show costs and margins, so only owners and managers build, approve and send them.
 const { quotes, leads, contacts, businesses } = schema;
@@ -256,6 +257,9 @@ export async function saveQuoteSettings(slug: string, _: FormState, form: FormDa
   const s: QuoteSettings = {
     hourlyCost: num("hourlyCost", 1000),
     perKm: num("perKm", 20),
+    fuelUse: num("fuelUse", 100),
+    fuelPrice: num("fuelPrice", 20),
+    ...(await startPoint(b.quoteSettings ?? {}, String(form.get("startAddress") ?? ""))),
     paymentPlan: PAYMENT_PRESETS.find(([name]) => name === String(form.get("paymentPreset")))?.[1],
     travelMinutes: num("travelMinutes", 600),
     marginPercent: num("marginPercent", 90),
@@ -265,7 +269,36 @@ export async function saveQuoteSettings(slug: string, _: FormState, form: FormDa
   };
   await db.update(businesses).set({ quoteSettings: s }).where(eq(businesses.id, b.id));
   refresh(slug);
+  if (s.startAddress && s.startLat == null) return { ok: `Saved, but "${s.startAddress}" wasn't found on the map, so distances can't be worked out yet. Try the full street address with the town.` };
   return { ok: "Saved. New quotes use these defaults." };
+}
+
+/** The starting location: looked up on the map only when the address changes. */
+async function startPoint(old: QuoteSettings, raw: string): Promise<Pick<QuoteSettings, "startAddress" | "startLat" | "startLng">> {
+  const startAddress = raw.trim().slice(0, 300);
+  if (!startAddress) return {};
+  if (startAddress === old.startAddress && old.startLat != null) return { startAddress, startLat: old.startLat, startLng: old.startLng };
+  const pt = await geocode(startAddress).catch(() => null);
+  return pt ? { startAddress, startLat: pt.lat, startLng: pt.lng } : { startAddress };
+}
+
+/**
+ * Distance and driving time from the starting location to a job address, for a quote's travel.
+ * Saves the address on the customer when they have none.
+ */
+export async function travelEstimate(slug: string, quoteId: string, address: string): Promise<{ km: number; minutes: number; source: string; to: string } | { error: string }> {
+  const { business: b } = await requireBusiness(slug, "view_financials");
+  const [q] = await db.select().from(quotes).where(and(eq(quotes.id, quoteId), eq(quotes.businessId, b.id)));
+  if (!q) return { error: "Quote not found." };
+  const addr = address.trim().slice(0, 300);
+  if (addr.length < 4) return { error: "Enter the job address first." };
+  const s = quoteSettings(b);
+  const r = await travelTo({ address: s.startAddress ?? "", lat: s.startLat ?? null, lng: s.startLng ?? null }, addr);
+  if ("error" in r) return r;
+  if (q.contactId) {
+    await db.update(contacts).set({ address: addr }).where(and(eq(contacts.id, q.contactId), eq(contacts.businessId, b.id), sql`coalesce(${contacts.address}, '') = ''`));
+  }
+  return { km: r.km, minutes: r.minutes, source: r.source, to: addr };
 }
 
 /**

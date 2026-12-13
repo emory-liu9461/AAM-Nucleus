@@ -57,7 +57,12 @@ export function quoteSettings(b: Pick<Business, "quoteSettings" | "trade">) {
   const q: QuoteSettings = b.quoteSettings ?? {};
   return {
     hourlyCost: q.hourlyCost ?? 35,
-    perKm: q.perKm ?? 0.7,
+    perKm: q.perKm ?? 0.35, // wear, insurance and payments; fuel is separate
+    fuelUse: q.fuelUse ?? 13, // L/100 km, a work van
+    fuelPrice: q.fuelPrice ?? 1.55, // $/L
+    startAddress: q.startAddress ?? "",
+    startLat: q.startLat ?? null,
+    startLng: q.startLng ?? null,
     paymentPlan: q.paymentPlan?.stages?.length ? q.paymentPlan : DEFAULT_PAYMENT_PLAN,
     travelMinutes: q.travelMinutes ?? 30,
     marginPercent: q.marginPercent ?? 30,

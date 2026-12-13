@@ -46,7 +46,8 @@ export function QuoteForm({
         <label className="field">Name *<input className="input" name="name" autoComplete="name" required /></label>
         <label className="field">Phone<input className="input" name="phone" type="tel" autoComplete="tel" /></label>
         <label className="field sm:col-span-2">Email<input className="input" name="email" type="email" autoComplete="email" /></label>
-        <label className="field sm:col-span-2">Project address<input className="input" name="address" autoComplete="street-address" /></label>
+        <label className="field">Project address *<input className="input" name="address" autoComplete="street-address" required placeholder="Street address" /></label>
+        <label className="field">Town / city *<input className="input" name="city" autoComplete="address-level2" required /></label>
         <label className="field sm:col-span-2">
           What do you need?
           {services.length ? (

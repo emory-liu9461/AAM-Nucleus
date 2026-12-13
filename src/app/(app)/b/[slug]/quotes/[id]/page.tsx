@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { approveQuote, deleteQuote, invoicePayment, markQuoteSent, reopenQuote, saveQuote, sendQuote } from "@/app/quote-actions";
+import { approveQuote, deleteQuote, invoicePayment, markQuoteSent, reopenQuote, saveQuote, sendQuote, travelEstimate } from "@/app/quote-actions";
 import { ActionForm } from "@/components/ActionForm";
 import { Badge } from "@/components/Badge";
 import { CopyField } from "@/components/CopyField";
@@ -201,7 +201,9 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
         }}
         payWays={joinWays(paymentWays(b, cardPaymentsOn(b)))}
         hourlyCost={s.hourlyCost}
-        travelDefaults={{ perKm: s.perKm, minutes: s.travelMinutes }}
+        travelDefaults={{ perKm: s.perKm, minutes: s.travelMinutes, fuelUse: s.fuelUse ?? 0, fuelPrice: s.fuelPrice ?? 0, hasStart: Boolean(s.startAddress), settingsHref: `/b/${b.slug}/settings#quotes` }}
+        jobAddress={[c.address, c.city, c.state].filter(Boolean).join(", ")}
+        estimateTravel={editable ? travelEstimate.bind(null, b.slug, q.id) : undefined}
         priceList={s.materials ?? []}
         taxRate={Number(b.taxRate ?? 0)}
         taxLabel={b.taxLabel || "Tax"}

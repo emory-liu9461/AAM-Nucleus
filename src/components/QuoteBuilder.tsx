@@ -25,7 +25,9 @@ type Props = {
   };
   payWays?: string; // how customers can pay, e.g. "card, e-Transfer or cheque"
   hourlyCost: number;
-  travelDefaults: { perKm: number; minutes: number };
+  travelDefaults: { perKm: number; minutes: number; fuelUse?: number; fuelPrice?: number; hasStart?: boolean; settingsHref?: string };
+  jobAddress?: string; // the customer's address, to measure the drive to
+  estimateTravel?: (address: string) => Promise<{ km: number; minutes: number; source: string; to: string } | { error: string }>;
   priceList: { name: string; unit: string; unitCost: number }[];
   taxRate: number;
   taxLabel: string;
@@ -35,7 +37,7 @@ type Props = {
 const fmt = (c: number) => new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(c / 100);
 const lineFmt = (d: number) => new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(d);
 
-export function QuoteBuilder({ action, editable, initial, hourlyCost, travelDefaults, priceList, taxRate, taxLabel, payWays, scopeSuggested }: Props) {
+export function QuoteBuilder({ action, editable, initial, hourlyCost, travelDefaults, priceList, taxRate, taxLabel, payWays, scopeSuggested, jobAddress, estimateTravel }: Props) {
   const [state, formAction, pending] = useActionState(action, null);
   const [title, setTitle] = useState(initial.title);
   const [scope, setScope] = useState(initial.scope);
@@ -51,6 +53,9 @@ export function QuoteBuilder({ action, editable, initial, hourlyCost, travelDefa
   const [validUntil, setValidUntil] = useState(initial.validUntil);
   const [plan, setPlan] = useState<QuotePaymentPlan>(initial.paymentPlan);
   const [days, setDays] = useState(initial.estimatedDays);
+  const [address, setAddress] = useState(initial.items.travel?.to || jobAddress || "");
+  const [measuring, setMeasuring] = useState(false);
+  const [measureMsg, setMeasureMsg] = useState<{ ok?: string; error?: string } | null>(null);
 
   const items = { labour, materials, other, travel };
   const t = useMemo(
@@ -62,7 +67,27 @@ export function QuoteBuilder({ action, editable, initial, hourlyCost, travelDefa
   // A first guess at the trips: one a day for the on-site work, with the biggest crew.
   const addTravel = () => {
     const crew = Math.max(1, ...labour.map((l) => l.workers || 1));
-    setTravel({ trips: Math.max(1, Math.ceil(t.onSiteHours / (crew * 8))), workers: crew, minutes: travelDefaults.minutes, km: 15, perKm: travelDefaults.perKm, rate: hourlyCost });
+    const base: QuoteTravel = { trips: Math.max(1, Math.ceil(t.onSiteHours / (crew * 8))), workers: crew, minutes: travelDefaults.minutes, km: 15, perKm: travelDefaults.perKm, rate: hourlyCost, fuelUse: travelDefaults.fuelUse ?? 0, fuelPrice: travelDefaults.fuelPrice ?? 0 };
+    setTravel(base);
+    if (address.trim() && travelDefaults.hasStart) measure(base);
+  };
+  // Distance and driving time from the starting location to the job address (each way).
+  const measure = async (onto?: QuoteTravel) => {
+    if (!estimateTravel) return;
+    setMeasuring(true);
+    setMeasureMsg(null);
+    try {
+      const r = await estimateTravel(address);
+      if ("error" in r) setMeasureMsg({ error: r.error });
+      else {
+        const patch = { km: r.km, minutes: r.minutes, to: r.to, source: r.source };
+        setTravel((cur) => ({ ...(cur ?? onto!), ...patch }));
+        setMeasureMsg({ ok: `${r.km} km and about ${r.minutes} min each way${r.source === "straight line" ? " (estimated from the straight-line distance; the route service didn't answer)" : r.source === "google" ? " (Google Maps)" : " (OpenStreetMap)"}.` });
+      }
+    } catch {
+      setMeasureMsg({ error: "Couldn't work out the distance. Type the km and minutes instead." });
+    }
+    setMeasuring(false);
   };
   const suggested = suggestDays({ labour });
   const pays = paymentSchedule(t.total, plan);
@@ -118,16 +143,41 @@ export function QuoteBuilder({ action, editable, initial, hourlyCost, travelDefa
             </>
           ) : (
             <>
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-end gap-2">
+                  <label className="field min-w-[14rem] flex-1">Job address
+                    <input className="input" aria-label="Job address" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Street, town" maxLength={300} disabled={ro} data-job-address />
+                  </label>
+                  {editable && estimateTravel && (
+                    <button type="button" className="btn-ghost text-sm" onClick={() => measure()} disabled={measuring || !address.trim() || !travelDefaults.hasStart} data-measure>
+                      {measuring ? "Measuring…" : "📍 Calculate distance"}
+                    </button>
+                  )}
+                </div>
+                {editable && !travelDefaults.hasStart && (
+                  <p className="text-xs text-warn" data-no-start>Set your starting location in <a className="underline" href={travelDefaults.settingsHref ?? "#"}>Settings → Quotes</a> to work out the km and driving time from the address.</p>
+                )}
+                {measureMsg?.ok && <p className="text-xs text-good" data-measure-ok>📍 {measureMsg.ok}</p>}
+                {measureMsg?.error && <p className="text-xs text-bad" data-measure-error>{measureMsg.error}</p>}
+                {!measureMsg && travel.to && travel.source && <p className="text-xs text-muted">Measured to {travel.to} ({travel.source === "google" ? "Google Maps" : travel.source === "osm" ? "OpenStreetMap" : "straight-line estimate"}).</p>}
+              </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 <label className="field">Round trips<input className="input" aria-label="Round trips" type="number" min={1} step={1} value={travel.trips} onChange={(e) => setT({ trips: Number(e.target.value) })} disabled={ro} /></label>
                 <label className="field">Workers each trip<input className="input" aria-label="Workers each trip" type="number" min={1} step={1} value={travel.workers} onChange={(e) => setT({ workers: Number(e.target.value) })} disabled={ro} /></label>
                 <label className="field">Minutes each way<input className="input" aria-label="Minutes each way" type="number" min={0} step={5} value={travel.minutes} onChange={(e) => setT({ minutes: Number(e.target.value) })} disabled={ro} /></label>
-                <label className="field">km each way<input className="input" aria-label="km each way" type="number" min={0} step={1} value={travel.km} onChange={(e) => setT({ km: Number(e.target.value) })} disabled={ro} /></label>
-                <label className="field">Vehicle $ per km<input className="input" aria-label="Vehicle cost per km" type="number" min={0} step={0.01} value={travel.perKm} onChange={(e) => setT({ perKm: Number(e.target.value) })} disabled={ro} /></label>
+                <label className="field">km each way<input className="input" aria-label="km each way" type="number" min={0} step={0.1} value={travel.km} onChange={(e) => setT({ km: Number(e.target.value), source: undefined })} disabled={ro} /></label>
+                <label className="field">Vehicle $ per km (not fuel)<input className="input" aria-label="Vehicle cost per km" type="number" min={0} step={0.01} value={travel.perKm} onChange={(e) => setT({ perKm: Number(e.target.value) })} disabled={ro} /></label>
                 <label className="field">Cost / worker-hour<input className="input" aria-label="Travel cost per worker-hour" type="number" min={0} step={0.5} value={travel.rate} onChange={(e) => setT({ rate: Number(e.target.value) })} disabled={ro} /></label>
+                <label className="field">Fuel use (L / 100 km)<input className="input" aria-label="Fuel use" type="number" min={0} step={0.1} value={travel.fuelUse ?? 0} onChange={(e) => setT({ fuelUse: Number(e.target.value) })} disabled={ro} /></label>
+                <label className="field">Fuel $ per litre<input className="input" aria-label="Fuel price" type="number" min={0} step={0.01} value={travel.fuelPrice ?? 0} onChange={(e) => setT({ fuelPrice: Number(e.target.value) })} disabled={ro} /></label>
+              </div>
+              <div className="rounded-md border border-line text-sm" data-travel-breakdown>
+                <div className="flex justify-between gap-2 px-3 py-1.5"><span>Driving time (labour): {travel.trips} × 2 × {travel.minutes} min × {travel.workers} worker{travel.workers === 1 ? "" : "s"} = {hrs(tr.hours)}</span><span data-travel-labour>{lineFmt(tr.time)}</span></div>
+                <div className="flex justify-between gap-2 border-t border-line px-3 py-1.5"><span>Vehicle: {Math.round(tr.km * 10) / 10} km × {lineFmt(travel.perKm)}</span><span data-travel-wear>{lineFmt(tr.wear)}</span></div>
+                <div className="flex justify-between gap-2 border-t border-line px-3 py-1.5"><span>Fuel: {Math.round(tr.litres * 10) / 10} L × {lineFmt(travel.fuelPrice ?? 0)}</span><span data-travel-fuel>{lineFmt(tr.fuel)}</span></div>
               </div>
               <p className="text-sm" data-travel>
-                {hrs(tr.hours)} of crew travel time ({lineFmt(tr.time)}) + {Math.round(tr.km)} km driven ({lineFmt(tr.vehicle)}) = <b>{lineFmt(tr.time + tr.vehicle)}</b>
+                {hrs(tr.hours)} of crew travel time ({lineFmt(tr.time)}) + {Math.round(tr.km)} km driven ({lineFmt(tr.wear)} vehicle + {lineFmt(tr.fuel)} fuel) = <b>{lineFmt(tr.time + tr.vehicle)}</b>
               </p>
             </>
           )}

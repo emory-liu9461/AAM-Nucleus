@@ -732,7 +732,18 @@ export const quotes = pgTable(
 );
 
 export type LabourKind = "work" | "setup" | "prep" | "pickup" | "cleanup" | "other";
-export type QuoteTravel = { trips: number; workers: number; minutes: number; km: number; perKm: number; rate: number }; // round trips; minutes and km each way; dollars
+export type QuoteTravel = {
+  trips: number; // round trips
+  workers: number;
+  minutes: number; // driving time each way
+  km: number; // each way
+  perKm: number; // vehicle cost per km, not counting fuel (wear, insurance, payments), dollars
+  rate: number; // crew cost per hour while driving, dollars
+  fuelUse?: number; // litres per 100 km
+  fuelPrice?: number; // dollars per litre
+  to?: string; // the job address the distance was worked out for
+  source?: string; // how: "google", "osm", "straight line" or "" when typed in
+};
 export type QuoteItems = {
   labour: { description: string; workers: number; hours: number; rate: number; kind?: LabourKind }[]; // rate = cost per worker-hour, dollars
   materials: { name: string; unit: string; qty: number; unitCost: number }[]; // dollars
@@ -744,7 +755,12 @@ export type QuotePaymentPlan = { stages: { label: string; percent: number; when:
 export type QuoteSettings = {
   paymentPlan?: QuotePaymentPlan; // the default for new quotes
   hourlyCost?: number; // default cost per worker-hour, dollars
-  perKm?: number; // vehicle cost per km, dollars
+  perKm?: number; // vehicle cost per km, not counting fuel (wear, insurance, payments), dollars
+  fuelUse?: number; // litres per 100 km
+  fuelPrice?: number; // dollars per litre
+  startAddress?: string; // where the crew leaves from (the shop or yard), for distances
+  startLat?: number | null;
+  startLng?: number | null;
   travelMinutes?: number; // usual drive to a job, each way
   marginPercent?: number; // default profit margin, % of the price
   materials?: { name: string; unit: string; unitCost: number }[];

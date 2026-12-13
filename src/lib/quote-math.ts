@@ -37,10 +37,14 @@ export const kindOf = (l: { kind?: LabourKind }) => l.kind ?? "work";
 
 /** Travel time and vehicle cost (dollars) and hours for a quote's travel. */
 export function travelTotals(t: QuoteTravel | null | undefined) {
-  if (!t) return { hours: 0, time: 0, vehicle: 0, km: 0 };
+  if (!t) return { hours: 0, time: 0, vehicle: 0, fuel: 0, wear: 0, litres: 0, km: 0 };
   const hours = n(t.trips) * Math.max(1, n(t.workers)) * ((n(t.minutes) * 2) / 60);
   const km = n(t.trips) * n(t.km) * 2;
-  return { hours, time: hours * n(t.rate), vehicle: km * n(t.perKm), km };
+  const litres = (km * n(t.fuelUse)) / 100;
+  const fuel = litres * n(t.fuelPrice);
+  const wear = km * n(t.perKm);
+  // vehicle = wear + fuel: everything the truck costs for the trips.
+  return { hours, time: hours * n(t.rate), vehicle: wear + fuel, fuel, wear, litres, km };
 }
 
 /**
@@ -83,6 +87,9 @@ export function quoteTotals(items: QuoteItems, p: Pricing) {
     travel: cents(travel),
     travelTime: cents(tr.time),
     vehicle: cents(tr.vehicle),
+    fuel: cents(tr.fuel),
+    wear: cents(tr.wear),
+    litres: tr.litres,
     travelHours: tr.hours,
     travelKm: tr.km,
     byKind, // worker-hours per kind of labour (travel not included)
@@ -114,7 +121,10 @@ export function cleanItems(raw: unknown): QuoteItems {
     materials: (Array.isArray(r.materials) ? r.materials : []).slice(0, 60).map((m) => ({ name: str(m.name), unit: str(m.unit, 30), qty: num(m.qty, 1e6), unitCost: num(m.unitCost, 1e6) })).filter((m) => m.name || m.qty),
     other: (Array.isArray(r.other) ? r.other : []).slice(0, 20).map((o) => ({ description: str(o.description), amount: num(o.amount) })).filter((o) => o.description || o.amount),
     travel: r.travel && typeof r.travel === "object" && n(r.travel.trips) > 0
-      ? { trips: Math.round(num(r.travel.trips, 365)), workers: Math.max(1, Math.round(num(r.travel.workers, 100)) || 1), minutes: num(r.travel.minutes, 600), km: num(r.travel.km, 2000), perKm: num(r.travel.perKm, 20), rate: num(r.travel.rate, 1000) }
+      ? {
+          trips: Math.round(num(r.travel.trips, 365)), workers: Math.max(1, Math.round(num(r.travel.workers, 100)) || 1), minutes: num(r.travel.minutes, 600), km: num(r.travel.km, 2000), perKm: num(r.travel.perKm, 20), rate: num(r.travel.rate, 1000),
+          fuelUse: num(r.travel.fuelUse, 100), fuelPrice: num(r.travel.fuelPrice, 20), to: str(r.travel.to, 300), source: str(r.travel.source, 30),
+        }
       : null,
   };
 }

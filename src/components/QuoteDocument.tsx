@@ -98,11 +98,12 @@ export function QuoteDocument({ q, b, c, variant, logo, terms }: { q: Quote; b: 
           />
           {q.items.travel && (
             <Table
-              title={`Travel · ${q.items.travel.trips} round trip${q.items.travel.trips === 1 ? "" : "s"}, ${q.items.travel.minutes} min and ${q.items.travel.km} km each way`}
+              title={`Travel · ${q.items.travel.trips} round trip${q.items.travel.trips === 1 ? "" : "s"}, ${q.items.travel.minutes} min and ${q.items.travel.km} km each way${q.items.travel.to ? ` to ${q.items.travel.to}` : ""}`}
               head={["", "Quantity", "Rate", "Cost"]}
               rows={[
                 ["Crew time", `${hrs(t.travelHours)} (${q.items.travel.workers} worker${q.items.travel.workers === 1 ? "" : "s"})`, `${d(q.items.travel.rate)}/h`, moneyExact(t.travelTime)],
-                ["Vehicle", `${Math.round(t.travelKm)} km`, `${d(q.items.travel.perKm)}/km`, moneyExact(t.vehicle)],
+                ["Vehicle", `${Math.round(t.travelKm)} km`, `${d(q.items.travel.perKm)}/km`, moneyExact(t.wear)],
+                ...(t.fuel > 0 ? [["Fuel", `${Math.round(t.litres * 10) / 10} L (${q.items.travel.fuelUse} L/100 km)`, `${d(q.items.travel.fuelPrice ?? 0)}/L`, moneyExact(t.fuel)]] : []),
               ]}
               total={moneyExact(t.travel)}
             />
