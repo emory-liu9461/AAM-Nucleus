@@ -41,7 +41,7 @@ export default async function ContactProfile({ params }: { params: Promise<{ slu
     referralLink(b, c),
     rewardsFor(c.id),
     db.select({ n: sql<number>`count(*)::int` }).from(schema.leads).where(eq(schema.leads.referredById, c.id)),
-    db.select().from(schema.reviewRequests).where(and(eq(schema.reviewRequests.contactId, c.id), sql`${schema.reviewRequests.ratedAt} is not null`)),
+    db.select().from(schema.reviewRequests).where(and(eq(schema.reviewRequests.contactId, c.id), sql`(${schema.reviewRequests.ratedAt} is not null or ${schema.reviewRequests.sites} is not null)`)),
   ]);
   const tz = businessTz(b);
 
@@ -157,9 +157,13 @@ export default async function ContactProfile({ params }: { params: Promise<{ slu
               ))}
             </ul>
           )}
-          {reviews.map((r) => (
+          {reviews.map((r) => r.ratedAt ? (
             <p key={r.id} className="text-xs" data-contact-review={r.rating}>
-              <span className="text-amber-500">{"★".repeat(r.rating ?? 0)}{"☆".repeat(5 - (r.rating ?? 0))}</span> {r.ratedAt ? fmtDate(r.ratedAt) : ""}{r.comment ? <> · “{r.comment}”</> : null}
+              <span className="text-amber-500">{"★".repeat(r.rating ?? 0)}{"☆".repeat(5 - (r.rating ?? 0))}</span> {fmtDate(r.ratedAt)}{r.comment ? <> · “{r.comment}”</> : null}
+            </p>
+          ) : (
+            <p key={r.id} className="text-xs" data-contact-review-sites={r.sites ?? ""}>
+              Went to review you on <b>{(r.sites ?? "").split(",").map((x) => (x === "facebook" ? "Facebook" : "Google")).join(" and ")}</b>{r.clickedAt ? ` · ${fmtDate(r.clickedAt)}` : ""}
             </p>
           ))}
         </section>

@@ -16,12 +16,34 @@ import { greetingName } from "./names";
 export const DEFAULT_REVIEW_MESSAGE =
   "Hi {name}, thanks for choosing {business}! If you were happy with the work, would you leave us a quick review? It really helps a local business: {link}";
 
-export function reviewSettings(b: Pick<Business, "reviewSettings">) {
-  const r: ReviewSettings = b.reviewSettings ?? {};
-  return { enabled: r.enabled ?? false, link: r.link ?? "", sms: r.sms ?? true, email: r.email ?? true, message: r.message || DEFAULT_REVIEW_MESSAGE, reminderDays: r.reminderDays ?? 3 };
+export type ReviewSite = { key: "google" | "facebook"; label: string; url: string };
+
+/** The connected Facebook Page's reviews tab, used when no Facebook review link is saved. */
+export function pageReviewsUrl(b: Pick<Business, "metaSettings">) {
+  const id = b.metaSettings?.pageId;
+  return id && /^\d+$/.test(id) ? `https://www.facebook.com/${id}/reviews` : "";
 }
 
-const appUrl = () => process.env.APP_URL?.replace(/\/$/, "") ?? "";
+export function reviewSettings(b: Pick<Business, "reviewSettings" | "metaSettings">) {
+  const r: ReviewSettings = b.reviewSettings ?? {};
+  const link = r.link ?? "";
+  const facebook = r.facebookLink || pageReviewsUrl(b);
+  // Where customers can leave a public review: Google first, then Facebook.
+  const sites: ReviewSite[] = [
+    ...(link ? [{ key: "google" as const, label: /google|g\.page/i.test(link) ? "Google" : "our review page", url: link }] : []),
+    ...(facebook ? [{ key: "facebook" as const, label: "Facebook", url: facebook }] : []),
+  ];
+  return { enabled: r.enabled ?? false, link, facebook, sites, sms: r.sms ?? true, email: r.email ?? true, message: r.message || DEFAULT_REVIEW_MESSAGE, reminderDays: r.reminderDays ?? 3 };
+}
+
+/** The link sent to the customer: our tracked /r page (it offers each review site), or straight to the first site. */
+export function reviewLinkFor(s: ReturnType<typeof reviewSettings>, token: string) {
+  return appUrl() ? `${appUrl()}/r/${token}` : s.sites[0]?.url ?? "";
+}
+
+function appUrl() {
+  return process.env.APP_URL?.replace(/\/$/, "") ?? "";
+}
 
 function fill(template: string, b: Business, firstName: string, link: string) {
   return template.replace(/\{name\}/g, greetingName({ firstName })).replace(/\{business\}/g, b.name).replace(/\{link\}/g, link);
@@ -46,7 +68,7 @@ async function deliver(b: Business, contact: typeof schema.contacts.$inferSelect
 export async function sendReviewRequest(b: Business, jobId: string, opts: { force?: boolean } = {}) {
   const s = reviewSettings(b);
   // With no review page set, the link opens our own page (stars and a comment); that needs the app's address.
-  if (!s.link && !appUrl()) return { error: "Add your review link in Settings → Review requests first." };
+  if (!s.sites.length && !appUrl()) return { error: "Add your review link in Settings → Review requests first." };
   if (!s.enabled && !opts.force) return { error: "Review requests are off." };
   const [job] = await db.select().from(schema.jobs).where(and(eq(schema.jobs.id, jobId), eq(schema.jobs.businessId, b.id)));
   if (!job) return { error: "Job not found" };
@@ -56,7 +78,7 @@ export async function sendReviewRequest(b: Business, jobId: string, opts: { forc
   if (!contact) return { error: "This job has no customer contact." };
   if (!contact.email && !contact.phone) return { error: "The customer has no phone or email." };
   const token = existing?.token ?? randomBytes(9).toString("base64url");
-  const link = appUrl() ? `${appUrl()}/r/${token}` : s.link;
+  const link = reviewLinkFor(s, token);
   const used = await deliver(b, contact, fill(s.message, b, contact.firstName, link), `How did we do? · ${b.name}`);
   if (!used.length) return { error: "Couldn't send: the customer can't be reached by text or email with the current setup (Twilio/Postmark, or they opted out)." };
   if (existing) {
@@ -65,6 +87,17 @@ export async function sendReviewRequest(b: Business, jobId: string, opts: { forc
     await db.insert(schema.reviewRequests).values({ businessId: b.id, jobId: job.id, contactId: contact.id, token, channels: used.join(",") });
   }
   return { ok: true, channels: used };
+}
+
+/** Note that the customer went on to a review site (and count it as a click). */
+export async function recordSite(id: string, site: string) {
+  await db
+    .update(schema.reviewRequests)
+    .set({
+      clickedAt: sql`coalesce(${schema.reviewRequests.clickedAt}, now())`,
+      sites: sql`case when ${schema.reviewRequests.sites} is null then ${site} when position(${site} in ${schema.reviewRequests.sites}) > 0 then ${schema.reviewRequests.sites} else ${schema.reviewRequests.sites} || ',' || ${site} end`,
+    })
+    .where(eq(schema.reviewRequests.id, id));
 }
 
 /** One reminder for requests nobody clicked, after the business's reminder delay. Run daily. */
@@ -79,7 +112,8 @@ export async function sendReviewReminders() {
   for (const { req, b, c } of due) {
     const s = reviewSettings(b);
     if (!s.enabled || !s.reminderDays || req.sentAt.getTime() > Date.now() - s.reminderDays * 864e5) continue;
-    const link = appUrl() ? `${appUrl()}/r/${req.token}` : s.link;
+    const link = reviewLinkFor(s, req.token);
+    if (!link) continue;
     const used = await deliver(b, c, `Hi ${greetingName(c)}, just a friendly reminder from ${b.name}: if you have a minute, we'd really appreciate a review: ${link}`, `A quick favour? · ${b.name}`);
     await db.update(schema.reviewRequests).set({ reminderSentAt: new Date() }).where(eq(schema.reviewRequests.id, req.id));
     if (used.length) sent++;

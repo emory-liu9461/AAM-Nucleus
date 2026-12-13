@@ -4,7 +4,7 @@ import { DEFAULT_REFERRAL_MESSAGE, referralSettings } from "@/lib/referrals";
 import { BusinessFields } from "@/components/BusinessForm";
 import { ActionForm } from "@/components/ActionForm";
 import { ALERT_KINDS, alertSettings } from "@/lib/alerts";
-import { DEFAULT_REVIEW_MESSAGE, reviewSettings } from "@/lib/reviews";
+import { DEFAULT_REVIEW_MESSAGE, pageReviewsUrl, reviewSettings } from "@/lib/reviews";
 import { requireBusinessPage } from "@/lib/session";
 import { appBase, prettyPhone } from "@/lib/twilio";
 import { headers } from "next/headers";
@@ -90,14 +90,21 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
       <section className="card space-y-3">
         <div>
           <div className="card-title mb-1">Review requests</div>
-          <p className="text-sm text-muted">When a job is marked <strong>Completed</strong>, the completed message asks the customer for a review. With a review link, it takes them to your Google (or HomeStars) page; without one, they rate you (1–5 stars and a comment) on your own review page, and you get an alert with what they said. Turn on the separate request below to send it on its own (with one reminder) when the completed message is off. You can also send one from any completed job.</p>
+          <p className="text-sm text-muted">When a job is marked <strong>Completed</strong>, the completed message asks the customer for a review. With review links, it takes them to Google and/or Facebook (with both, they pick one); without any, they rate you (1–5 stars and a comment) on your own review page, and you get an alert with what they said. Turn on the separate request below to send it on its own (with one reminder) when the completed message is off. You can also send one from any completed job.</p>
         </div>
         <ActionForm action={updateReviewSettings.bind(null, b.slug)} submit="Save review requests" className="grid gap-3">
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" defaultChecked={reviews.enabled} /> Ask for a review automatically when a job is completed</label>
-          <label className="field">Review link
-            <input className="input" name="link" defaultValue={reviews.link} placeholder="https://g.page/r/XXXXXXXX/review" />
-            <span className="font-normal">Google: in your Business Profile, choose &ldquo;Ask for reviews&rdquo; and copy the link. Or use your HomeStars review page.</span>
-          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="field">Google review link
+              <input className="input" name="link" defaultValue={reviews.link} placeholder="https://g.page/r/XXXXXXXX/review" data-review-google />
+              <span className="font-normal">In your Google Business Profile, choose &ldquo;Ask for reviews&rdquo; and copy the link.</span>
+            </label>
+            <label className="field">Facebook review link
+              <input className="input" name="facebookLink" defaultValue={b.reviewSettings?.facebookLink ?? ""} placeholder={pageReviewsUrl(b) || "https://www.facebook.com/YourPage/reviews"} data-review-facebook />
+              <span className="font-normal">{pageReviewsUrl(b) ? "Leave empty to use your connected Facebook Page's reviews." : "Your Facebook Page's address followed by /reviews. (Turn on Recommendations on the Page first.)"}</span>
+            </label>
+          </div>
+          <p className="text-xs text-muted" data-review-sites-note>{reviews.sites.length === 2 ? "Customers choose Google or Facebook (or both) on a page with a button for each." : reviews.sites.length === 1 ? `Customers go straight to ${reviews.sites[0].label}.` : "No review site yet: customers rate you on your own review page."}</p>
           <div className="flex flex-wrap gap-4 text-sm">
             <label className="flex items-center gap-2"><input type="checkbox" name="sms" defaultChecked={reviews.sms} /> Send by text</label>
             <label className="flex items-center gap-2"><input type="checkbox" name="email" defaultChecked={reviews.email} /> Send by email</label>

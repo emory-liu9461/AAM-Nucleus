@@ -800,11 +800,13 @@ export async function sendTestAlert(slug: string, _: { error?: string; ok?: stri
 export async function updateReviewSettings(slug: string, _: { error?: string; ok?: string } | null, form: FormData) {
   const { business: b } = await requireBusiness(slug, "manage_business");
   const link = str(form, "link");
-  if (link && !/^https:\/\/\S+\.\S+/.test(link)) return { error: "The review link should start with https://" };
+  if (link && !/^https:\/\/\S+\.\S+/.test(link)) return { error: "The Google review link should start with https://" };
+  const facebookLink = str(form, "facebookLink");
+  if (facebookLink && !/^https:\/\/([\w-]+\.)*(facebook\.com|fb\.com|fb\.me)\/\S*/i.test(facebookLink)) return { error: "The Facebook review link should be a facebook.com address starting with https://" };
   const enabled = form.get("enabled") === "on";
   const days = Number(str(form, "reminderDays") ?? "3");
   const reviewSettings: ReviewSettings = {
-    enabled, link: link ?? undefined, sms: form.get("sms") === "on", email: form.get("email") === "on",
+    enabled, link: link ?? undefined, facebookLink: facebookLink ?? undefined, sms: form.get("sms") === "on", email: form.get("email") === "on",
     message: (str(form, "message") ?? "").slice(0, 400) || undefined,
     reminderDays: Number.isFinite(days) ? Math.min(30, Math.max(0, Math.round(days))) : 3,
   };

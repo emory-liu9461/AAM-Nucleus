@@ -257,7 +257,7 @@ function Settings({ b }: { b: Business }) {
             </div>
             {s.key === "completed" && (
               <p className="text-xs text-muted">
-                {review.link ? "Includes your tracked review link (with one reminder if they don't open it). This replaces the separate review request." : <>Add your review link in <Link className="text-accent hover:underline" href={`/b/${b.slug}/settings`}>Settings → Review requests</Link> to include it.</>}
+                {review.sites.length ? "Includes your tracked review link (with one reminder if they don't open it). This replaces the separate review request." : <>Add your review link in <Link className="text-accent hover:underline" href={`/b/${b.slug}/settings`}>Settings → Review requests</Link> to include it.</>}
               </p>
             )}
           </div>

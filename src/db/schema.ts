@@ -981,6 +981,7 @@ export const reviewRequests = pgTable(
     channels: text("channels").notNull(), // "sms,email"
     sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
     clickedAt: timestamp("clicked_at", { withTimezone: true }),
+    sites: text("sites"), // review sites they went on to: "google,facebook"
     reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
     // Left on our own review page (when there's no Google/HomeStars link): 1–5 stars and a comment.
     rating: integer("rating"),
@@ -1107,7 +1108,8 @@ export type ReferralSettings = {
 
 export type ReviewSettings = {
   enabled?: boolean;
-  link?: string; // where to leave a review (Google, HomeStars…)
+  link?: string; // Google review page (or HomeStars…)
+  facebookLink?: string; // Facebook Page reviews (defaults to the connected Page)
   sms?: boolean;
   email?: boolean;
   message?: string; // {name}, {business}, {link}

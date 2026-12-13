@@ -136,7 +136,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ token:
   const progress = updates.filter((u) => (u.kind === "progress" && (u.note || photos.some((p) => p.updateId === u.id))) || ((u.kind === "scheduled" || u.kind === "visit_cancelled") && u.message));
   const lastChange = [...checklist.map((i) => i.doneAt), ...progress.map((u) => u.createdAt)].filter((d): d is Date => Boolean(d)).sort((a, b) => b.getTime() - a.getTime())[0];
   const stamp = (d: Date) => d.toLocaleString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-  const reviewHref = review ? `/r/${review.token}` : reviewSettings(b).link || null;
+  const reviewHref = review ? `/r/${review.token}` : reviewSettings(b).sites[0]?.url || null;
   const logo = logoFor(b);
   const today = localDay(now, tz);
   // One entry per day: everyone on the same hours together ("Dakota and Joseph"), not a card per person.

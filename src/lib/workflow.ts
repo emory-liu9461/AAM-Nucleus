@@ -7,7 +7,7 @@ import { crewFor } from "./staff";
 import { emailSettings, postmarkConfigured, sendBusinessEmail } from "./email";
 import { phoneSettings, sendBusinessSms } from "./sms";
 import { toE164, twilioConfigured } from "./twilio";
-import { reviewSettings } from "./reviews";
+import { reviewLinkFor, reviewSettings } from "./reviews";
 import { guaranteeDays, guaranteeWithin } from "./site-defaults";
 import { type Bill, jobBills } from "./job-paid";
 import { payWaysText } from "./payments";
@@ -363,12 +363,13 @@ export async function sendCompleted(b: Business, jobId: string, opts: { userId?:
   const s = workflowSettings(b).steps.completed;
   const ctx = await context(b, jobId);
   if (!ctx || !s.enabled || (await already(jobId, "completed"))) return null;
-  // Always ask for a review: the tracked link goes to the business's review page (Google, HomeStars…),
+  // Always ask for a review: the tracked link goes to the business's review page (Google and/or Facebook),
   // or, with none set, to our own page where they leave stars and a comment.
   const r = reviewSettings(b);
   const [existing] = await db.select({ token: reviewRequests.token }).from(reviewRequests).where(eq(reviewRequests.jobId, jobId));
   const token = existing?.token ?? randomBytes(9).toString("base64url");
-  const reviewLink = appUrl() ? `${appUrl()}/r/${token}` : r.link;
+  const reviewLink = reviewLinkFor(r, token);
+  const where = r.sites.map((x) => x.label).join(" or ");
   const referral = await referralLink(b, ctx.contact);
   const days = guaranteeDays(b);
   const owing = opts.invoiceOwing ?? (await jobBills(jobId)).some((x) => x.left > 0);
@@ -376,7 +377,7 @@ export async function sendCompleted(b: Business, jobId: string, opts: { userId?:
     invoice_line: owing ? " (and your invoice)" : "",
     ...base(ctx),
     review_link: reviewLink,
-    review_line: reviewLink ? ` If you're happy with the work, a quick review helps a local business a lot: ${reviewLink}` : "",
+    review_line: reviewLink ? ` If you're happy with the work, a quick review${where ? ` on ${where}` : ""} helps a local business a lot: ${reviewLink}` : "",
     guarantee_line: days ? ` If anything isn't right, tell us within ${guaranteeWithin(days)} and we'll make it right.` : "",
     referral_link: referral ?? "",
     referral_line: referral ? ` Know someone who needs a hand? Send them your link and you'll get ${rewardText(rewardFor(b))} your next job: ${referral}` : "",
