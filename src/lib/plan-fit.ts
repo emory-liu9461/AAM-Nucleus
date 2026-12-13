@@ -36,9 +36,12 @@ export async function fitPlanToQuote(jobId: string, opts: { userId?: string | nu
   const crew = await workCrewIds(jobId);
   const C = crew.length || N;
   const quoted = quoteDays(q) ?? Math.ceil(H / (N * 8));
-  const D = Math.min(30, Math.max(1, C === N ? quoted : Math.ceil(H / (C * 8))));
-  // Each person's on-site minutes a day.
-  const perDay = Math.min(12 * 60, Math.max(60, half((H * 60) / (C * D))));
+  let D = Math.min(30, Math.max(1, C === N ? quoted : Math.ceil(H / (C * 8))));
+  // The customer's hours win: when a day's work won't fit between their "from" and "finish by", add days.
+  const window = job.preferredFrom && job.preferredTo ? mins(job.preferredTo) - mins(job.preferredFrom) : 0;
+  if (window >= 60 && (H * 60) / (C * D) > window) D = Math.min(30, Math.ceil((H * 60) / (C * window)));
+  // Each person's on-site minutes a day (in 30-minute steps, never more than their window).
+  const perDay = Math.min(window >= 60 ? window : 12 * 60, Math.max(60, half((H * 60) / (C * D))));
   let S = mins(job.preferredFrom ?? "08:30");
   if (job.preferredTo && S + perDay > mins(job.preferredTo)) S = clampDay(half(mins(job.preferredTo) - perDay));
   const E = clampDay(S + perDay);

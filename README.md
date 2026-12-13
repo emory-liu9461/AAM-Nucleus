@@ -375,7 +375,7 @@ If anything differs, approving the task list needs a tick saying the differences
 
 **The first plan matches the quoted hours.** A new job's plan is sized from its quote when the job is made, and again when the customer's start date and hours arrive:
 - The days are the quoted time to complete.
-- Each day's on-site time is the quoted on-site hours split over the crew and the days, starting at the customer's "from" hour (8:30 if they gave none). It's moved earlier if it would run past their "finish by".
+- Each day's on-site time is the quoted on-site hours split over the crew and the days, starting at the customer's "from" hour (8:30 if they gave none). It stays within their hours: if a day's work won't fit between their "from" and "finish by", the plan gets extra days (and the days check flags them against the quote).
 - Prep, travel and material pickups take the quote's own hours for them. With none quoted they have no times, so they don't book anyone.
 
 If the plan drifts off the quote (for example, Staffing picks three people for a two-person quote), the checks show **⚖️ Fit the plan to the quoted hours**. It re-times every open task, and with a different crew size it works out the days from the hours. Dates set by hand stay put.
