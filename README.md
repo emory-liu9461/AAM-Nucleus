@@ -165,6 +165,14 @@ The dashboard's **Sales won** is the contract value of the jobs won in the perio
 
 Owners can delete a job outright, for test jobs and duplicates: **🗑 Delete job** when a row on the Jobs list is opened, or **🗑 Delete this job…** at the bottom of the job page. It asks first, then removes the job with its plan, crew bookings (the crew gets the cancellation), bills, the quotes made for it, photos and chat. The customer stays. When it was the request's only job, the request stops counting as won: it goes back to open (Estimate sent if it still has an open quote, otherwise Contacted), or tick **Also delete the request** to remove it and its other quotes too. A job with any payment recorded can't be deleted: close it out instead, so the money keeps its history. Managers and crew don't see it, and the server checks it's an owner.
 
+### Final invoice when the job is completed
+When a job is completed (the owner confirms it's done, or sets it to Completed), whatever of the contract isn't billed yet (change orders included, deposits and earlier bills taken off) goes on a **final invoice**, due in 15 days, with your sales tax. The customer gets:
+- the **Job completed** message, which says their invoice is on their project page ("Photos and details (and your invoice): link"; use `{invoice_line}` in your own wording);
+- the invoice on its own: the new **Final invoice** message in Workflow → Messages & rules, with the invoice number, amount, due date and its link to view and pay (`{invoice} {amount} {due} {pay_link}`), by text and/or email as set for that message;
+- on their **project page**, the "Your project is complete" card shows what's left to pay with **View and pay** for each invoice still owing.
+
+The job page's **✅ Job complete** card shows the invoice with its link, what's left to pay and how the link was sent, and the team chat gets a note. If everything was already billed, the link to the newest unpaid invoice is sent instead; if it's all paid, nothing is sent. Turn the Final invoice message off to bill by hand.
+
 ### Every accepted quote is its own job
 Each quote the customer accepts gets its own new job with its own job number, named after the quote, even when an earlier quote on the same request already has a job. (The one exception: a job made by marking the request Won by hand, with no quote accepted for it yet, is taken over by the first quote accepted on that request.) A quote with no request also gets a job. The request's page and the customer's page show **→ Job J-…** beside each accepted quote, linking straight to it, and a job's plan and scope come from its own quote.
 

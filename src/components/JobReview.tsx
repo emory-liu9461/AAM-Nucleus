@@ -10,7 +10,7 @@ type Check = { by: string | null; note: string | null; when: string | null };
  *   2. the owner confirms the job is done, which completes it.
  * While the crew works it shows progress.
  */
-export function JobReview({ jobId, stage, done, total, me, managers, reviewed, confirmed }: {
+export function JobReview({ jobId, stage, done, total, me, managers, reviewed, confirmed, invoice = null }: {
   jobId: string;
   stage: ReviewStage;
   done: number;
@@ -20,6 +20,8 @@ export function JobReview({ jobId, stage, done, total, me, managers, reviewed, c
   managers: string[];
   reviewed: Check;
   confirmed: Check;
+  /** The final bill, for people who see the money: its pay page and whether the customer was sent it. */
+  invoice?: { number: string; href: string; owing: string | null; sent: string | null } | null;
 }) {
   const who = managers.length ? managers.join(" or ") : "the job's manager";
   const open = total - done;
@@ -49,6 +51,14 @@ export function JobReview({ jobId, stage, done, total, me, managers, reviewed, c
         </p>
         {reviewed.note && <p className="text-xs italic">Manager: “{reviewed.note}”</p>}
         {confirmed.note && <p className="text-xs italic">Owner: “{confirmed.note}”</p>}
+        {invoice && (
+          <p className="text-xs" data-review-invoice>
+            🧾 Invoice <a href={invoice.href} target="_blank" className="font-semibold text-accent hover:underline" data-review-invoice-link>{invoice.number}</a>
+            {invoice.owing ? ` · ${invoice.owing} to pay` : " · paid ✓"}
+            {invoice.sent ? ` · link sent to the customer by ${invoice.sent}` : " · not sent yet: send it from Invoices & payments"}
+            {" · on their project page"}
+          </p>
+        )}
         {(me.check || me.confirm) && <form action={reopenJob.bind(null, jobId)}><button className="text-xs text-accent hover:underline">Reopen the job</button></form>}
       </div>
     );

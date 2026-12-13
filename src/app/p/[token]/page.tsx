@@ -174,6 +174,29 @@ export default async function ProjectPage({ params }: { params: Promise<{ token:
           <section className="card space-y-2">
             <h2 className="font-semibold">Your project is complete 🎉</h2>
             <p className="text-sm">Thank you for choosing {b.name}.{guarantee ? ` Our guarantee: if anything isn't right, tell us within ${guaranteeWithin(guarantee)} of finishing and we'll come back and make it right.` : " If anything isn't right, just call or reply to our message and we'll make it right."}</p>
+            {(() => {
+              // The final bill, right on the completion card: the newest one still owing (or the last one, paid).
+              const owing = bills.filter((i) => i.amount - Number(i.paid) > 0);
+              const inv = owing.at(-1) ?? bills.at(-1);
+              if (!inv) return null;
+              const left = owing.reduce((s, i) => s + i.amount - Number(i.paid), 0);
+              return (
+                <div className="rounded-lg border border-line p-3 text-sm" data-portal-final-invoice={left > 0 ? "owing" : "paid"}>
+                  {left > 0 ? (
+                    <>
+                      <div className="font-medium">Your invoice{owing.length > 1 ? "s" : ""}: {moneyExact(left)} to pay{owing.length === 1 && inv.dueAt ? `, due ${new Date(`${inv.dueAt}T12:00:00Z`).toLocaleDateString("en-CA", { timeZone: "UTC", month: "short", day: "numeric" })}` : ""}</div>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {owing.map((i) => (
+                          <a key={i.payToken} href={`/pay/${i.payToken}`} className="btn py-1.5 text-sm" style={{ background: b.color }} data-portal-invoice-link>View and pay invoice {i.number}</a>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <div>Invoice <a href={`/pay/${inv.payToken}`} className="font-medium underline" data-portal-invoice-link>{inv.number}</a> is paid in full ✓ Thank you!</div>
+                  )}
+                </div>
+              );
+            })()}
             {reviewHref && <a href={reviewHref} className="btn inline-block" style={{ background: b.color }}>Leave us a review</a>}
           </section>
         ) : job.status === "scheduled" && !job.scheduleConfirmedAt ? (

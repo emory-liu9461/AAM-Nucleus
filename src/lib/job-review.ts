@@ -4,7 +4,9 @@ import type { Business, ChecklistItem, Job, User } from "@/db/schema";
 import { managersOf } from "./field";
 import { postTeamNote } from "./team-chat";
 import { reviewSettings, sendReviewRequest } from "./reviews";
-import { sendCompleted, workflowSettings } from "./workflow";
+import { sendCompleted, sendFinalInvoice, workflowSettings } from "./workflow";
+import { moneyExact } from "./format";
+import { billRemainder } from "./invoice-new";
 
 /*
  * Two checks once every checklist item is done:
@@ -56,9 +58,19 @@ export async function noteIfReady(b: Business, job: Job, leadId: string | null) 
 
 /** The job is finished: the customer workflow's "completed" message (with the review link), or the plain review request. */
 export async function afterCompleted(b: Business, jobId: string, userId: string | null) {
+  // The final bill first, so the completed message's project page link already has it.
+  const [job] = await db.select().from(schema.jobs).where(eq(schema.jobs.id, jobId));
+  const made = job && workflowSettings(b).steps.invoice.enabled ? await billRemainder(b, job, userId).catch((e) => (console.error("final invoice:", e), null)) : null;
   const done = workflowSettings(b).steps.completed.enabled ? await sendCompleted(b, jobId, { userId }).catch((e) => (console.error("completed message:", e), null)) : null;
   if (!done && reviewSettings(b).enabled) {
     const r = await sendReviewRequest(b, jobId);
     if ("error" in r && r.error && !r.error.startsWith("A review request was already")) console.error("review request:", r.error);
   }
+  // Then the bill: the rest of the contract on a final invoice, its link sent on its own (and on the project page).
+  const inv = await sendFinalInvoice(b, jobId, { userId, madeId: made?.id ?? null }).catch((e) => (console.error("final invoice:", e), null));
+  if (inv) {
+    const how = inv.channels.length ? `sent to the customer by ${inv.channels.map((c) => (c === "sms" ? "text" : c)).join(" and ")}` : `not sent (${inv.error}): send the link from the job's invoices`;
+    await postTeamNote(b.id, { jobId, leadId: job?.leadId ?? null }, `🧾 ${inv.made ? "Final invoice" : "Invoice"} ${inv.invoice.number} for ${moneyExact(inv.amount)} ${how}.`);
+  }
+  return inv;
 }

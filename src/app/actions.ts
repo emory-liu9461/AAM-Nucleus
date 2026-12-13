@@ -1,5 +1,6 @@
 "use server";
 
+import { nextInvoiceNumber, withTax } from "@/lib/invoice-new";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
@@ -302,8 +303,6 @@ export async function createInvoice(slug: string, form: FormData) {
   const jobId = req(form, "jobId");
   const [job] = await db.select().from(jobs).where(and(eq(jobs.id, jobId), eq(jobs.businessId, b.id)));
   if (!job) throw new Error("Job not found");
-  const [{ count }] = await db.select({ count: sql<number>`count(*)` }).from(invoices).where(eq(invoices.businessId, b.id));
-  const prefix = b.slug.split("-").map((p) => p[0]).join("").toUpperCase().slice(0, 3);
   const issued = new Date();
   const due = new Date(issued.getTime() + Number(str(form, "terms") ?? 15) * 864e5);
   // Approved change orders ticked on the form (only this job's, and only ones not invoiced yet) are added on top.
@@ -319,7 +318,7 @@ export async function createInvoice(slug: string, form: FormData) {
     businessId: b.id,
     contactId: job.contactId,
     jobId: job.id,
-    number: `${prefix}-${2000 + Number(count)}`,
+    number: await nextInvoiceNumber(b),
     description: desc,
     // The amount typed in is before tax; the business's tax rate (Settings → Sales tax) is added on top.
     ...withTax(subtotal, b),
@@ -332,12 +331,6 @@ export async function createInvoice(slug: string, form: FormData) {
   await syncJobPaid(job.id); // a new bill: the job isn't fully paid until it's paid
   revalidatePath(`/b/${slug}`, "layout");
   revalidatePath("/");
-}
-
-function withTax(subtotal: number, b: { taxRate: string | null; taxLabel: string | null }) {
-  const rate = Number(b.taxRate ?? 0);
-  const taxAmount = rate > 0 ? Math.round((subtotal * rate) / 100) : 0;
-  return { subtotal, taxAmount, taxLabel: rate > 0 ? `${b.taxLabel || "Tax"} ${rate}%` : null, amount: subtotal + taxAmount };
 }
 
 export async function voidInvoice(slug: string, invoiceId: string) {

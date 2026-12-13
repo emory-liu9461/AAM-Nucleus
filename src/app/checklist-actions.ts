@@ -1,5 +1,6 @@
 "use server";
 
+import { moneyExact } from "@/lib/format";
 import { jobQuoteChecks } from "@/lib/quote-check";
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray, isNotNull, isNull, max, ne } from "drizzle-orm";
@@ -257,12 +258,13 @@ export async function completeJob(jobId: string, _: FormState, form: FormData): 
     .where(eq(schema.jobs.id, jobId));
   const how = job.reviewedAt ? "confirmed the job is done" : both ? "checked the work and confirmed the job is done" : "confirmed the job is done without the manager's check";
   await postTeamNote(w.business.id, { jobId, leadId: w.lead?.id ?? null }, `✅ ${w.user.name} ${how}. Job complete.${notTicked(open)}${note ? ` ${note}` : ""}`);
-  await afterCompleted(w.business, jobId, w.user.id);
+  const inv = await afterCompleted(w.business, jobId, w.user.id);
   const paid = await syncJobPaid(jobId); // already paid in full: straight to Closed
   done(w);
   revalidatePath("/chat");
   revalidatePath("/");
-  return { ok: `Job complete${paid?.closed ? " and fully paid, so it's Closed" : ""}. The customer gets the completed message and review link (if those are on in Settings).` };
+  const bill = inv ? ` ${inv.made ? "Final invoice" : "Invoice"} ${inv.invoice.number} (${moneyExact(inv.amount)}) ${inv.channels.length ? `sent by ${inv.channels.map((c) => (c === "sms" ? "text" : c)).join(" and ")}` : `made but not sent (${inv.error})`}, and it's on their project page.` : "";
+  return { ok: `Job complete${paid?.closed ? " and fully paid, so it's Closed" : ""}. The customer gets the completed message and review link (if those are on in Workflow).${bill}` };
 }
 
 /** Undo the manager's check (before the owner confirms). */

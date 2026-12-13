@@ -136,8 +136,21 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
   const quotedDays = quotedQ ? quoteDays(quotedQ) : null;
   const pickedCrew = staff.filter((p) => job.crewIds.includes(p.id));
   const review = reviewState(job, list);
+  // Once it's complete: the final bill's link (the newest one still owing, or the newest), for people who see the money.
+  const finalBill = money && review.stage === "completed"
+    ? (await db
+        .select({ number: schema.invoices.number, token: schema.invoices.payToken, amount: schema.invoices.amount, paid: sql<number>`(select coalesce(sum(p.amount),0) from payments p where p.invoice_id = "invoices"."id")::int` })
+        .from(schema.invoices)
+        .where(and(eq(schema.invoices.jobId, job.id), sql`${schema.invoices.status} <> 'void'`))
+        .orderBy(desc(schema.invoices.createdAt)))
+    : [];
+  const billRow = finalBill.find((i) => i.amount > Number(i.paid)) ?? finalBill[0];
+  const [billSent] = billRow ? await db.select({ channels: schema.jobUpdates.channels }).from(schema.jobUpdates).where(and(eq(schema.jobUpdates.jobId, job.id), eq(schema.jobUpdates.kind, "invoice"), eq(schema.jobUpdates.note, billRow.number))).orderBy(desc(schema.jobUpdates.createdAt)).limit(1) : [];
+  const invoiceLine = billRow
+    ? { number: billRow.number, href: `/pay/${billRow.token}`, owing: billRow.amount > Number(billRow.paid) ? moneyExact(billRow.amount - Number(billRow.paid)) : null, sent: billSent?.channels ? billSent.channels.split(",").map((c) => (c === "sms" ? "text" : c)).join(" and ") : null }
+    : null;
   const reviewBox = (
-    <JobReview jobId={job.id} {...review} me={{ check: canCheck(user, job), confirm: canConfirm(user), both: confirmsBoth(user, job) }} managers={managers.map((m) => m.name)}
+    <JobReview jobId={job.id} {...review} invoice={invoiceLine} me={{ check: canCheck(user, job), confirm: canConfirm(user), both: confirmsBoth(user, job) }} managers={managers.map((m) => m.name)}
       reviewed={{ by: job.reviewedById ? people.get(job.reviewedById) ?? null : null, note: job.reviewNote, when: job.reviewedAt ? job.reviewedAt.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null }}
       confirmed={{ by: job.confirmedById ? people.get(job.confirmedById) ?? null : null, note: job.confirmNote, when: job.confirmedAt ? job.confirmedAt.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null }} />
   );
