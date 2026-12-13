@@ -2,14 +2,13 @@ import { apiBase } from "./test-hooks";
 
 /*
  * Driving distance and time from the business's starting location to a job, for a quote's travel.
- *   - Google Maps (Geocoding + Distance Matrix) when GOOGLE_MAPS_API_KEY is set;
- *   - otherwise OpenStreetMap: Nominatim to find the address and the public OSRM router for the drive;
- *   - and if the router can't be reached, the straight line × 1.3 at 60 km/h, marked as an estimate.
+ * OpenStreetMap: Nominatim finds the address and the public OSRM router works out the drive.
+ * If the router can't be reached, the straight line × 1.3 at 60 km/h, marked as an estimate.
  * Only the two addresses are sent; nothing about the customer.
  */
 
 export type Point = { lat: number; lng: number; label: string };
-export type Drive = { km: number; minutes: number; source: "google" | "osm" | "straight line"; to: Point };
+export type Drive = { km: number; minutes: number; source: "osm" | "straight line"; to: Point };
 
 const UA = "Nucleus quote travel (https://github.com/)";
 const TIMEOUT = 8000;
@@ -20,18 +19,10 @@ async function getJson(url: string, headers: Record<string, string> = {}) {
   return r.json();
 }
 
-const googleKey = () => process.env.GOOGLE_MAPS_API_KEY?.trim() || "";
-
 /** Where an address is (null when it can't be found). */
 export async function geocode(address: string): Promise<Point | null> {
   const q = address.trim().slice(0, 300);
   if (!q) return null;
-  if (googleKey()) {
-    const base = apiBase("GOOGLE_MAPS_API_BASE", "https://maps.googleapis.com");
-    const j = await getJson(`${base}/maps/api/geocode/json?address=${encodeURIComponent(q)}&key=${encodeURIComponent(googleKey())}`);
-    const r = j?.results?.[0];
-    return r ? { lat: r.geometry.location.lat, lng: r.geometry.location.lng, label: r.formatted_address ?? q } : null;
-  }
   const base = apiBase("GEOCODE_API_BASE", "https://nominatim.openstreetmap.org");
   const j = await getJson(`${base}/search?format=json&limit=1&q=${encodeURIComponent(q)}`);
   const r = Array.isArray(j) ? j[0] : null;
@@ -48,17 +39,10 @@ export function straightKm(a: Pick<Point, "lat" | "lng">, z: Pick<Point, "lat" |
 /** The drive from `from` to `to`, one way. */
 export async function drive(from: Pick<Point, "lat" | "lng">, to: Point): Promise<Drive> {
   try {
-    if (googleKey()) {
-      const base = apiBase("GOOGLE_MAPS_API_BASE", "https://maps.googleapis.com");
-      const j = await getJson(`${base}/maps/api/distancematrix/json?origins=${from.lat},${from.lng}&destinations=${to.lat},${to.lng}&mode=driving&key=${encodeURIComponent(googleKey())}`);
-      const el = j?.rows?.[0]?.elements?.[0];
-      if (el?.status === "OK") return { km: el.distance.value / 1000, minutes: el.duration.value / 60, source: "google", to };
-    } else {
-      const base = apiBase("ROUTE_API_BASE", "https://router.project-osrm.org");
-      const j = await getJson(`${base}/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=false`);
-      const r = j?.routes?.[0];
-      if (r) return { km: r.distance / 1000, minutes: r.duration / 60, source: "osm", to };
-    }
+    const base = apiBase("ROUTE_API_BASE", "https://router.project-osrm.org");
+    const j = await getJson(`${base}/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=false`);
+    const r = j?.routes?.[0];
+    if (r) return { km: r.distance / 1000, minutes: r.duration / 60, source: "osm", to };
   } catch (e) {
     console.error("maps route:", e instanceof Error ? e.message : e);
   }

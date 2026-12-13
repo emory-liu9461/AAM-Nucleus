@@ -82,7 +82,7 @@ export function QuoteBuilder({ action, editable, initial, hourlyCost, travelDefa
       else {
         const patch = { km: r.km, minutes: r.minutes, to: r.to, source: r.source };
         setTravel((cur) => ({ ...(cur ?? onto!), ...patch }));
-        setMeasureMsg({ ok: `${r.km} km and about ${r.minutes} min each way${r.source === "straight line" ? " (estimated from the straight-line distance; the route service didn't answer)" : r.source === "google" ? " (Google Maps)" : " (OpenStreetMap)"}.` });
+        setMeasureMsg({ ok: `${r.km} km and about ${r.minutes} min each way${r.source === "straight line" ? " (estimated from the straight-line distance; the route service didn't answer)" : " (OpenStreetMap)"}.` });
       }
     } catch {
       setMeasureMsg({ error: "Couldn't work out the distance. Type the km and minutes instead." });
@@ -159,7 +159,7 @@ export function QuoteBuilder({ action, editable, initial, hourlyCost, travelDefa
                 )}
                 {measureMsg?.ok && <p className="text-xs text-good" data-measure-ok>📍 {measureMsg.ok}</p>}
                 {measureMsg?.error && <p className="text-xs text-bad" data-measure-error>{measureMsg.error}</p>}
-                {!measureMsg && travel.to && travel.source && <p className="text-xs text-muted">Measured to {travel.to} ({travel.source === "google" ? "Google Maps" : travel.source === "osm" ? "OpenStreetMap" : "straight-line estimate"}).</p>}
+                {!measureMsg && travel.to && travel.source && <p className="text-xs text-muted">Measured to {travel.to} ({travel.source === "osm" ? "OpenStreetMap" : "straight-line estimate"}).</p>}
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 <label className="field">Round trips<input className="input" aria-label="Round trips" type="number" min={1} step={1} value={travel.trips} onChange={(e) => setT({ trips: Number(e.target.value) })} disabled={ro} /></label>
