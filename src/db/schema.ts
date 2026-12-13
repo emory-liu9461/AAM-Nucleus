@@ -598,6 +598,8 @@ export type Intake = {
   preferredDate?: string;
   heardAbout?: string;
   zip?: string;
+  address?: string; // the project's street address, as entered on this request
+  city?: string; // the project's town
 };
 
 export type Attribution = {

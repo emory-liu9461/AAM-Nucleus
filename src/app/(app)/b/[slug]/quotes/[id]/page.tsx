@@ -63,7 +63,8 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   const sharedWith = q.status === "accepted" && !q.revisesJob && q.jobId
     ? (await db.select({ number: schema.quotes.number }).from(schema.quotes).where(and(eq(schema.quotes.jobId, q.jobId), eq(schema.quotes.status, "accepted"), eq(schema.quotes.revisesJob, false), sql`${schema.quotes.id} <> ${q.id}`)).limit(1))[0]
     : undefined;
-  const place = ["draft", "approved"].includes(q.status) ? await quotePlace(q) : "n/a";
+  const place = await quotePlace(q);
+  const needsAddress = ["draft", "approved"].includes(q.status) && !place;
   const jobMissing = q.status === "accepted" && !q.revisesJob && (!ownJob || (ownJob.status === "cancelled" && !ownJob.closeout));
   return (
     <div className="space-y-5">
@@ -73,7 +74,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
           <button className="btn">{ownJob ? "Bring the job back" : "Create the job"}</button>
         </form>
       )}
-      {!place && (
+      {needsAddress && (
         <ActionForm action={setQuoteAddress.bind(null, b.slug, q.id)} submit="Save address" pendingText="Saving…" className="card grid gap-2 border-amber-500/50 bg-amber-500/10 text-sm sm:grid-cols-[2fr_1fr]">
           <p className="sm:col-span-full" data-quote-needs-address>📍 <b>Where is the job?</b> You can build the quote now; the street address and town are needed before it&apos;s approved and sent. They&apos;re saved to the customer.</p>
           <label className="field">Street address *<input className="input" name="address" required minLength={3} maxLength={200} defaultValue={c.address ?? ""} placeholder="123 Main St" data-quote-address-street /></label>
@@ -221,6 +222,8 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
         </div>
       ) : (
       <QuoteBuilder
+        // Reload the editor when the address (and so the travel) is set from outside it.
+        key={place ?? "no-address"}
         action={saveQuote.bind(null, b.slug, q.id)}
         editable={editable}
         initial={{
@@ -231,7 +234,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
         payWays={joinWays(paymentWays(b, cardPaymentsOn(b)))}
         hourlyCost={s.hourlyCost}
         travelDefaults={{ perKm: s.perKm, minutes: s.travelMinutes, fuelUse: s.fuelUse ?? 0, fuelPrice: s.fuelPrice ?? 0, hasStart: Boolean(s.startAddress), settingsHref: `/b/${b.slug}/settings#quotes` }}
-        jobAddress={[c.address, c.city, c.state].filter(Boolean).join(", ")}
+        jobAddress={q.items.travel?.to || place || [c.address, c.city, c.state].filter(Boolean).join(", ")}
         estimateTravel={editable ? travelEstimate.bind(null, b.slug, q.id) : undefined}
         priceList={s.materials ?? []}
         taxRate={Number(b.taxRate ?? 0)}

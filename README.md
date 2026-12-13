@@ -148,6 +148,9 @@ Closing out:
 
 A job with a balance still to agree is flagged on the Jobs list ("balance to agree") and its page has **Record the agreed balance** (0 if nothing more is owed; any amount is billed). A closed-out job isn't treated as a lost job by the accepted-quote check; if the customer accepts a new quote on the same request later, that quote gets a new job of its own.
 
+### Travel worked out from the customer's address
+The address a customer enters on the quote request form is kept on that request (a returning customer may be quoting another property; it's also saved to the customer if they had none). Starting a quote on it measures the travel straight away: km and driving time each way from your starting location (OpenStreetMap), round trips (one per crew-day of on-site work), the crew size, and your vehicle, fuel and crew rates. The price includes it from the start. When a quote starts without an address, saving the address on the quote does the same. The job made from the quote takes the request's address as its site.
+
 ### The job address on a quote
 A quote can be started without the job's address, but it can't be approved or sent until it has one. While it's missing, the quote page asks **Where is the job?** (street address and town, saved to the customer). The send checks include **Job address** as a blocking check, and sending (or marking sent) is refused without it. A street with the town on one line ("12 Elm St, Whitby", as the Travel box saves it) counts; a price change for a booked job uses the job's site address.
 

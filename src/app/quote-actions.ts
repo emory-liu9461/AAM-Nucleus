@@ -1,5 +1,6 @@
 "use server";
 
+import type { QuoteItems } from "@/db/schema";
 import { quotePlace, quoteSendChecks } from "@/lib/quote-check";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -20,6 +21,8 @@ import { greetingName, isPlaceholderTitle, shownTitle, takeName } from "@/lib/na
 import { syncJobPaid } from "@/lib/job-paid";
 import { prefsFrom } from "@/lib/schedule-confirm";
 import { geocode, travelTo } from "@/lib/maps";
+import { travelFor } from "@/lib/quote-travel";
+import { projectPlace } from "@/lib/place";
 
 // Quotes show costs and margins, so only owners and managers build, approve and send them.
 const { quotes, leads, contacts, businesses } = schema;
@@ -30,7 +33,10 @@ export async function createQuote(slug: string, leadId: string) {
   const [lead] = await db.select().from(leads).where(and(eq(leads.id, leadId), eq(leads.businessId, b.id)));
   if (!lead) throw new Error("Lead not found");
   const s = quoteSettings(b);
-  const items = { labour: [{ description: "Labour", workers: 2, hours: 8, rate: s.hourlyCost }], materials: [], other: [] };
+  const items: QuoteItems = { labour: [{ description: "Labour", workers: 2, hours: 8, rate: s.hourlyCost }], materials: [], other: [] };
+  // The customer gave the job address (website form or on file): the travel starts out measured from it.
+  const place = await projectPlace({ leadId: lead.id, contactId: lead.contactId });
+  if (place) items.travel = await travelFor(b, items, place);
   const t = quoteTotals(items, { marginType: "percent", marginValue: s.marginPercent, taxRate: b.taxRate, includeTax: true });
   const valid = new Date(Date.now() + s.validDays * 864e5).toISOString().slice(0, 10);
   const [q] = await db
@@ -365,8 +371,20 @@ export async function setQuoteAddress(slug: string, quoteId: string, _: FormStat
   if (address.length < 3) return { error: "Enter the street address." };
   if (city.length < 2) return { error: "Enter the town or city." };
   await db.update(contacts).set({ address, city }).where(and(eq(contacts.id, q.contactId), eq(contacts.businessId, b.id)));
+  // The next step: travel measured from the address, and the price follows (drafts only; a quote that's
+  // approved or out with the customer keeps its price).
+  let note = "";
+  if (q.status === "draft") {
+    const travel = await travelFor(b, q.items, `${address}, ${city}`, q.items.travel);
+    if (travel) {
+      const items = { ...q.items, travel };
+      const t = quoteTotals(items, { marginType: q.marginType, marginValue: q.marginValue, discountType: q.discountType, discountValue: q.discountValue, includeTax: q.includeTax, taxRate: b.taxRate });
+      await db.update(quotes).set({ items, cost: t.cost, listPrice: t.listPrice, price: t.price, discount: t.discount, taxAmount: t.tax, total: t.total, updatedAt: new Date() }).where(eq(quotes.id, q.id));
+      note = ` Travel worked out: ${travel.km} km and about ${travel.minutes} min each way, ${travel.trips} round trip${travel.trips === 1 ? "" : "s"}.`;
+    } else if (!quoteSettings(b).startAddress.trim()) note = " Set your starting location in Settings to work out the travel.";
+  }
   refresh(slug);
-  return { ok: "Address saved." };
+  return { ok: `Address saved.${note}` };
 }
 
 export async function fixQuoteJob(slug: string, quoteId: string) {

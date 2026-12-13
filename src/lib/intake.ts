@@ -149,7 +149,8 @@ export async function createWebsiteLead(
   // Ad/UTM tags win; otherwise use the customer's answer to "How did you hear about us?"
   let source = sourceFrom(attribution);
   if (source === "website" && data.intake.heardAbout) source = sourceFromAnswer(data.intake.heardAbout) ?? source;
-  const intake: Intake = stripEmpty({ ...data.intake, zip: data.zip || undefined });
+  // The project address belongs to this request (a returning customer may be quoting a different property).
+  const intake: Intake = stripEmpty({ ...data.intake, zip: data.zip || undefined, address: data.address || undefined, city: data.city || undefined });
 
   // Reuse an existing contact with the same email or phone instead of duplicating.
   const digits = data.phone.replace(/\D/g, "");
@@ -184,6 +185,8 @@ export async function createWebsiteLead(
         .returning()
     )[0];
 
+  // A returning customer with no address on file: keep the one they just gave.
+  if (existing && !existing.address?.trim() && data.address) await db.update(contacts).set({ address: data.address, city: existing.city?.trim() ? existing.city : data.city || null }).where(eq(contacts.id, existing.id));
   // CASL: record express consent to marketing (offers, tips) when they ticked the box.
   if (data.intake.marketingConsent === "yes") await db.update(contacts).set({ marketingConsentAt: new Date() }).where(eq(contacts.id, contact.id));
 

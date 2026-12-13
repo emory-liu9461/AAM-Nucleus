@@ -3,6 +3,7 @@ import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Business, Quote, QuoteSettings } from "@/db/schema";
 import { sendWelcome } from "./workflow";
+import { projectPlace } from "./place";
 import { notify } from "./alerts";
 import { moneyExact } from "./format";
 import { defaultJobName, isPlaceholderTitle, realName } from "./names";
@@ -182,7 +183,7 @@ export async function jobForQuote(b: Business, q: Quote, opts: { separate?: bool
       name: `${isPlaceholderTitle(q.title) ? defaultJobName(b.trade) : q.title} – ${realName(c?.lastName) || realName(c?.firstName) || c?.phone || "Customer"}`,
       contractValue: q.price,
       estimatedCost: q.cost,
-      address: [c?.address, c?.city].filter(Boolean).join(", ") || null,
+      address: (await projectPlace(q)) ?? ([c?.address, c?.city].filter(Boolean).join(", ") || null),
       managerId: q.createdById ?? null,
       managerIds: q.createdById ? [q.createdById] : [],
     })

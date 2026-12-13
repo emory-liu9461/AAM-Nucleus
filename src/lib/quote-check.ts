@@ -11,6 +11,7 @@ import type { Quote } from "@/db/schema";
 import { onSiteDates, outsideHours, planSummary, type Prefs } from "./schedule-confirm";
 import { fmtYmd } from "./calendar";
 import { walkStatus } from "./job-walk";
+import { projectPlace } from "./place";
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 // The planned margin may fall this many points under the quoted one before it's flagged.
@@ -201,15 +202,11 @@ export async function quoteSendChecks(b: Business, q: Quote): Promise<QuoteCheck
   return out;
 }
 
-/** The job's address for a quote: the job's own (a price change) or the customer's street and town. */
-export async function quotePlace(q: Pick<Quote, "contactId" | "jobId">): Promise<string | null> {
+/** The job's address for a quote: the job's own (a price change), else the request's or the customer's. */
+export async function quotePlace(q: Pick<Quote, "contactId" | "jobId" | "leadId">): Promise<string | null> {
   if (q.jobId) {
     const [j] = await db.select({ address: schema.jobs.address }).from(schema.jobs).where(eq(schema.jobs.id, q.jobId));
     if (j?.address?.trim()) return j.address.trim();
   }
-  const [c] = await db.select({ address: schema.contacts.address, city: schema.contacts.city }).from(schema.contacts).where(eq(schema.contacts.id, q.contactId));
-  const street = c?.address?.trim() ?? "", town = c?.city?.trim() ?? "";
-  if (street && town) return `${street}, ${town}`;
-  // One line with the town in it ("12 Elm St, Whitby"), as typed in the quote's Job address box.
-  return street.includes(",") && street.split(",").every((x) => x.trim().length > 1) ? street : null;
+  return projectPlace(q);
 }
