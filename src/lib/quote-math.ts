@@ -26,7 +26,7 @@ export type Pricing = {
 /** Kinds of labour, for the hour breakdown. On-site kinds are what the crew plan counts as work hours. */
 export const LABOUR_KINDS: [LabourKind, string][] = [
   ["work", "Work on site"],
-  ["setup", "Set-up & protection"],
+  ["setup", "Set-up"],
   ["prep", "Prep / load up"],
   ["pickup", "Material pickup"],
   ["cleanup", "Clean-up"],

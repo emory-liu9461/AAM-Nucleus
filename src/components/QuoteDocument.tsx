@@ -1,5 +1,5 @@
 import type { Business, Contact, Quote } from "@/db/schema";
-import { LABOUR_KINDS, daysText, kindOf, paymentSchedule, quoteDays, quoteTotals } from "@/lib/quote-math";
+import { LABOUR_KINDS, ON_SITE, daysText, kindOf, paymentSchedule, quoteDays, quoteTotals, suggestDays } from "@/lib/quote-math";
 import { quoteSettings } from "@/lib/quotes";
 import { joinWays, paymentWays } from "@/lib/payments";
 import { cardPaymentsOn } from "@/lib/stripe";
@@ -83,29 +83,16 @@ export function QuoteDocument({ q, b, c, variant, logo, terms }: { q: Quote; b: 
 
       {variant === "internal" ? (
         <>
-          <section data-hours>
-            <h2 className="mb-1 font-semibold">Hours · {hrs(t.hours + t.travelHours)} paid worker-hours: {hrs(t.onSiteHours)} direct (on site) + {hrs(t.indirectHours)} indirect (prep, pickups, travel)</h2>
-            <div className="flex flex-wrap gap-2">
-              {LABOUR_KINDS.filter(([k]) => t.byKind[k] > 0).map(([k, name]) => <span key={k} className="rounded-md border border-line px-2 py-1"><span className="text-muted">{name}</span> <b>{hrs(t.byKind[k])}</b></span>)}
-              {t.travelHours > 0 && <span className="rounded-md border border-line px-2 py-1"><span className="text-muted">Travel</span> <b>{hrs(t.travelHours)}</b></span>}
-            </div>
-          </section>
-          <Table
-            title={`Labour · ${t.hours} worker-hours`}
-            head={["Work", "Type", "Workers", "Hours each", "Cost / worker-hour", "Cost"]}
-            rows={q.items.labour.map((l) => [l.description || "Labour", kindName(kindOf(l)), String(l.workers || 1), String(l.hours), d(l.rate), d((l.workers || 1) * l.hours * l.rate)])}
-            total={moneyExact(t.labour)}
-          />
+          <HoursTable q={q} b={b} t={t} />
           {q.items.travel && (
             <Table
-              title={`Travel · ${q.items.travel.trips} round trip${q.items.travel.trips === 1 ? "" : "s"}, ${q.items.travel.minutes} min and ${q.items.travel.km} km each way${q.items.travel.to ? ` to ${q.items.travel.to}` : ""}`}
+              title={`Travel (vehicle; driving time is in the hours above) · ${q.items.travel.trips} round trip${q.items.travel.trips === 1 ? "" : "s"}, ${q.items.travel.minutes} min and ${q.items.travel.km} km each way${q.items.travel.to ? ` to ${q.items.travel.to}` : ""}`}
               head={["", "Quantity", "Rate", "Cost"]}
               rows={[
-                ["Crew time", `${hrs(t.travelHours)} (${q.items.travel.workers} worker${q.items.travel.workers === 1 ? "" : "s"})`, `${d(q.items.travel.rate)}/h`, moneyExact(t.travelTime)],
                 ["Vehicle", `${Math.round(t.travelKm)} km`, `${d(q.items.travel.perKm)}/km`, moneyExact(t.wear)],
                 ...(t.fuel > 0 ? [["Fuel", `${Math.round(t.litres * 10) / 10} L (${q.items.travel.fuelUse} L/100 km)`, `${d(q.items.travel.fuelPrice ?? 0)}/L`, moneyExact(t.fuel)]] : []),
               ]}
-              total={moneyExact(t.travel)}
+              total={moneyExact(t.vehicle)}
             />
           )}
           <Table
@@ -156,6 +143,90 @@ export function QuoteDocument({ q, b, c, variant, logo, terms }: { q: Quote; b: 
 
 const hrs = (h: number) => `${Math.round(h * 10) / 10} h`;
 const kindName = (k: string) => LABOUR_KINDS.find(([x]) => x === k)?.[1] ?? "Work on site";
+
+/**
+ * Every paid hour the quote is based on: direct (on site) and indirect (prep, pickups, driving), with
+ * the cost of each. Paid time the quote leaves out (no prep, pickup or travel) is listed as "not in
+ * the price" with an estimate, so it's added before the quote goes out.
+ */
+function HoursTable({ q, b, t }: { q: Quote; b: Business; t: ReturnType<typeof quoteTotals> }) {
+  const s = quoteSettings(b);
+  const lines = q.items.labour.filter((l) => Number(l.hours) > 0);
+  const wh = (l: (typeof lines)[number]) => (Number(l.workers) || 1) * Number(l.hours);
+  const direct = lines.filter((l) => ON_SITE.includes(kindOf(l)));
+  const indirect = lines.filter((l) => !ON_SITE.includes(kindOf(l)));
+  const tr = q.items.travel;
+  const crew = Math.max(1, ...direct.map((l) => Number(l.workers) || 1));
+  const days = quoteDays(q) ?? suggestDays(q.items) ?? 1;
+  const rate = s.hourlyCost;
+  // What the plan will book anyway when the quote has none: 30 min prep a person a day, the usual drive, an hour's pickup.
+  const missing: [string, string, number][] = [];
+  if (direct.length && !indirect.some((l) => kindOf(l) === "prep")) missing.push(["Prep / load up", `30 min × ${crew} worker${crew === 1 ? "" : "s"} × ${days} day${days === 1 ? "" : "s"}`, 0.5 * crew * days]);
+  if (direct.length && !indirect.some((l) => kindOf(l) === "pickup") && q.items.materials.some((m) => m.name)) missing.push(["Material pickup", "1 h, 1 worker", 1]);
+  if (direct.length && !tr) missing.push(["Travel (driving)", `${days} round trip${days === 1 ? "" : "s"} × ${crew} × 2 × ${s.travelMinutes} min`, (days * crew * 2 * s.travelMinutes) / 60]);
+  const missingH = missing.reduce((n, m) => n + m[2], 0);
+  const dirH = direct.reduce((n, l) => n + wh(l), 0);
+  const dirC = direct.reduce((n, l) => n + wh(l) * Number(l.rate), 0);
+  const indH = indirect.reduce((n, l) => n + wh(l), 0) + t.travelHours;
+  const indC = indirect.reduce((n, l) => n + wh(l) * Number(l.rate), 0) + t.travelTime / 100;
+  const allH = dirH + indH;
+  const cell = "py-1 text-right";
+  const row = (l: (typeof lines)[number], i: number) => (
+    <tr key={i} className="border-b border-line/60">
+      <td className="py-1 pl-3">{l.description || "Labour"} <span className="text-xs text-muted">({kindName(kindOf(l))})</span></td>
+      <td className={cell}>{l.workers || 1} × {l.hours} h</td>
+      <td className={cell}>{hrs(wh(l))}</td>
+      <td className={cell}>{d(Number(l.rate))}/h</td>
+      <td className={cell}>{d(wh(l) * Number(l.rate))}</td>
+    </tr>
+  );
+  const sub = (k: string, h: number, c: number, attr: string) => (
+    <tr className="border-b border-line" {...{ [attr]: "" }}><td className="py-1 pl-3 font-semibold">{k}</td><td /><td className={`${cell} font-semibold`}>{hrs(h)}</td><td /><td className={`${cell} font-semibold`}>{d(c)}</td></tr>
+  );
+  return (
+    <section data-hours>
+      <h2 className="mb-1 font-semibold">Hours · {hrs(allH)} paid worker-hours: {hrs(dirH)} direct (on site) + {hrs(indH)} indirect (prep, pickups, travel)</h2>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[480px] text-left">
+          <thead><tr className="border-b border-line text-xs text-muted"><th className="py-1 font-medium">Work</th><th className="py-1 text-right font-medium">Workers × hours</th><th className="py-1 text-right font-medium">Worker-hours</th><th className="py-1 text-right font-medium">Rate</th><th className="py-1 text-right font-medium">Cost</th></tr></thead>
+          <tbody>
+            <tr><td colSpan={5} className="pt-2 text-xs font-semibold uppercase tracking-wide text-muted">Direct (on site)</td></tr>
+            {direct.length ? direct.map(row) : <tr><td colSpan={5} className="py-1 pl-3 text-bad">No on-site hours</td></tr>}
+            {sub("Direct hours", dirH, dirC, "data-hours-direct")}
+            <tr><td colSpan={5} className="pt-2 text-xs font-semibold uppercase tracking-wide text-muted">Indirect (paid, not on site)</td></tr>
+            {indirect.map(row)}
+            {tr && t.travelHours > 0 && (
+              <tr className="border-b border-line/60">
+                <td className="py-1 pl-3">Driving <span className="text-xs text-muted">({tr.trips} round trip{tr.trips === 1 ? "" : "s"}, {tr.minutes} min each way)</span></td>
+                <td className={cell}>{tr.workers} × {hrs(t.travelHours / Math.max(1, tr.workers))}</td>
+                <td className={cell}>{hrs(t.travelHours)}</td>
+                <td className={cell}>{d(Number(tr.rate))}/h</td>
+                <td className={cell}>{moneyExact(t.travelTime)}</td>
+              </tr>
+            )}
+            {!indirect.length && !(tr && t.travelHours > 0) && <tr><td colSpan={5} className="py-1 pl-3 text-muted">None priced</td></tr>}
+            {sub("Indirect hours", indH, indC, "data-hours-indirect")}
+            <tr className="font-semibold" data-hours-total><td className="py-1.5">Total paid hours</td><td /><td className={cell}>{hrs(allH)}</td><td /><td className={cell}>{d(dirC + indC)}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      {allH > 0 && dirH > 0 && (
+        <p className="mt-1 text-xs text-muted" data-hours-ratio>
+          {Math.round((indH / allH) * 100)}% of the paid hours are indirect. Labour cost per on-site hour, indirect included: {d((dirC + indC) / dirH)}/h.
+        </p>
+      )}
+      {missing.length > 0 && (
+        <div className="mt-2 rounded-md border border-warn/50 bg-warn/5 p-2 text-xs" data-hours-missing>
+          <p className="font-semibold">Paid time not in the price</p>
+          <ul className="mt-1 space-y-0.5">
+            {missing.map(([k, how, h]) => <li key={k}>{k}: about {hrs(h)} ({how})</li>)}
+          </ul>
+          <p className="mt-1">The crew plan books this time anyway. At {d(rate)}/h that&apos;s about {d(missingH * rate)} of cost the quote doesn&apos;t cover: add it in the builder.</p>
+        </div>
+      )}
+    </section>
+  );
+}
 
 function Table({ title, head, rows, total }: { title: string; head: string[]; rows: string[][]; total: string }) {
   return (

@@ -122,7 +122,7 @@ export async function driveMinutes(b: Business, job: Pick<Job, "address" | "cont
  */
 export async function fillMissingTimes(jobId: string) {
   const [job] = await db.select().from(jobs).where(eq(jobs.id, jobId));
-  if (!job || job.checklistApprovedAt) return 0;
+  if (!job || job.checklistApprovedAt || job.status !== "scheduled") return 0; // never rework a job that has started
   const list = await db.select().from(items).where(eq(items.jobId, jobId));
   const open = list.filter((i) => i.position >= 0 && !i.doneAt && i.startDate && !i.startTime);
   if (!open.length) return 0;
