@@ -84,7 +84,7 @@ export function QuoteDocument({ q, b, c, variant, logo, terms }: { q: Quote; b: 
       {variant === "internal" ? (
         <>
           <section data-hours>
-            <h2 className="mb-1 font-semibold">Hours · {hrs(t.hours + t.travelHours)} worker-hours</h2>
+            <h2 className="mb-1 font-semibold">Hours · {hrs(t.hours + t.travelHours)} paid worker-hours: {hrs(t.onSiteHours)} direct (on site) + {hrs(t.indirectHours)} indirect (prep, pickups, travel)</h2>
             <div className="flex flex-wrap gap-2">
               {LABOUR_KINDS.filter(([k]) => t.byKind[k] > 0).map(([k, name]) => <span key={k} className="rounded-md border border-line px-2 py-1"><span className="text-muted">{name}</span> <b>{hrs(t.byKind[k])}</b></span>)}
               {t.travelHours > 0 && <span className="rounded-md border border-line px-2 py-1"><span className="text-muted">Travel</span> <b>{hrs(t.travelHours)}</b></span>}

@@ -19,6 +19,8 @@ type Kind = "job_work" | "prep" | "travel" | "materials";
 
 /** What kind of crew time an item is. */
 export function itemKind(i: Pick<ChecklistItem, "label" | "section">): Kind {
+  // Scope items are the work itself, on site ("Prep: fill holes and sand" is painting prep, not loading the truck).
+  if (i.section === "Scope") return "job_work";
   if (/^\s*(prep\b|load\b|prep\s*\/)/i.test(i.label)) return "prep";
   if (/^\s*travel\b/i.test(i.label)) return "travel";
   if (/^\s*(order|pick ?up)\b.*material|^\s*material pick ?up/i.test(i.label)) return "materials";

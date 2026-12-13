@@ -4,6 +4,7 @@ import { addDays, businessTz, localDay } from "./calendar";
 import { dayToDate, jobQuote, planStart, workCrewIds } from "./checklist";
 import { itemKind, syncChecklistBookings } from "./checklist-bookings";
 import { ON_SITE, kindOf, quoteDays } from "./quote-math";
+import { quoteSettings } from "./quotes";
 
 /*
  * Fit the job's plan to the quote: the crew is on site for the quoted on-site hours and no more.
@@ -11,8 +12,9 @@ import { ON_SITE, kindOf, quoteDays } from "./quote-math";
  *               on-site hours over that crew working 8-hour days)
  *   each day  = the on-site hours split evenly over the crew and the days, starting at the customer's
  *               "from" hour (or 8:30), moved earlier if it would run past their "finish by"
- *   prep, travel and material pickups take the quote's hours for them, around the day; with none
- *   quoted they're left without times, so they don't book anyone.
+ *   prep and travel are paid time, so they always get times before the day: the quote's hours for
+ *               them, else 30 minutes of prep and the business's usual drive; material pickups take
+ *               the quote's pickup hours (none quoted: no time)
  * Items already ticked off are left alone.
  */
 
@@ -45,9 +47,12 @@ export async function fitPlanToQuote(jobId: string, opts: { userId?: string | nu
   let S = mins(job.preferredFrom ?? "08:30");
   if (job.preferredTo && S + perDay > mins(job.preferredTo)) S = clampDay(half(mins(job.preferredTo) - perDay));
   const E = clampDay(S + perDay);
-  const travel = q.items.travel?.minutes ? Math.max(30, half(Number(q.items.travel.minutes))) : 0;
+  // Prep and travel are paid time, so they're always on the plan: the quote's minutes, else the usual ones.
+  const [biz] = await db.select().from(schema.businesses).where(eq(schema.businesses.id, job.businessId));
+  const usual = quoteSettings(biz);
+  const travel = Math.max(30, half(Number(q.items.travel?.minutes) || usual.travelMinutes));
   const prepH = kindHours("prep");
-  const prep = prepH > 0 ? Math.max(30, half((prepH * 60) / C)) : 0;
+  const prep = prepH > 0 ? Math.max(30, half((prepH * 60) / C)) : 30;
   const pickupH = kindHours("pickup");
   const pickup = pickupH > 0 ? Math.max(30, half(pickupH * 60)) : 0;
 

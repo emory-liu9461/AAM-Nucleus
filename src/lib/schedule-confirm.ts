@@ -1,3 +1,4 @@
+import { itemKind } from "./checklist-bookings";
 import type { ChecklistItem, Job } from "@/db/schema";
 import { fmtYmd } from "@/lib/calendar";
 import { HALF_HOURS, hm12 } from "@/lib/checklist";
@@ -42,7 +43,7 @@ export function prefsText(p: Prefs) {
 
 /** The planned schedule from the task list: dates, number of days and the daily hours. */
 // Prep, loading, travel and material pickups happen before the crew arrives: not the customer's hours.
-const offSite = (i: Pick<ChecklistItem, "label" | "section">) => i.section === "Materials" || /^\s*(prep\b|load\b|prep\s*\/|travel\b|order\b|pick ?up\b)/i.test(i.label);
+const offSite = (i: Pick<ChecklistItem, "label" | "section">) => itemKind(i) !== "job_work";
 
 /** The dates the crew is on site in the plan, in order (material pickups and other off-site work not counted). */
 export function onSiteDates(list: Pick<ChecklistItem, "position" | "startDate" | "dueDate" | "section" | "label">[]) {

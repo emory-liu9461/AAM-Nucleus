@@ -9,6 +9,8 @@ const DAY_TO = 20 * 60; // …to 8:00 PM
 
 const TICKS: [number, string][] = [[8 * 60, "8a"], [12 * 60, "12p"], [16 * 60, "4p"]];
 const mins = (t: string | null, fallback: number) => (t ? +t.slice(0, 2) * 60 + +t.slice(3) : fallback);
+// Outline colours for items with no times (spelled out so Tailwind keeps them).
+const OUTLINE: Record<string, string> = { "Set-up": "text-sky-600", Protection: "text-violet-600", Materials: "text-amber-600", Scope: "text-accent", Finish: "text-emerald-600" };
 const fmtH = (h: number) => String(Math.round(h * 10) / 10);
 const frac = (m: number) => Math.min(1, Math.max(0, (m - DAY_FROM) / (DAY_TO - DAY_FROM)));
 
@@ -97,16 +99,19 @@ export function PlanGantt({
                 {i.startDate ? (() => {
                   const left = LABEL_W + a * DAY_W;
                   const w = Math.max(14, (z - a) * DAY_W);
-                  const text = `${i.doneAt ? "✓ " : ""}${[when, name].filter(Boolean).join(" · ") || i.section}`;
+                  // No times: an outline across the day, so it doesn't look booked (it books nobody).
+                  const untimed = !i.startTime;
+                  const text = `${i.doneAt ? "✓ " : ""}${[untimed ? "no time set" : when, name].filter(Boolean).join(" · ") || i.section}`;
                   const badge = hrs ? hrs.length * 6 + 8 : 0;
                   const fits = w >= text.length * 5.5 + 12 + badge; // roughly: short bars put their text after the bar
                   return (
                     <>
                       <div
-                        className={`absolute flex h-6 items-center overflow-hidden rounded ${w < 34 ? "justify-center px-0" : "px-1.5"} text-[10px] font-medium text-white ${SECTION_COLORS[i.section] ?? "bg-gray-500"} ${i.doneAt ? "opacity-40" : ""} ${late ? "ring-2 ring-bad" : ""}`}
+                        className={`absolute flex h-6 items-center overflow-hidden rounded ${w < 34 ? "justify-center px-0" : "px-1.5"} text-[10px] font-medium ${untimed ? `border border-dashed border-current bg-transparent ${OUTLINE[i.section] ?? "text-gray-500"}` : `text-white ${SECTION_COLORS[i.section] ?? "bg-gray-500"}`} ${i.doneAt ? "opacity-40" : ""} ${late ? "ring-2 ring-bad" : ""}`}
                         style={{ left, width: w }}
                         title={`${r + 1}. ${i.label} · ${fmtYmd(i.startDate!, { month: "short", day: "numeric" })}${i.dueDate && i.dueDate !== i.startDate ? ` – ${fmtYmd(i.dueDate, { month: "short", day: "numeric" })}` : ""}${when ? ` · ${when}` : ""}${name ? ` · ${name}` : ""}${hrsWhy ? ` · ${hrsWhy}` : ""}`}
                         data-bar-hours={hrs ? fmtH(total) : undefined}
+                        data-bar-untimed={untimed ? "" : undefined}
                       >
                         {hrs && <span className={`shrink-0 font-bold ${w < badge ? "text-[9px]" : ""} ${fits ? "mr-1.5 rounded bg-black/20 px-1" : ""}`}>{hrs}</span>}
                         {fits && <span className="truncate">{text}</span>}
@@ -126,6 +131,7 @@ export function PlanGantt({
       <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-muted">
         {Object.entries(SECTION_COLORS).map(([k, c]) => <span key={k} className="flex items-center gap-1"><span className={`h-2.5 w-2.5 rounded-sm ${c}`} />{k}</span>)}
         <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm ring-2 ring-bad" />Overdue</span>
+        <span className="flex items-center gap-1"><span className="h-2.5 w-3.5 rounded-sm border border-dashed border-muted" />No time set (books nobody)</span>
         <span>Numbers in the bars are work hours (time × days × people) · each day runs 6 AM – 8 PM · scroll sideways for more days</span>
       </div>
     </div>

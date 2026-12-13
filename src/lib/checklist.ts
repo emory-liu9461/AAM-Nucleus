@@ -285,6 +285,25 @@ export async function bookedCrewHours(b: Business, jobId: string) {
   return Math.round((m / 60) * 10) / 10;
 }
 
+/** Crew hours the job's schedule books: direct (on site) and indirect (prep, travel, material pickups). */
+export async function bookedHoursByKind(b: Business, jobId: string) {
+  const tz = businessTz(b);
+  const rows = await db
+    .select({ e: schema.scheduleEvents })
+    .from(schema.eventStaff)
+    .innerJoin(schema.scheduleEvents, eq(schema.scheduleEvents.id, schema.eventStaff.eventId))
+    .where(and(eq(schema.scheduleEvents.jobId, jobId), inArray(schema.scheduleEvents.type, ["job_work", "prep", "travel", "materials"])));
+  let direct = 0;
+  let indirect = 0;
+  for (const r of rows)
+    for (const o of occurrences(r.e, tz)) {
+      const h = (o.end.getTime() - o.start.getTime()) / 36e5;
+      if (r.e.type === "job_work") direct += h;
+      else indirect += h;
+    }
+  return { direct: Math.round(direct * 10) / 10, indirect: Math.round(indirect * 10) / 10 };
+}
+
 /**
  * The crew on the job's work: the crew picked under Staffing, plus everyone booked on the job's
  * schedule by hand (not the bookings the checklist makes itself). By default they do every checklist item.

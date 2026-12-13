@@ -86,7 +86,8 @@ export function quoteTotals(items: QuoteItems, p: Pricing) {
     travelHours: tr.hours,
     travelKm: tr.km,
     byKind, // worker-hours per kind of labour (travel not included)
-    onSiteHours: ON_SITE.reduce((s, k) => s + byKind[k], 0),
+    onSiteHours: ON_SITE.reduce((s, k) => s + byKind[k], 0), // direct: the crew on site
+    indirectHours: byKind.prep + byKind.pickup + tr.hours, // paid but not on site: prep, pickups, travel
     materials: cents(materials),
     other: cents(other),
     hours,

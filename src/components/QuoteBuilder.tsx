@@ -3,7 +3,7 @@
 import { useActionState, useMemo, useState } from "react";
 import type { FormState } from "@/app/auth-actions";
 import type { LabourKind, QuoteItems, QuotePaymentPlan, QuoteTravel } from "@/db/schema";
-import { LABOUR_KINDS, PAYMENT_PRESETS, PAY_WHEN, kindOf, paymentSchedule, quoteTotals, suggestDays, travelTotals } from "@/lib/quote-math";
+import { LABOUR_KINDS, ON_SITE, PAYMENT_PRESETS, PAY_WHEN, kindOf, paymentSchedule, quoteTotals, suggestDays, travelTotals } from "@/lib/quote-math";
 
 /* Build a quote from labour and materials; totals update as you type. The server recomputes on save. */
 
@@ -248,9 +248,15 @@ export function QuoteBuilder({ action, editable, initial, hourlyCost, travelDefa
         <section className="card space-y-1 text-sm">
           <div className="rounded-md bg-bg p-2 text-xs" data-hours>
             <div className="mb-1 font-semibold text-ink">Hours</div>
-            {LABOUR_KINDS.filter(([k]) => t.byKind[k] > 0).map(([k, name]) => <Row key={k} k={name} v={hrs(t.byKind[k])} />)}
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">Direct (on site)</div>
+            {LABOUR_KINDS.filter(([k]) => ON_SITE.includes(k) && t.byKind[k] > 0).map(([k, name]) => <Row key={k} k={name} v={hrs(t.byKind[k])} />)}
+            <Row k="Direct hours" v={hrs(t.onSiteHours)} strong />
+            <div className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Indirect (paid, not on site)</div>
+            {LABOUR_KINDS.filter(([k]) => !ON_SITE.includes(k) && t.byKind[k] > 0).map(([k, name]) => <Row key={k} k={name} v={hrs(t.byKind[k])} />)}
             {t.travelHours > 0 && <Row k="Travel" v={hrs(t.travelHours)} />}
-            <Row k="Total worker-hours" v={hrs(t.hours + t.travelHours)} strong />
+            <Row k="Indirect hours" v={hrs(t.indirectHours)} strong />
+            {t.indirectHours === 0 && t.onSiteHours > 0 && <p className="mt-0.5 text-amber-600 dark:text-amber-400" data-no-indirect>No prep, pickup or travel time: the crew is paid for it too. Add a Prep line or travel.</p>}
+            <div className="mt-1 border-t border-line pt-1"><Row k="Total paid worker-hours" v={hrs(t.hours + t.travelHours)} strong /></div>
           </div>
           <Row k={`Labour (${t.hours} worker-hours)`} v={fmt(t.labour)} />
           {t.travel > 0 && <Row k={`Travel (${hrs(t.travelHours)} + ${Math.round(t.travelKm)} km)`} v={fmt(t.travel)} />}

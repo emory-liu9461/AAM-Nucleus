@@ -1,7 +1,7 @@
 import { and, eq, isNotNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Business, ChecklistItem, Job } from "@/db/schema";
-import { bookedCrewHours, jobQuote } from "./checklist";
+import { bookedHoursByKind, jobQuote } from "./checklist";
 import { ON_SITE, kindOf, quoteDays, quoteTotals } from "./quote-math";
 import { jobCosting } from "./job-costing";
 import { businessTz } from "./calendar";
@@ -35,6 +35,8 @@ export function quoteChecks(a: {
   quotedDays: number | null;
   bookedHours: number;
   quotedHours: number;
+  bookedIndirect?: number;
+  quotedIndirect?: number;
   plan: { from: string | null; to: string | null; hours: string | null } | null;
   prefs: Prefs;
 }): QuoteCheck[] {
@@ -52,12 +54,18 @@ export function quoteChecks(a: {
     });
   }
   if (a.quotedHours > 0) {
-    const pct = (a.bookedHours - a.quotedHours) / a.quotedHours;
+    // Paid hours: on site (direct) plus prep, pickups and travel (indirect): the crew is paid for both.
+    const bi = a.bookedIndirect ?? 0;
+    const qi = a.quotedIndirect ?? 0;
+    const booked = a.bookedHours + bi;
+    const quoted = a.quotedHours + qi;
+    const pct = (booked - quoted) / quoted;
+    const parts = (d: number, i: number) => `${round(d + i)} h (${round(d)} direct + ${round(i)} indirect)`;
     out.push({
       key: "hours",
       ok: Math.abs(pct) <= HOURS_SLACK,
       label: "Crew hours",
-      detail: `${round(a.bookedHours)} h booked, ${round(a.quotedHours)} h quoted${Math.abs(pct) > HOURS_SLACK ? ` (${pct > 0 ? "+" : ""}${Math.round(pct * 100)}%: ${pct > 0 ? "more labour than the price covers" : "check the crew can finish in time"})` : ""}`,
+      detail: `${parts(a.bookedHours, bi)} booked, ${parts(a.quotedHours, qi)} quoted${Math.abs(pct) > HOURS_SLACK ? ` (${pct > 0 ? "+" : ""}${Math.round(pct * 100)}%: ${pct > 0 ? "more paid time than the price covers" : "check the crew can finish in time"})` : ""}${bi > 0 && qi === 0 ? ". The quote has no prep or travel time: add it on the next quote" : ""}`,
     });
   }
   const first = a.siteDates[0];
@@ -91,11 +99,15 @@ export async function jobQuoteChecks(b: Business, job: Job, list?: ChecklistItem
   const items = list ?? (await db.select().from(schema.jobChecklistItems).where(eq(schema.jobChecklistItems.jobId, job.id)));
   const q = await jobQuote(job);
   const quotedHours = (q?.items.labour ?? []).filter((l) => ON_SITE.includes(kindOf(l))).reduce((s, l) => s + (Number(l.workers) || 1) * (Number(l.hours) || 0), 0);
+  const quotedIndirect = q ? quoteTotals(q.items, { marginType: "percent", marginValue: 0, taxRate: 0 }).indirectHours : 0;
+  const booked = await bookedHoursByKind(b, job.id);
   const checks = quoteChecks({
     siteDates: onSiteDates(items),
     quotedDays: q ? quoteDays(q) : null,
-    bookedHours: await bookedCrewHours(b, job.id),
+    bookedHours: booked.direct,
     quotedHours,
+    bookedIndirect: booked.indirect,
+    quotedIndirect,
     plan: planSummary(items),
     prefs: job,
   });
@@ -166,6 +178,15 @@ export async function quoteSendChecks(b: Business, q: Quote): Promise<QuoteCheck
         : `Every line at or above your crew's average cost of $${avg.toFixed(2)}/h`,
     });
   }
+  if (t.onSiteHours > 0)
+    out.push({
+      key: "indirect",
+      ok: t.indirectHours > 0,
+      label: "Indirect hours",
+      detail: t.indirectHours > 0
+        ? `${round(t.indirectHours)} h of prep, pickups and travel on top of ${round(t.onSiteHours)} h on site`
+        : "None: loading the truck, picking up materials and driving are paid time too. Add a Prep line or travel",
+    });
   if (!t.onSiteHours)
     out.push({ key: "labour", ok: false, label: "Labour", detail: "No on-site labour hours on the quote: the plan and the crew's time are worked out from them" });
   const days = quoteDays(q);

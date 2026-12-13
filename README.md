@@ -376,9 +376,15 @@ If anything differs, approving the task list needs a tick saying the differences
 **The first plan matches the quoted hours.** A new job's plan is sized from its quote when the job is made, and again when the customer's start date and hours arrive:
 - The days are the quoted time to complete.
 - Each day's on-site time is the quoted on-site hours split over the crew and the days, starting at the customer's "from" hour (8:30 if they gave none). It stays within their hours: if a day's work won't fit between their "from" and "finish by", the plan gets extra days (and the days check flags them against the quote).
-- Prep, travel and material pickups take the quote's own hours for them. With none quoted they have no times, so they don't book anyone.
+- Prep and travel take the quote's hours for them, or 30 minutes of prep and the usual drive when it has none (they're paid time, so they're always booked). Material pickups take the quote's pickup hours; with none quoted they have no time.
 
 If the plan drifts off the quote (for example, Staffing picks three people for a two-person quote), the checks show **⚖️ Fit the plan to the quoted hours**. It re-times every open task, and with a different crew size it works out the days from the hours. Dates set by hand stay put.
+
+**Direct and indirect hours.** The crew is paid for prep, material pickups and travel as well as the time on site, so both count:
+- **Quote builder:** the Hours box splits **Direct (on site)** from **Indirect (paid, not on site)**, each with a subtotal, then the total paid hours. The internal costing sheet shows the same split.
+- **Quote checks:** a quote with no indirect hours is flagged.
+- **Plan:** prep and travel always get times, so the time is booked and paid. They use the quote's hours, or 30 minutes of prep and the usual drive (Settings → Quotes) when it has none.
+- **Plan checks:** Crew hours compares paid hours (direct + indirect) with the quote's, showing both parts.
 
 **Checks before a quote goes out.** A draft quote shows its checks above **Approve quote**:
 - **Margin** against your target (Settings → Quotes, 30% by default).
