@@ -56,6 +56,15 @@ const { jobs, contacts, users, userBusinesses, staffMembers } = schema;
  * as a Gantt chart in the same order, each person's hours per day, and each
  * person's day in 30-minute steps including travel, prep and material pickups.
  */
+function DeleteRequestBox() {
+  return (
+    <label className="flex items-start gap-2 text-muted">
+      <input type="checkbox" name="deleteRequest" className="mt-0.5" data-delete-request />
+      <span>Also delete the request it came from (and that request&apos;s other quotes), if no other job uses it. Left unticked, the request goes back to open and stops counting as won.</span>
+    </label>
+  );
+}
+
 export default async function JobPlan({ params }: { params: Promise<{ slug: string; id: string }> }) {
   const { slug, id } = await params;
   const { business: b, user } = await requireBusinessPage(slug);
@@ -438,7 +447,9 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
             ) : (
               <>
                 <p className="text-muted">For test jobs and duplicates. Deletes the job with its plan, crew bookings (the crew is told they&apos;re cancelled), bills, the quotes made for it, photos and chat. The customer and their request stay. This can&apos;t be undone.</p>
-                <ActionForm action={deleteJob.bind(null, b.slug, job.id, "page")} submit="Delete this job" pendingText="Deleting…" buttonClassName="btn border-bad/60 bg-bad/10 text-bad" confirm={`Delete ${job.number ?? job.name} for good? Its plan, bookings, bills and quotes go too. This can't be undone.`}>{null}</ActionForm>
+                <ActionForm action={deleteJob.bind(null, b.slug, job.id, "page")} submit="Delete this job" pendingText="Deleting…" className="space-y-2" buttonClassName="btn border-bad/60 bg-bad/10 text-bad" confirm={`Delete ${job.number ?? job.name} for good? Its plan, bookings, bills and quotes go too. This can't be undone.`}>
+                  {job.leadId ? <DeleteRequestBox /> : null}
+                </ActionForm>
               </>
             )}
           </div>

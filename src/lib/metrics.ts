@@ -38,8 +38,9 @@ export function resolveRange(key: string | undefined): { key: RangeKey; from: Da
 export type BusinessMetrics = {
   collected: number; // payments received in range
   invoiced: number; // invoices issued in range (non-void)
-  wonValue: number; // value of leads won in range
-  wonCount: number;
+  wonValue: number; // contract value of jobs won (created) in range; deleted jobs drop out
+  jobsWon: number; // jobs won (created) in range
+  wonCount: number; // requests won in range (for the close rate)
   lostCount: number;
   newLeads: number;
   pipelineValue: number; // open leads, any age
@@ -80,7 +81,6 @@ export async function businessMetrics(businessId: string, from: Date, to: Date):
       .select({
         newLeads: sql`count(*) filter (where ${leads.createdAt} >= ${fromTs} and ${leads.createdAt} < ${toTs})`,
         wonCount: sql`count(*) filter (where ${leads.stage} = 'won' and ${leads.closedAt} >= ${fromTs} and ${leads.closedAt} < ${toTs})`,
-        wonValue: sql`coalesce(sum(${leads.estimatedValue}) filter (where ${leads.stage} = 'won' and ${leads.closedAt} >= ${fromTs} and ${leads.closedAt} < ${toTs}),0)`,
         lostCount: sql`count(*) filter (where ${leads.stage} = 'lost' and ${leads.closedAt} >= ${fromTs} and ${leads.closedAt} < ${toTs})`,
       })
       .from(leads)
@@ -99,6 +99,8 @@ export async function businessMetrics(businessId: string, from: Date, to: Date):
     db
       .select({
         active: sql`count(*) filter (where ${jobs.status} in ('scheduled','in_progress'))`,
+        won: sql`count(*) filter (where ${jobs.createdAt} >= ${fromTs} and ${jobs.createdAt} < ${toTs})`,
+        wonValue: sql`coalesce(sum(${jobs.contractValue}) filter (where ${jobs.createdAt} >= ${fromTs} and ${jobs.createdAt} < ${toTs}),0)`,
         rev: sql`coalesce(sum(${jobs.contractValue}) filter (where ${jobs.status} in ('completed','closed') and ${jobs.endDate} between ${fromD} and ${toD}),0)`,
         cost: sql`coalesce(sum(${jobs.actualCost}) filter (where ${jobs.status} in ('completed','closed') and ${jobs.endDate} between ${fromD} and ${toD}),0)`,
       })
@@ -112,7 +114,8 @@ export async function businessMetrics(businessId: string, from: Date, to: Date):
     invoiced: n(inv[0]?.v),
     newLeads: n(leadAgg[0]?.newLeads),
     wonCount: n(leadAgg[0]?.wonCount),
-    wonValue: n(leadAgg[0]?.wonValue),
+    wonValue: n(jobAgg[0]?.wonValue),
+    jobsWon: n(jobAgg[0]?.won),
     lostCount: n(leadAgg[0]?.lostCount),
     openLeads: n(pipe[0]?.c),
     pipelineValue: n(pipe[0]?.v),
@@ -130,7 +133,7 @@ export function sumMetrics(list: BusinessMetrics[]): BusinessMetrics {
   for (const k of keys) out[k] = list.reduce((s, m) => s + m[k], 0);
   if (!list.length)
     return {
-      collected: 0, invoiced: 0, wonValue: 0, wonCount: 0, lostCount: 0, newLeads: 0, pipelineValue: 0,
+      collected: 0, invoiced: 0, wonValue: 0, jobsWon: 0, wonCount: 0, lostCount: 0, newLeads: 0, pipelineValue: 0,
       openLeads: 0, outstanding: 0, overdue: 0, activeJobs: 0, completedRevenue: 0, completedCost: 0,
     };
   return out;
@@ -142,7 +145,7 @@ export const closeRate = (m: BusinessMetrics) =>
 export const grossMargin = (m: BusinessMetrics) =>
   m.completedRevenue === 0 ? null : (m.completedRevenue - m.completedCost) / m.completedRevenue;
 
-export const avgJob = (m: BusinessMetrics) => (m.wonCount === 0 ? null : m.wonValue / m.wonCount);
+export const avgJob = (m: BusinessMetrics) => (m.jobsWon === 0 ? null : m.wonValue / m.jobsWon);
 
 /** Cash collected per month per business, last 12 months. */
 export async function monthlyCollected(businessIds: string[]) {

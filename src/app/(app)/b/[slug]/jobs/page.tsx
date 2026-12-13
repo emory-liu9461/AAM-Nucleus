@@ -140,6 +140,7 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
               {user.role === "owner" && Number(paid) === 0 && (
                 <ActionForm action={deleteJob.bind(null, b.slug, job.id, "list")} submit="🗑 Delete job" pendingText="Deleting…" className="mt-2" buttonClassName="text-xs font-medium text-bad hover:underline" confirm={`Delete ${job.number ?? job.name} for good? Its plan, bookings, bills and quotes go too. This can't be undone.`}>
                   <span data-delete-job={job.id} />
+                  {job.leadId && <label className="mr-3 inline-flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" name="deleteRequest" data-delete-request /> also delete its request</label>}
                 </ActionForm>
               )}
               {job.address && <p className="mt-2 text-xs text-muted">Site: {job.address}</p>}

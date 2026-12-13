@@ -40,7 +40,7 @@ export async function Dashboard({ title, subtitle, list, range }: { title: strin
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="Cash collected" value={money(t.collected)} sub={`${money(t.invoiced)} invoiced`} />
-        <Kpi label="Sales won" value={money(t.wonValue)} sub={`${t.wonCount} jobs · avg ${avgJob(t) == null ? "—" : money(avgJob(t)!)}`} />
+        <Kpi label="Sales won" value={money(t.wonValue)} sub={`${t.jobsWon} job${t.jobsWon === 1 ? "" : "s"} · avg ${avgJob(t) == null ? "—" : money(avgJob(t)!)}`} />
         <Kpi label="Open pipeline" value={money(t.pipelineValue)} sub={`${t.openLeads} open leads · ${t.newLeads} new in period`} />
         <Kpi label="Close rate" value={pct(closeRate(t))} sub={`${t.wonCount} won / ${t.lostCount} lost`} />
         <Kpi label="Outstanding A/R" value={money(t.outstanding)} sub={`${money(t.overdue)} overdue`} tone={t.overdue > 0 ? "bad" : undefined} />

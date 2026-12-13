@@ -35,10 +35,10 @@ export async function agreeBalance(slug: string, jobId: string, _: FormState, fo
 }
 
 /** Owners only: delete a job outright (test jobs, duplicates). Refused once payments are recorded. */
-export async function deleteJob(slug: string, jobId: string, from: "list" | "page", _: FormState, __: FormData): Promise<FormState> {
+export async function deleteJob(slug: string, jobId: string, from: "list" | "page", _: FormState, form: FormData): Promise<FormState> {
   const { b, user, job } = await load(slug, jobId);
   if (user.role !== "owner") return { error: "Only an owner can delete a job." };
-  const r = await removeJob(b, job);
+  const r = await removeJob(b, job, { deleteRequest: form.get("deleteRequest") === "on" });
   if (r.error) return { error: r.error };
   revalidatePath(`/b/${slug}`, "layout");
   if (from === "page") redirect(`/b/${slug}/jobs?deleted=${encodeURIComponent(job.number ?? job.name)}`);
