@@ -136,6 +136,9 @@ Flow: **Draft → Approved** (an owner or manager approves; editing an approved 
 
 **Who can send quotes:** only people with **Can send quotes to customers** ticked in **Team** (owners have it by default; staff never do). Everyone else can build and approve quotes but sees no Send button or customer link, just who can send. Sending asks first ("Send quote Q-1001 for $1,940.12 to Ola Newform?"), the customer's link only works once a quote is sent, and Nucleus won't let you remove the last person who can send.
 
+### Every accepted quote has a job
+Accepting a quote always leaves a live job: the request's job (made, or brought back if it was cancelled), or, for a quote with no request, a job made straight from the quote. If a quote is accepted but its job is missing or cancelled, the quote page and the request's page say so, with **Create the job** (or **Bring the job back**), which makes or restores it, links the quote and opens the job.
+
 ### Job walk with the customer
 Before quoting, walk the job with the customer. The lead's **Site visit and team** box and the Field app (for the crew on the site visit) have **🚶 Walk the job with the customer**: the date, what was covered (measured the areas, went over the scope, checked access/parking/power/water, took before photos, noted materials or finishes, noted risks) and notes for the quote. Saving it posts a note to the team chat and moves a new request to Site visit. The office can instead record **Quote without a walk** with the reason (e.g. a repeat customer who sent photos and measurements); crew can't. "Change… → Clear this record" undoes it.
 

@@ -10,7 +10,7 @@ import type { FormState } from "@/app/auth-actions";
 import type { QuoteSettings } from "@/db/schema";
 import { requireBusiness } from "@/lib/session";
 import { PAYMENT_PRESETS, cleanItems, cleanPaymentPlan, paymentSchedule, quoteTotals } from "@/lib/quote-math";
-import { acceptQuote, canApproveRevision, nextQuoteNumber, quoteSettings } from "@/lib/quotes";
+import { acceptQuote, canApproveRevision, nextQuoteNumber, quoteSettings, repairAcceptedQuote } from "@/lib/quotes";
 import { appBase, toE164, twilioConfigured } from "@/lib/twilio";
 import { phoneSettings, sendBusinessSms, smsConversation } from "@/lib/sms";
 import { emailConversation, emailSettings, postmarkConfigured, sendBusinessEmail } from "@/lib/email";
@@ -340,4 +340,14 @@ export async function invoicePayment(slug: string, quoteId: string, index: numbe
   await db.update(quotes).set({ paymentPlan: { ...plan, stages } }).where(eq(quotes.id, q.id));
   refresh(slug);
   revalidatePath("/");
+}
+
+/** An accepted quote with no job (or a cancelled one): make or bring back its job, then open it. */
+export async function fixQuoteJob(slug: string, quoteId: string) {
+  const { business: b } = await requireBusiness(slug, "view_financials");
+  const [q] = await db.select().from(quotes).where(and(eq(quotes.id, quoteId), eq(quotes.businessId, b.id)));
+  if (!q || q.status !== "accepted") throw new Error("Only an accepted quote gets a job.");
+  const jobId = await repairAcceptedQuote(b, q);
+  refresh(slug);
+  redirect(jobId ? `/b/${slug}/jobs/${jobId}#setup` : `/b/${slug}/quotes/${quoteId}`);
 }

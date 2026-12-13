@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { approveQuote, deleteQuote, invoicePayment, markQuoteSent, reopenQuote, saveQuote, sendQuote, travelEstimate } from "@/app/quote-actions";
+import { approveQuote, deleteQuote, invoicePayment, markQuoteSent, reopenQuote, saveQuote, sendQuote, travelEstimate, fixQuoteJob } from "@/app/quote-actions";
 import { ActionForm } from "@/components/ActionForm";
 import { Badge } from "@/components/Badge";
 import { CopyField } from "@/components/CopyField";
@@ -55,8 +55,17 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   const sendBlocked = sendChecks.some((x) => !x.ok && x.blocks);
   const jobForLead = q.status === "accepted" && !q.jobId && q.leadId ? (await db.select({ id: schema.jobs.id }).from(schema.jobs).where(eq(schema.jobs.leadId, q.leadId)).limit(1))[0] : undefined;
 
+  // An accepted quote should always have a live job; offer to make (or bring back) one if it doesn't.
+  const ownJob = q.status === "accepted" && !q.revisesJob ? (q.jobId ? (await db.select({ id: schema.jobs.id, status: schema.jobs.status }).from(schema.jobs).where(eq(schema.jobs.id, q.jobId)))[0] : undefined) : undefined;
+  const jobMissing = q.status === "accepted" && !q.revisesJob && (!ownJob || ownJob.status === "cancelled");
   return (
     <div className="space-y-5">
+      {jobMissing && (
+        <form action={fixQuoteJob.bind(null, b.slug, q.id)} className="card flex flex-wrap items-center justify-between gap-3 border-bad/50 bg-bad/5 text-sm" data-quote-no-job>
+          <span><b>⚠️ This quote was accepted but {ownJob ? "its job was cancelled" : "no job was made"}.</b> Create the job to schedule and plan the work.</span>
+          <button className="btn">{ownJob ? "Bring the job back" : "Create the job"}</button>
+        </form>
+      )}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           {revised ? <Link href={`/b/${b.slug}/jobs/${revised.id}#details`} className="text-sm text-muted hover:text-ink">← Job</Link> : q.leadId && <Link href={`/b/${b.slug}/leads/${q.leadId}`} className="text-sm text-muted hover:text-ink">← Lead</Link>}

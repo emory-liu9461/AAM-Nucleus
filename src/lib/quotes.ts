@@ -86,9 +86,13 @@ export async function nextQuoteNumber(b: Business) {
 export async function winLead(b: Business, leadId: string, opts: { userId?: string | null; managerId?: string | null; contractValue?: number; estimatedCost?: number } = {}) {
   const [lead] = await db.update(leads).set({ stage: "won", closedAt: new Date(), reopenedAt: null, ...(opts.contractValue ? { estimatedValue: opts.contractValue } : {}) }).where(and(eq(leads.id, leadId), eq(leads.businessId, b.id))).returning();
   if (!lead) return null;
-  const [existing] = await db.select({ id: jobs.id }).from(jobs).where(eq(jobs.leadId, lead.id));
+  const [existing] = await db.select({ id: jobs.id, status: jobs.status }).from(jobs).where(eq(jobs.leadId, lead.id)).orderBy(desc(jobs.createdAt)).limit(1);
   if (existing) {
-    if (opts.contractValue) await db.update(jobs).set({ contractValue: opts.contractValue, ...(opts.estimatedCost ? { estimatedCost: opts.estimatedCost } : {}) }).where(eq(jobs.id, existing.id));
+    // Winning it again brings back a job that was cancelled (it would otherwise stay hidden from the Jobs list).
+    await db
+      .update(jobs)
+      .set({ ...(opts.contractValue ? { contractValue: opts.contractValue } : {}), ...(opts.estimatedCost ? { estimatedCost: opts.estimatedCost } : {}), ...(existing.status === "cancelled" ? { status: "scheduled" as const } : {}) })
+      .where(eq(jobs.id, existing.id));
     return existing.id;
   }
   const [c] = await db.select().from(contacts).where(eq(contacts.id, lead.contactId));
@@ -130,8 +134,8 @@ export async function acceptQuote(b: Business, q: Quote) {
     await notify(b, "newLead", { title: `New price accepted: ${q.number} (${moneyExact(q.total)})`, detail: `The customer accepted the updated quote for ${was?.name ?? q.title}. The contract changed from ${moneyExact(was?.contractValue ?? 0)} to ${moneyExact(q.price)}.`, path: `/b/${b.slug}/jobs/${q.jobId}` });
     return q.jobId;
   }
-  let jobId: string | null = null;
-  if (q.leadId) jobId = await winLead(b, q.leadId, { contractValue: q.price, estimatedCost: q.cost, managerId: q.createdById });
+  // Every accepted quote has a job: from its request, or straight from the quote when it has none.
+  const jobId = await jobForQuote(b, q);
   await db.update(quotes).set({ status: "accepted", acceptedAt: new Date(), jobId, updatedAt: new Date() }).where(eq(quotes.id, q.id));
   // When the customer would like the work done goes onto the job for the manager to plan around.
   if (jobId && (q.preferredStart || q.preferredFrom || q.preferredTo || q.preferredDays || q.preferredNote))
@@ -145,6 +149,49 @@ export async function acceptQuote(b: Business, q: Quote) {
   if (q.leadId) await db.update(quotes).set({ status: "declined", declinedAt: new Date() }).where(and(eq(quotes.leadId, q.leadId), sql`${quotes.id} <> ${q.id}`, sql`${quotes.status} in ('draft','approved','sent')`));
   const [c] = await db.select({ first: contacts.firstName, last: contacts.lastName }).from(contacts).where(eq(contacts.id, q.contactId));
   await notify(b, "newLead", { title: `Quote accepted: ${q.number} (${moneyExact(q.total)})`, detail: `${`${c?.first ?? ""} ${c?.last ?? ""}`.trim()} accepted "${q.title}". The job has been created. Next for the manager: set the schedule and create the task list.`, path: jobId ? `/b/${b.slug}/jobs/${jobId}#setup` : `/b/${b.slug}/quotes/${q.id}` });
+  return jobId;
+}
+
+/**
+ * The job for an accepted quote: its request's job (made or brought back from cancelled), or a job made
+ * straight from the quote when it has no request (or the request is gone).
+ */
+export async function jobForQuote(b: Business, q: Quote): Promise<string> {
+  const viaLead = q.leadId ? await winLead(b, q.leadId, { contractValue: q.price, estimatedCost: q.cost, managerId: q.createdById }) : null;
+  if (viaLead) return viaLead;
+  const [c] = await db.select().from(contacts).where(eq(contacts.id, q.contactId));
+  const [job] = await db
+    .insert(jobs)
+    .values({
+      businessId: b.id,
+      contactId: q.contactId,
+      name: `${isPlaceholderTitle(q.title) ? defaultJobName(b.trade) : q.title} – ${realName(c?.lastName) || realName(c?.firstName) || c?.phone || "Customer"}`,
+      contractValue: q.price,
+      estimatedCost: q.cost,
+      address: [c?.address, c?.city].filter(Boolean).join(", ") || null,
+      managerId: q.createdById ?? null,
+      managerIds: q.createdById ? [q.createdById] : [],
+    })
+    .returning({ id: jobs.id });
+  const [full] = await db.select().from(jobs).where(eq(jobs.id, job.id));
+  await checklistFor(full).catch((e) => console.error("job checklist:", e));
+  return job.id;
+}
+
+/**
+ * An accepted quote whose job is missing or cancelled (accepted before this was fixed, or the job was
+ * cancelled since): make or bring back the job and link it. Returns the job id.
+ */
+export async function repairAcceptedQuote(b: Business, q: Quote) {
+  if (q.status !== "accepted" || q.revisesJob) return q.jobId;
+  const [j] = q.jobId ? await db.select({ id: jobs.id, status: jobs.status }).from(jobs).where(eq(jobs.id, q.jobId)) : [];
+  if (j && j.status !== "cancelled") return j.id;
+  if (j) {
+    await db.update(jobs).set({ status: "scheduled" }).where(eq(jobs.id, j.id));
+    return j.id;
+  }
+  const jobId = await jobForQuote(b, q);
+  await db.update(quotes).set({ jobId, updatedAt: new Date() }).where(eq(quotes.id, q.id));
   return jobId;
 }
 

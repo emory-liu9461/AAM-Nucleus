@@ -5,7 +5,7 @@ import { db, schema } from "@/db";
 import { setLeadStage } from "@/app/actions";
 import { Badge } from "@/components/Badge";
 import { fmtDate, fmtDateTime, label, money, moneyExact } from "@/lib/format";
-import { createQuote } from "@/app/quote-actions";
+import { createQuote, fixQuoteJob } from "@/app/quote-actions";
 import { can, isCrew, requireBusinessPage } from "@/lib/session";
 import { transcript } from "@/lib/assistant";
 import { Transcript } from "@/components/Transcript";
@@ -101,6 +101,8 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
   const lastIn = inbox.find((m) => m.direction === "in");
   const preferredReply = lastIn ? replyOptions.find(([v]) => v.endsWith(`:${lastIn.conversationId}`))?.[0] : undefined;
   const sentQuote = leadQuotes.find((q) => q.status === "sent");
+  // Accepted but no live job (made before every accept got a job, or cancelled since).
+  const strandedQuote = leadQuotes.find((q) => q.status === "accepted" && !q.revisesJob && (!job || job.status === "cancelled"));
   // Only this job's conversation: messages filed under this lead (or its job), plus untagged texts, emails and
   // calls when this is the person's current open request with this business (the same rule as Messages).
   const convLeadOf = new Map(threads.map((t) => [t.id, t.leadId]));
@@ -259,6 +261,13 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
           {job && <p className="mt-2">Job: <Link className="text-accent hover:underline" href={`/b/${b.slug}/jobs`}>{job.name}</Link> · {label(job.status)}</p>}
         </section>
       </div>
+
+      {strandedQuote && (
+        <form action={fixQuoteJob.bind(null, b.slug, strandedQuote.id)} className="card flex flex-wrap items-center justify-between gap-3 border-bad/50 bg-bad/5 text-sm" data-lead-no-job>
+          <span><b>⚠️ Quote {strandedQuote.number} was accepted but {job ? "its job was cancelled" : "no job was made"}.</b></span>
+          <button className="btn">{job ? "Bring the job back" : "Create the job"}</button>
+        </form>
+      )}
 
       <section className="card text-sm" id="site-visit">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
