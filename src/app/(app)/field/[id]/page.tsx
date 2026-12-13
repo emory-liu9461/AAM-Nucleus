@@ -14,6 +14,8 @@ import { isDone } from "@/lib/job-paid";
 import { JobChecklist } from "@/components/JobChecklist";
 import { BeforePhotos } from "@/components/BeforePhotos";
 import { ChecklistApproval } from "@/components/ChecklistApproval";
+import { QuoteChecks } from "@/components/QuoteChecks";
+import { jobQuoteChecks } from "@/lib/quote-check";
 import { MaterialsList } from "@/components/MaterialsList";
 import { materialsFor } from "@/lib/materials";
 import { PlanGantt } from "@/components/PlanGantt";
@@ -111,6 +113,8 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
   const beforeIds = job ? (await db.select({ id: schema.jobPhotos.id }).from(schema.jobPhotos).where(and(eq(schema.jobPhotos.jobId, job.id), eq(schema.jobPhotos.kind, "before"))).orderBy(schema.jobPhotos.createdAt)).map((r) => r.id) : [];
   const jobCrew = job ? await jobCrewIds(job.id, checklist) : [];
   const workCrew = job ? await workCrewIds(job.id) : [];
+  // The plan checked against the quote, for whoever approves it here.
+  const fieldChecks = job && !job.checklistApprovedAt && job.status === "scheduled" && !viewer && canPlan(user, job) && planGaps(checklist, workCrew).filled ? await jobQuoteChecks(b, job, checklist) : [];
   const crewList = job ? await db.select({ id: schema.staffMembers.id, name: schema.staffMembers.name, color: schema.staffMembers.color }).from(schema.staffMembers).where(and(eq(schema.staffMembers.businessId, b.id), eq(schema.staffMembers.active, true))) : [];
   const tickers = [...new Set([...checklist.flatMap((i) => [i.doneById, i.returnedById]), job?.reviewedById, job?.confirmedById].filter((x): x is string => Boolean(x)))];
   const managerNames = job ? (await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, [...managersOf(job), "00000000-0000-0000-0000-000000000000"]))).map((u) => u.name) : [];
@@ -299,7 +303,8 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
             </div>
             {!isCrew(user) && <Link className="shrink-0 text-xs text-accent hover:underline" href={`/b/${b.slug}/jobs/${job.id}`}>Edit the plan →</Link>}
           </div>
-          <ChecklistApproval jobId={job.id} approvedAt={job.checklistApprovedAt} approvedBy={null} canApprove={!viewer && canPlan(user, job)} canUndo={job.status === "scheduled" && !checklist.some((i) => i.doneAt)} fmt={(d) => d.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} notReady={(() => { const g = planGaps(checklist, workCrew); return g.filled ? null : `Fill in dates and crew for every task first (${g.missing.length} to go), then approve.`; })()} />
+          <QuoteChecks checks={fieldChecks} />
+          <ChecklistApproval jobId={job.id} approvedAt={job.checklistApprovedAt} approvedBy={null} canApprove={!viewer && canPlan(user, job)} canUndo={job.status === "scheduled" && !checklist.some((i) => i.doneAt)} fmt={(d) => d.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} differences={fieldChecks.filter((c) => !c.ok).length} notReady={(() => { const g = planGaps(checklist, workCrew); return g.filled ? null : `Fill in dates and crew for every task first (${g.missing.length} to go), then approve.`; })()} />
           {review?.stage !== "ready" && review?.stage !== "checked" && reviewBox}
           {managing && window && <JobWindowForm slug={b.slug} jobId={job.id} start={window.from} end={window.to} workHours={job.workHours} quoteHours={needed?.fromQuote ? needed.hours : null} />}
           {checklist.some((i) => i.startDate) && <PlanGantt workCrew={workCrew} list={checklist} staff={crewList} today={localDay(new Date(), tz)} from={window?.from} to={window?.to} />}

@@ -13,6 +13,8 @@ const dollars = (cents: number) => (cents / 100).toLocaleString("en-US", { style
 import { Badge } from "@/components/Badge";
 import { ActionForm } from "@/components/ActionForm";
 import { ChecklistApproval } from "@/components/ChecklistApproval";
+import { QuoteChecks } from "@/components/QuoteChecks";
+import { jobQuoteChecks } from "@/lib/quote-check";
 import { MaterialsList } from "@/components/MaterialsList";
 import { materialsFor } from "@/lib/materials";
 import { ChecklistTable, JobChecklist } from "@/components/JobChecklist";
@@ -20,7 +22,7 @@ import { PlanGantt } from "@/components/PlanGantt";
 import { addTimeline, fillTimeline, saveAsTemplate } from "@/app/checklist-actions";
 import { setJobCrew, setJobManager } from "@/app/staff-actions";
 import { reviseJobPrice } from "@/app/quote-actions";
-import { DAY_CHOICES, PREF_HOURS, hasPrefs, onSiteDays, outsideHours, planSummary, prefsText, shownStatus } from "@/lib/schedule-confirm";
+import { DAY_CHOICES, PREF_HOURS, hasPrefs, outsideHours, planSummary, prefsText, shownStatus } from "@/lib/schedule-confirm";
 import { daysText, quoteDays } from "@/lib/quote-math";
 import { markScheduleConfirmed, saveJobPrefs, sendScheduleToCustomer, startOnPreferred } from "@/app/schedule-actions";
 import { changeOrdersForJob } from "@/lib/change-orders";
@@ -108,15 +110,17 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
   // the timeline is generated from it once every task has dates and crew, then it's approved.
   const planning = job.status === "scheduled" && !job.checklistApprovedAt;
   const gaps = planGaps(list, workCrew);
+  // The plan checked against the quote (days, crew hours) and the customer's dates and hours.
+  const checks = planning && gaps.filled ? await jobQuoteChecks(b, job, list) : [];
   const approval = (
     <ChecklistApproval jobId={job.id} approvedAt={job.checklistApprovedAt} approvedBy={approver} canApprove={canPlan(user, job)} canUndo={job.status === "scheduled" && !list.some((i) => i.doneAt)} fmt={(d) => d.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
-      notReady={gaps.filled ? null : `Fill in dates and crew for every task first (${gaps.missing.length} to go). The timeline appears once they're all in, then you can approve.`} />
+      notReady={gaps.filled ? null : `Fill in dates and crew for every task first (${gaps.missing.length} to go). The timeline appears once they're all in, then you can approve.`}
+      differences={checks.filter((c) => !c.ok).length} />
   );
   const plan = planSummary(list);
   // What the quote told the customer the work takes, to plan against.
   const quotedQ = planning ? await findJobQuote(job) : null;
   const quotedDays = quotedQ ? quoteDays(quotedQ) : null;
-  const siteDays = planning ? onSiteDays(list) : 0;
   const pickedCrew = staff.filter((p) => job.crewIds.includes(p.id));
   const review = reviewState(job, list);
   const reviewBox = (
@@ -312,9 +316,6 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
             {quotedDays && (
               <p className="text-xs" data-quoted-days={quotedDays}>
                 ⏱️ Quoted to the customer: <b>{daysText(quotedDays)}</b>
-                {siteDays > 0 && (siteDays > quotedDays
-                  ? <span className="ml-1 rounded border border-amber-500/50 bg-amber-500/10 px-1.5" data-plan-longer>the plan has the crew on site {siteDays} days: longer than quoted</span>
-                  : <span className="ml-1 text-muted">· the plan has {siteDays} on-site day{siteDays === 1 ? "" : "s"}</span>)}
               </p>
             )}
             {job.preferredNote && <p className="whitespace-pre-line rounded bg-bg px-2 py-1 text-xs">&ldquo;{job.preferredNote}&rdquo;</p>}
@@ -345,6 +346,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
               ? <PlanGantt workCrew={workCrew} list={list} staff={staff} today={today} from={window.from} to={window.to} />
               : <p className="rounded-lg border border-dashed border-line p-4 text-center text-sm text-muted">The timeline is generated here once every task in the list has its dates and crew{gaps.total ? ` (${gaps.missing.length} of ${gaps.total} to go)` : ""}.</p>}
           </div>
+          <QuoteChecks checks={checks} />
           {approval}
         </section>
       )}

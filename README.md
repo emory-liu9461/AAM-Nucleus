@@ -360,6 +360,16 @@ A won job isn't "Scheduled" until the customer agrees to the dates. Its status r
 
 "Work scheduled", "Visit cancelled" and the day-before reminder only go out once the schedule is confirmed. The job setup steps gain **Staffing** and **Customer confirms**. Migration 0050 adds the preference columns (jobs and quotes), `jobs.crew_ids` and the schedule confirmation columns. Jobs already under way or with an approved task list count as confirmed.
 
+
+**Checks against the quote.** Once every task has dates and crew, Plan the job shows the plan checked against the quote and the customer's wishes, under the timeline:
+- **On-site days**: the days the crew is on site (pickups and other off-site work not counted) against the quoted time to complete.
+- **Crew hours**: hours booked on the job's work against the quote's on-site worker-hours. Anything more than 15% either way is flagged.
+- **Start date**: the first on-site day against the date they asked for.
+- **Daily hours**: whether the crew is on site within the hours they asked for.
+- **Weekdays/weekends only**: whether any on-site day falls on a day they didn't want.
+
+If anything differs, approving the task list needs a tick saying the differences were checked. The server checks this too, and the team note for the approval lists what differed. The field app's approval works the same way.
+
 ## Planning a job from the list
 
 Until the task list is approved, the job page has a **📝 Plan the job** section right under Job managers (above Crew instructions & checklist): the dates box and the editable list (what, section, from, to, notes, who) comes first. Rows still missing a date or crew are highlighted and counted. The **📅 Timeline** under it is generated once every task has its dates and crew, and only then can the list be approved (the server checks too). After approval the timeline is back on top and the list folds into "Edit as a list". Each row has **Notes** for the manager (colour, product, where exactly), shown to the crew under the item. New items go in the blank rows at the bottom of the table (the separate "Write out several at once" box is gone).

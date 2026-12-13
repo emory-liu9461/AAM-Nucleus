@@ -1,5 +1,6 @@
 "use server";
 
+import { jobQuoteChecks } from "@/lib/quote-check";
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray, isNotNull, isNull, max, ne } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -87,14 +88,18 @@ async function crewPicked(businessId: string, jobId: string, form: FormData, nam
 const NOT_APPROVED = "The task list hasn't been approved yet: the office or the job's manager checks it and approves it before work starts.";
 
 /** The office or the job's manager approves the task list: the job can start and the crew can tick items off. */
-export async function approveChecklist(jobId: string) {
+export async function approveChecklist(jobId: string, form?: FormData) {
   const w = await access(jobId, true);
   if ((await getSession())?.viewer) return;
   // Every task needs its dates and crew before the list is approved (the timeline comes from them).
-  const gaps = planGaps(await db.select().from(items).where(eq(items.jobId, jobId)), await workCrewIds(jobId));
+  const list = await db.select().from(items).where(eq(items.jobId, jobId));
+  const gaps = planGaps(list, await workCrewIds(jobId));
   if (!gaps.filled) throw new Error(`${gaps.missing.length} task${gaps.missing.length === 1 ? " still needs" : "s still need"} a date or crew before the list can be approved.`);
+  // A plan that differs from the quote (days, crew hours, the customer's dates) is approved only once someone says they've checked it.
+  const off = (await jobQuoteChecks(w.business, w.job!, list)).filter((c) => !c.ok);
+  if (off.length && form?.get("ackQuote") !== "on") throw new Error("The plan differs from the quote: check the differences and tick that you have before approving.");
   await db.update(schema.jobs).set({ checklistApprovedAt: new Date(), checklistApprovedById: w.user.id }).where(eq(schema.jobs.id, jobId));
-  await postTeamNote(w.business.id, { jobId, leadId: w.lead?.id ?? null }, `✓ ${w.user.name} approved the task list. The crew can start and tick items off.`);
+  await postTeamNote(w.business.id, { jobId, leadId: w.lead?.id ?? null }, `✓ ${w.user.name} approved the task list. The crew can start and tick items off.${off.length ? ` Checked against the quote: ${off.map((c) => `${c.label.toLowerCase()}: ${c.detail}`).join("; ")}.` : ""}`);
   done(w);
 }
 
