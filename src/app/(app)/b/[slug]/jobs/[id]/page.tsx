@@ -346,7 +346,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
               ? <PlanGantt workCrew={workCrew} list={list} staff={staff} today={today} from={window.from} to={window.to} />
               : <p className="rounded-lg border border-dashed border-line p-4 text-center text-sm text-muted">The timeline is generated here once every task in the list has its dates and crew{gaps.total ? ` (${gaps.missing.length} of ${gaps.total} to go)` : ""}.</p>}
           </div>
-          <QuoteChecks checks={checks} />
+          <QuoteChecks checks={checks} fitJobId={job.id} />
           {approval}
         </section>
       )}
@@ -397,7 +397,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
             {can(user, "manage_business") && <ActionForm action={saveAsTemplate.bind(null, job.id)} submit={`Use as default for new ${b.name} jobs`} pendingText="Saving…">{null}</ActionForm>}
           </div>
         </div>
-        {!planning && <><QuoteChecks checks={checks} />{approval}</>}
+        {!planning && <><QuoteChecks checks={checks} fitJobId={job.id} />{approval}</>}
         {review.stage !== "ready" && review.stage !== "checked" && reviewBox}
         {!planning && <JobWindowForm slug={b.slug} jobId={job.id} start={window.from} end={window.to} workHours={job.workHours} quoteHours={needed?.fromQuote ? needed.hours : null} />}
         {!planning && <PlanGantt workCrew={workCrew} list={list} staff={staff} today={today} from={window.from} to={window.to} />}

@@ -7,7 +7,7 @@ import { db, schema } from "@/db";
 import type { FormState } from "@/app/auth-actions";
 import { canPlan, fieldWork } from "@/lib/field";
 import { can, getSession } from "@/lib/session";
-import { SECTIONS, addSuggestedTimeline, bookedCrewHours, checklistFor, crewOf, crewToSave, fillPlan, jobWindow, planGaps, planStart, workHoursNeeded, workCrewIds } from "@/lib/checklist";
+import { SECTIONS, addSuggestedTimeline, bookedCrewHours, checklistFor, crewOf, crewToSave, fillPlan, hm12, jobWindow, planGaps, planStart, workHoursNeeded, workCrewIds } from "@/lib/checklist";
 import { addDays as addDay, atLocal, businessTz, localDay } from "@/lib/calendar";
 import { bookingNote, syncChecklistBookings, workedDays } from "@/lib/checklist-bookings";
 import { DEFAULT_PREP, usualTravel } from "@/lib/travel";
@@ -101,6 +101,17 @@ export async function approveChecklist(jobId: string, form?: FormData) {
   await db.update(schema.jobs).set({ checklistApprovedAt: new Date(), checklistApprovedById: w.user.id }).where(eq(schema.jobs.id, jobId));
   await postTeamNote(w.business.id, { jobId, leadId: w.lead?.id ?? null }, `✓ ${w.user.name} approved the task list. The crew can start and tick items off.${off.length ? ` Checked against the quote: ${off.map((c) => `${c.label.toLowerCase()}: ${c.detail}`).join("; ")}.` : ""}`);
   done(w);
+}
+
+/** Re-time the plan so the crew's hours match the quote (days, daily hours, prep, travel and pickups). */
+export async function fitPlan(jobId: string, _: FormState): Promise<FormState> {
+  const w = await access(jobId, true);
+  if (w.job!.checklistApprovedAt) return { error: "Undo the approval first: the plan is locked once it's approved." };
+  const { fitPlanToQuote } = await import("@/lib/plan-fit");
+  const r = await fitPlanToQuote(jobId, { userId: w.user.id });
+  if ("error" in r) return { error: r.error ?? "Couldn't fit the plan." };
+  done(w);
+  return { ok: `Fitted to the quote: ${r.hours} on-site crew hours over ${r.days} day${r.days === 1 ? "" : "s"} for ${r.crew} ${r.crew === 1 ? "person" : "people"}, ${hm12(r.from)} – ${hm12(r.to)}. Change anything as needed.` };
 }
 
 /** Take the approval back (e.g. to rework the list before anything is done). */

@@ -1,5 +1,6 @@
 "use server";
 
+import { quoteSendChecks } from "@/lib/quote-check";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -91,11 +92,17 @@ export async function saveQuote(slug: string, quoteId: string, _: FormState, for
   return { ok: `${q.status === "approved" ? "Saved. It needs approving again before it can be sent." : "Saved."} Total ${moneyExact(t.total)}${t.tax ? " incl. tax" : ""}.${t.profit < 0 ? " Warning: the price is below your cost." : ""}` };
 }
 
-export async function approveQuote(slug: string, quoteId: string) {
+export async function approveQuote(slug: string, quoteId: string, form?: FormData) {
   const { business: b, user } = await requireBusiness(slug, "view_financials");
   // A new price for a booked job is approved by a manager other than the person who made it (or an owner).
-  const [q] = await db.select({ revisesJob: quotes.revisesJob, createdById: quotes.createdById }).from(quotes).where(and(eq(quotes.id, quoteId), eq(quotes.businessId, b.id)));
+  const [q] = await db.select().from(quotes).where(and(eq(quotes.id, quoteId), eq(quotes.businessId, b.id)));
   if (q && !canApproveRevision(user, q)) throw new Error("Another manager or an owner approves a price change.");
+  // The margin and numbers: never below cost, and any other gap only once someone says they've checked it.
+  if (q && q.status === "draft") {
+    const off = (await quoteSendChecks(b, q)).filter((x) => !x.ok);
+    if (off.some((x) => x.blocks)) throw new Error("The price doesn't cover the cost: fix it before approving.");
+    if (off.length && form?.get("ackChecks") !== "on") throw new Error("Check the margin and numbers and tick that you have before approving.");
+  }
   // A quote needs its scope of work (what's included) before it can be approved and go out.
   await db.update(quotes).set({ status: "approved", approvedById: user.id, approvedAt: new Date(), updatedAt: new Date() }).where(and(eq(quotes.id, quoteId), eq(quotes.businessId, b.id), eq(quotes.status, "draft"), sql`trim(coalesce(${quotes.scope}, '')) <> ''`));
   refresh(slug);

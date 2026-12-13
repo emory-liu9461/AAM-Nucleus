@@ -130,7 +130,12 @@ export async function acceptQuote(b: Business, q: Quote) {
   await db.update(quotes).set({ status: "accepted", acceptedAt: new Date(), jobId, updatedAt: new Date() }).where(eq(quotes.id, q.id));
   // When the customer would like the work done goes onto the job for the manager to plan around.
   if (jobId && (q.preferredStart || q.preferredFrom || q.preferredTo || q.preferredDays || q.preferredNote))
+  {
     await db.update(schema.jobs).set({ preferredStart: q.preferredStart, preferredFrom: q.preferredFrom, preferredTo: q.preferredTo, preferredDays: q.preferredDays, preferredNote: q.preferredNote }).where(eq(schema.jobs.id, jobId));
+    // The first plan follows what they asked for: their start date and hours, sized to the quoted hours.
+    const { fitPlanToQuote } = await import("./plan-fit");
+    await fitPlanToQuote(jobId, { onlyIfUnapproved: true }).catch((e) => console.error("fit plan:", e));
+  }
   // Other open quotes on the same lead are no longer needed.
   if (q.leadId) await db.update(quotes).set({ status: "declined", declinedAt: new Date() }).where(and(eq(quotes.leadId, q.leadId), sql`${quotes.id} <> ${q.id}`, sql`${quotes.status} in ('draft','approved','sent')`));
   const [c] = await db.select({ first: contacts.firstName, last: contacts.lastName }).from(contacts).where(eq(contacts.id, q.contactId));

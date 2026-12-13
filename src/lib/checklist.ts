@@ -412,10 +412,12 @@ export async function checklistFor(job: Pick<Job, "id" | "leadId" | "businessId"
   rows.push(...tpl.filter((t) => !(SECTIONS as readonly string[]).includes(t.section)));
   if (!rows.length) return [];
   // Two requests opening a new job at once: only the first one's insert should stick.
-  return db.transaction(async (tx) => {
+  let fresh = false;
+  const made = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${job.id}))`);
     const again = await tx.select().from(items).where(eq(items.jobId, job.id));
     if (again.length) return planOrder(again);
+    fresh = true;
     // The suggested timeline goes first in each section (it's what happens when).
     const start = planStart(full, localDay(new Date(), businessTz(b)));
     // "Work: <job>" is only a placeholder for when there's nothing more specific to do.
@@ -435,6 +437,13 @@ export async function checklistFor(job: Pick<Job, "id" | "leadId" | "businessId"
     if (full.crewInstructions) await tx.update(schema.jobs).set({ crewInstructions: null }).where(eq(schema.jobs.id, job.id));
     return planOrder(made);
   });
+  // A new plan starts out sized to the quote: its days, daily hours and crew time match the quoted hours.
+  if (fresh && full.status === "scheduled" && !full.checklistApprovedAt) {
+    const { fitPlanToQuote } = await import("./plan-fit");
+    const r = await fitPlanToQuote(job.id);
+    if (!("error" in r)) return planOrder(await db.select().from(items).where(eq(items.jobId, job.id)));
+  }
+  return made;
 }
 
 export const checklistProgress = (list: Pick<ChecklistItem, "doneAt">[]) => ({ done: list.filter((i) => i.doneAt).length, total: list.length });

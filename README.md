@@ -370,6 +370,24 @@ A won job isn't "Scheduled" until the customer agrees to the dates. Its status r
 
 If anything differs, approving the task list needs a tick saying the differences were checked. The server checks this too, and the team note for the approval lists what differed. The field app's approval works the same way.
 
+
+**Cost and margin.** The checks also cost the plan: every crew hour it books (work, prep, travel, pickups) at each person's cost per hour (Crew page; the quote's rate when someone has none), plus the quoted materials and other costs, or the receipts when they're more. The result is set against the price. If the margin falls more than 5 points under the quoted margin, or below zero, it's flagged.
+
+**The first plan matches the quoted hours.** A new job's plan is sized from its quote when the job is made, and again when the customer's start date and hours arrive:
+- The days are the quoted time to complete.
+- Each day's on-site time is the quoted on-site hours split over the crew and the days, starting at the customer's "from" hour (8:30 if they gave none). It's moved earlier if it would run past their "finish by".
+- Prep, travel and material pickups take the quote's own hours for them. With none quoted they have no times, so they don't book anyone.
+
+If the plan drifts off the quote (for example, Staffing picks three people for a two-person quote), the checks show **⚖️ Fit the plan to the quoted hours**. It re-times every open task, and with a different crew size it works out the days from the hours. Dates set by hand stay put.
+
+**Checks before a quote goes out.** A draft quote shows its checks above **Approve quote**:
+- **Margin** against your target (Settings → Quotes, 30% by default).
+- **Price above cost.** A quote below cost can't be approved.
+- **Labour rates** against your crew's average cost per hour (Crew page).
+- **On-site labour** and **time to complete**, both set.
+
+Any other gap needs a tick to approve, and the server checks it too.
+
 ## Planning a job from the list
 
 Until the task list is approved, the job page has a **📝 Plan the job** section right under Job managers (above Crew instructions & checklist): the dates box and the editable list (what, section, from, to, notes, who) comes first. Rows still missing a date or crew are highlighted and counted. The **📅 Timeline** under it is generated once every task has its dates and crew, and only then can the list be approved (the server checks too). After approval the timeline is back on top and the list folds into "Edit as a list". Each row has **Notes** for the manager (colour, product, where exactly), shown to the crew under the item. New items go in the blank rows at the bottom of the table (the separate "Write out several at once" box is gone).

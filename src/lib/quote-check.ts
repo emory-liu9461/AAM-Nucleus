@@ -1,10 +1,19 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Business, ChecklistItem, Job } from "@/db/schema";
 import { bookedCrewHours, jobQuote } from "./checklist";
-import { ON_SITE, kindOf, quoteDays } from "./quote-math";
+import { ON_SITE, kindOf, quoteDays, quoteTotals } from "./quote-math";
+import { jobCosting } from "./job-costing";
+import { businessTz } from "./calendar";
+import { moneyExact } from "./format";
+import { quoteSettings } from "./quotes";
+import type { Quote } from "@/db/schema";
 import { onSiteDates, outsideHours, planSummary, type Prefs } from "./schedule-confirm";
 import { fmtYmd } from "./calendar";
+
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+// The planned margin may fall this many points under the quoted one before it's flagged.
+const MARGIN_SLACK = 0.05;
 
 /*
  * Checks that the planned timeline matches what was quoted and what the customer asked for:
@@ -12,7 +21,7 @@ import { fmtYmd } from "./calendar";
  * looks over any differences (and ticks that they have) before approving the task list.
  */
 
-export type QuoteCheck = { key: "days" | "hours" | "start" | "times" | "weekdays"; ok: boolean; label: string; detail: string };
+export type QuoteCheck = { key: string; ok: boolean; label: string; detail: string; blocks?: boolean };
 
 // Crew hours may run this far either side of the quote before they're flagged.
 const HOURS_SLACK = 0.15;
@@ -82,7 +91,7 @@ export async function jobQuoteChecks(b: Business, job: Job, list?: ChecklistItem
   const items = list ?? (await db.select().from(schema.jobChecklistItems).where(eq(schema.jobChecklistItems.jobId, job.id)));
   const q = await jobQuote(job);
   const quotedHours = (q?.items.labour ?? []).filter((l) => ON_SITE.includes(kindOf(l))).reduce((s, l) => s + (Number(l.workers) || 1) * (Number(l.hours) || 0), 0);
-  return quoteChecks({
+  const checks = quoteChecks({
     siteDates: onSiteDates(items),
     quotedDays: q ? quoteDays(q) : null,
     bookedHours: await bookedCrewHours(b, job.id),
@@ -90,4 +99,76 @@ export async function jobQuoteChecks(b: Business, job: Job, list?: ChecklistItem
     plan: planSummary(items),
     prefs: job,
   });
+  const m = q ? await planMargin(b, job, q) : null;
+  if (m) checks.push(m);
+  return checks;
+}
+
+/**
+ * What the plan will cost against the price: every crew hour it books (work, prep, travel, pickups)
+ * at each person's cost per hour, plus the quote's materials and other costs (or the receipts, when
+ * they're more). Flagged when the margin falls more than 5 points under the quoted one, or below zero.
+ */
+export async function planMargin(b: Business, job: Job, q: Quote): Promise<QuoteCheck | null> {
+  const price = job.contractValue || q.price;
+  if (!price || q.price <= 0) return null;
+  const c = await jobCosting(job, businessTz(b));
+  if (c.labourHours <= 0) return null;
+  const est = c.estimate;
+  const materials = Math.max(c.materials, est?.materials ?? 0);
+  const other = Math.max(c.other, est?.other ?? 0);
+  const cost = c.labour + materials + other;
+  const margin = (price - cost) / price;
+  const quoted = (q.price - q.cost) / q.price;
+  const ok = margin >= 0 && margin >= quoted - MARGIN_SLACK;
+  const labourNote = `labour ${moneyExact(c.labour)} for ${round(c.labourHours)} h booked${est?.labour ? ` (quoted ${moneyExact(est.labour)})` : ""}`;
+  return {
+    key: "margin",
+    ok,
+    label: "Cost and margin",
+    detail: `${moneyExact(cost)} planned cost (${labourNote}, materials and other ${moneyExact(materials + other)}) on a ${moneyExact(price)} price: ${pct(margin)} margin, ${pct(quoted)} quoted${ok ? "" : margin < 0 ? ". The job loses money as planned." : ". Take hours out of the plan, or the price needs a new quote."}${c.missingRate.length ? ` No cost per hour for ${c.missingRate.join(", ")} (the quote's rate is used).` : ""}`,
+  };
+}
+
+/**
+ * The quote's numbers checked before it's approved and sent: the margin against the business's
+ * target, the price above cost, labour priced at what the crew really costs, and a time to complete.
+ */
+export async function quoteSendChecks(b: Business, q: Quote): Promise<QuoteCheck[]> {
+  const s = quoteSettings(b);
+  const t = quoteTotals(q.items, { marginType: q.marginType, marginValue: q.marginValue, discountType: q.discountType, discountValue: q.discountValue, includeTax: false, taxRate: 0 });
+  const out: QuoteCheck[] = [];
+  const margin = t.price ? t.profit / t.price : 0;
+  const target = s.marginPercent / 100;
+  if (t.price <= 0 || t.profit <= 0)
+    out.push({ key: "profit", ok: false, blocks: true, label: "Price above cost", detail: `The price ${moneyExact(t.price)} doesn't cover the cost ${moneyExact(t.cost)}. Raise the margin or cut the discount.` });
+  else
+    out.push({
+      key: "margin",
+      ok: margin >= target - 0.005,
+      label: "Margin",
+      detail: margin >= target - 0.005
+        ? `${pct(margin)} (${moneyExact(t.profit)} profit), at or above your ${s.marginPercent}% target`
+        : `${pct(margin)} (${moneyExact(t.profit)} profit) is under your ${s.marginPercent}% target${Number(q.discountValue) > 0 ? ", after the discount" : ""}`,
+    });
+  // Labour priced under what the crew really costs (Crew page) shrinks the margin once the job runs.
+  const crew = await db.select({ c: schema.staffMembers.hourlyCost }).from(schema.staffMembers).where(and(eq(schema.staffMembers.businessId, b.id), eq(schema.staffMembers.active, true), isNotNull(schema.staffMembers.hourlyCost)));
+  const lines = q.items.labour.filter((l) => Number(l.hours) > 0);
+  if (crew.length && lines.length) {
+    const avg = crew.reduce((x, r) => x + (r.c ?? 0), 0) / crew.length / 100;
+    const low = lines.filter((l) => Number(l.rate) < avg - 0.005);
+    out.push({
+      key: "rates",
+      ok: !low.length,
+      label: "Labour rates",
+      detail: low.length
+        ? `${low.map((l) => `${l.description || "Labour"} at $${Number(l.rate).toFixed(2)}/h`).join(", ")}: under your crew's average cost of $${avg.toFixed(2)}/h`
+        : `Every line at or above your crew's average cost of $${avg.toFixed(2)}/h`,
+    });
+  }
+  if (!t.onSiteHours)
+    out.push({ key: "labour", ok: false, label: "Labour", detail: "No on-site labour hours on the quote: the plan and the crew's time are worked out from them" });
+  const days = quoteDays(q);
+  out.push({ key: "days", ok: Boolean(days), label: "Time to complete", detail: days ? `About ${days} working day${days === 1 ? "" : "s"}` : "Not set: add the labour, or type the days" });
+  return out;
 }

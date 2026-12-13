@@ -19,6 +19,8 @@ import { fmtDate, fmtDateTime, moneyExact } from "@/lib/format";
 import { can, requireBusinessPage } from "@/lib/session";
 import { paymentSchedule } from "@/lib/quote-math";
 import { canApproveRevision, quoteSettings } from "@/lib/quotes";
+import { quoteSendChecks } from "@/lib/quote-check";
+import { QuoteChecks } from "@/components/QuoteChecks";
 import { appBase } from "@/lib/twilio";
 import { AskName } from "@/components/AskName";
 
@@ -47,6 +49,10 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   const billed = new Map((billIds.length ? await db.select({ id: schema.invoices.id, number: schema.invoices.number, status: schema.invoices.status }).from(schema.invoices).where(inArray(schema.invoices.id, billIds)) : []).map((x) => [x.id, x]));
   const revised = q.revisesJob && q.jobId ? (await db.select({ id: schema.jobs.id, name: schema.jobs.name, contractValue: schema.jobs.contractValue }).from(schema.jobs).where(eq(schema.jobs.id, q.jobId)))[0] : undefined;
   const mayApprove = canApproveRevision(user, q);
+  // The margin and numbers, checked before the quote is approved and sent.
+  const sendChecks = q.status === "draft" && hasScope && mayApprove ? await quoteSendChecks(b, q) : [];
+  const sendOff = sendChecks.filter((x) => !x.ok).length;
+  const sendBlocked = sendChecks.some((x) => !x.ok && x.blocks);
   const jobForLead = q.status === "accepted" && !q.jobId && q.leadId ? (await db.select({ id: schema.jobs.id }).from(schema.jobs).where(eq(schema.jobs.leadId, q.leadId)).limit(1))[0] : undefined;
 
   return (
@@ -96,10 +102,19 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
                 <span className="text-sm text-muted">A price change is approved by another manager or an owner. Ask them to open this quote and approve it.</span>
               </>
             ) : hasScope ? (
-              <>
-                <form action={approveQuote.bind(null, b.slug, q.id)}><button className="btn">Approve quote</button></form>
-                <span className="text-sm text-muted">Check the numbers below, then approve. Only approved quotes can be sent.</span>
-              </>
+              <div className="w-full space-y-2">
+                <QuoteChecks checks={sendChecks} kind="quote" />
+                <form action={approveQuote.bind(null, b.slug, q.id)} className="flex flex-wrap items-center gap-3">
+                  {sendOff > 0 && !sendBlocked && (
+                    <label className="flex w-full items-start gap-2 text-sm" data-ack-margin>
+                      <input type="checkbox" name="ackChecks" required className="mt-0.5" />
+                      <span>I&apos;ve checked {sendOff === 1 ? "this" : `these ${sendOff}`} and the quote is right as it is.</span>
+                    </label>
+                  )}
+                  <button className="btn" disabled={sendBlocked} data-approve-quote>Approve quote</button>
+                  <span className="text-sm text-muted">{sendBlocked ? "Fix the price first." : "Check the numbers, then approve. Only approved quotes can be sent."}</span>
+                </form>
+              </div>
             ) : (
               <>
                 <button className="btn" disabled data-approve-blocked>Approve quote</button>
