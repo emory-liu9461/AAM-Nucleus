@@ -86,7 +86,7 @@ export function QuoteDocument({ q, b, c, variant, logo, terms }: { q: Quote; b: 
           <HoursTable q={q} b={b} t={t} />
           {q.items.travel && (
             <Table
-              title={`Travel (vehicle; driving time is in the hours above) · ${q.items.travel.trips} round trip${q.items.travel.trips === 1 ? "" : "s"}, ${q.items.travel.minutes} min and ${q.items.travel.km} km each way${q.items.travel.to ? ` to ${q.items.travel.to}` : ""}`}
+              title={`Travel · ${q.items.travel.trips} round trip${q.items.travel.trips === 1 ? "" : "s"}, ${q.items.travel.minutes} min and ${q.items.travel.km} km each way${q.items.travel.to ? ` to ${q.items.travel.to}` : ""}`}
               head={["", "Quantity", "Rate", "Cost"]}
               rows={[
                 ["Vehicle", `${Math.round(t.travelKm)} km`, `${d(q.items.travel.perKm)}/km`, moneyExact(t.wear)],
