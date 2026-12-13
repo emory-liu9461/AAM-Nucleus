@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { setReferredBy } from "@/app/referral-actions";
+import { referralSettings, rewardFor, rewardText } from "@/lib/referrals";
 import { QuoteJobLink } from "@/components/QuoteJobLink";
 import { notFound } from "next/navigation";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { setLeadStage } from "@/app/actions";
 import { Badge } from "@/components/Badge";
@@ -73,6 +75,13 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
     jobsForQuotes(b, leadQuotes),
     db.select({ id: jobs.id, name: jobs.name, status: jobs.status, closeout: jobs.closeout }).from(jobs).where(and(eq(jobs.leadId, lead.id), eq(jobs.businessId, b.id))).orderBy(desc(jobs.createdAt)).limit(1),
   ]);
+  // Who referred this request, the reward it earned them, and the customers to pick from.
+  const [[referrer], [reward], customers] = await Promise.all([
+    lead.referredById ? db.select().from(contacts).where(eq(contacts.id, lead.referredById)) : Promise.resolve([]),
+    db.select().from(schema.referralRewards).where(eq(schema.referralRewards.leadId, lead.id)),
+    db.select({ id: contacts.id, firstName: contacts.firstName, lastName: contacts.lastName, phone: contacts.phone, email: contacts.email }).from(contacts).where(eq(contacts.businessId, b.id)).orderBy(asc(contacts.firstName), asc(contacts.lastName)).limit(1000),
+  ]);
+  const referralsOn = referralSettings(b).enabled;
   const others = await db.select({ id: leads.id, title: leads.title, number: leads.number, stage: leads.stage, createdAt: leads.createdAt }).from(leads).where(and(eq(leads.contactId, c.id), eq(leads.businessId, b.id)));
   // Site visits (and job work) with who's going, and the crew to pick from.
   const visits = await db
@@ -376,7 +385,19 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
             {a?.channel && (<><dt className="text-muted">Form</dt><dd>{a.channel === "site" ? "Your website" : a.channel === "embed" ? "Embedded form" : a.channel === "hosted" ? "Quote link" : "API / other form"}{a.formName ? ` (${a.formName})` : ""}</dd></>)}
             {a?.page && (<><dt className="text-muted">Page</dt><dd className="break-all text-xs">{a.page}</dd></>)}
             {a?.referrer && (<><dt className="text-muted">Referrer</dt><dd className="break-all text-xs">{a.referrer}</dd></>)}
+            <dt className="text-muted">Referred by</dt>
+            <dd data-referred-by={referrer?.id ?? ""}>{referrer ? <Link className="font-medium text-accent hover:underline" href={`/b/${b.slug}/contacts/${referrer.id}`}>{`${referrer.firstName} ${referrer.lastName}`.trim()}</Link> : <span className="text-muted">Nobody</span>}{reward ? <span className="text-xs text-good"> · they earned {rewardText(reward)} their next job</span> : null}</dd>
           </dl>
+          <details className="mt-3 text-sm" data-set-referrer>
+            <summary className="cursor-pointer text-xs text-accent">{referrer ? "Change who referred them" : "Referred by a customer?"}</summary>
+            <ActionForm action={setReferredBy.bind(null, b.slug, lead.id)} submit="Save" className="mt-2 flex flex-wrap items-end gap-2" closeDetails>
+              <select className="input max-w-xs" name="referredById" defaultValue={lead.referredById ?? ""}>
+                <option value="">Nobody</option>
+                {customers.filter((x) => x.id !== c.id).map((x) => <option key={x.id} value={x.id}>{`${x.firstName} ${x.lastName}`.trim() || x.phone || x.email}</option>)}
+              </select>
+            </ActionForm>
+            {referralsOn ? <p className="mt-1 text-xs text-muted">Once this request becomes a job, they get {rewardText(rewardFor(b))} their next job.</p> : <p className="mt-1 text-xs text-muted">Referral rewards are off (Settings → Referral rewards).</p>}
+          </details>
         </section>
       </div>
 

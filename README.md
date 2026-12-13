@@ -176,6 +176,15 @@ When a job is completed (the owner confirms it's done, or sets it to Completed),
 
 The job page's **✅ Job complete** card shows the invoice with its link, what's left to pay and how the link was sent, and the team chat gets a note. If everything was already billed, the link to the newest unpaid invoice is sent instead; if it's all paid, nothing is sent. Turn the Final invoice message off to bill by hand.
 
+### Review request after every job
+The **Job completed** message always asks for a review (`{review_link}` / `{review_line}`; added at the end if your own wording leaves them out). With a Google review link saved in Settings → Review requests, the tracked link sends them there; with none, it opens a built-in page where the customer picks 1–5 stars and leaves a comment, which is saved on the customer's page, posted to the job's team chat and sent to you. A Google review link is recommended, since that's where reviews bring in work. The separate, later review request (with its delay) still works as before when switched on.
+
+### Referral rewards
+Turn them on in **Settings → Referral rewards**: a percentage (up to 50%) or a dollar amount off the customer's next job. Each customer gets their own link to your quote form, shown on their customer page and added to the Job completed message (`{referral_link}` / `{referral_line}`).
+- A request made through that link is marked **Referred by** them (source "referral"); you can also set it by hand on the request's page.
+- When the referred request becomes a job (a quote is accepted, or it's marked Won), the referrer earns the reward and is thanked by text and email.
+- Their next new quote gets the discount automatically, with a banner on the quote. If that quote is declined, the reward goes back for the next one; once it's accepted, the reward is used.
+
 ### Every accepted quote is its own job
 Each quote the customer accepts gets its own new job with its own job number, named after the quote, even when an earlier quote on the same request already has a job. (The one exception: a job made by marking the request Won by hand, with no quote accepted for it yet, is taken over by the first quote accepted on that request.) A quote with no request also gets a job. The request's page and the customer's page show **→ Job J-…** beside each accepted quote, linking straight to it, and a job's plan and scope come from its own quote.
 

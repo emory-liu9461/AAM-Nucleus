@@ -1,4 +1,6 @@
 import { sendTestAlert, setBusinessArchived, updateAlertSettings, updateBusiness, updateReviewSettings, updateTaxSettings } from "@/app/actions";
+import { updateReferralSettings } from "@/app/referral-actions";
+import { DEFAULT_REFERRAL_MESSAGE, referralSettings } from "@/lib/referrals";
 import { BusinessFields } from "@/components/BusinessForm";
 import { ActionForm } from "@/components/ActionForm";
 import { ALERT_KINDS, alertSettings } from "@/lib/alerts";
@@ -33,6 +35,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
   const { business: b } = await requireBusinessPage(slug, "manage_business");
   const alerts = await alertSettings(b);
   const reviews = reviewSettings(b);
+  const referrals = referralSettings(b);
   const presetValue = b.taxLabel && b.taxRate ? `${b.taxLabel}|${Number(b.taxRate)}` : "";
   const preset = TAX_PRESETS.some(([v]) => v === presetValue) ? presetValue : b.taxRate ? "custom" : "";
   const ps = b.paymentSettings ?? {};
@@ -87,7 +90,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
       <section className="card space-y-3">
         <div>
           <div className="card-title mb-1">Review requests</div>
-          <p className="text-sm text-muted">When a job is marked <strong>Completed</strong>, the customer gets your review link by text and email, plus one reminder if they don&apos;t open it. You can also send one from any completed job.</p>
+          <p className="text-sm text-muted">When a job is marked <strong>Completed</strong>, the completed message asks the customer for a review. With a review link, it takes them to your Google (or HomeStars) page; without one, they rate you (1–5 stars and a comment) on your own review page, and you get an alert with what they said. Turn on the separate request below to send it on its own (with one reminder) when the completed message is off. You can also send one from any completed job.</p>
         </div>
         <ActionForm action={updateReviewSettings.bind(null, b.slug)} submit="Save review requests" className="grid gap-3">
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" defaultChecked={reviews.enabled} /> Ask for a review automatically when a job is completed</label>
@@ -103,6 +106,24 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
           <label className="field">Message ({"{name}"}, {"{business}"} and {"{link}"} are filled in)
             <textarea className="input" name="message" rows={3} maxLength={400} defaultValue={b.reviewSettings?.message ?? ""} placeholder={DEFAULT_REVIEW_MESSAGE} />
             <span className="font-normal">Texts end with &ldquo;Reply STOP to opt out.&rdquo; Customers who opted out aren&apos;t texted.</span>
+          </label>
+        </ActionForm>
+      </section>
+
+      <section className="card space-y-3" id="referrals">
+        <div>
+          <div className="card-title mb-1">Referral rewards</div>
+          <p className="text-sm text-muted">Each customer gets their own link to your quote request form (it&apos;s in the job completed message and on their customer page). When someone they refer becomes a job, they&apos;re thanked by text and email and get the discount on their next job: it comes off their next quote automatically and is used when they accept it. You can also mark who referred a request on the request&apos;s page.</p>
+          {!b.formEnabled && <p className="mt-1 text-sm text-bad">The quote request form is off (Website), so referral links won&apos;t work until it&apos;s on.</p>}
+        </div>
+        <ActionForm action={updateReferralSettings.bind(null, b.slug)} submit="Save referral rewards" className="grid gap-3 sm:grid-cols-3">
+          <label className="flex items-center gap-2 text-sm sm:col-span-3"><input type="checkbox" name="enabled" defaultChecked={referrals.enabled} data-referrals-enabled /> Reward customers who refer someone</label>
+          <label className="field">Discount
+            <select className="input" name="kind" defaultValue={referrals.kind}><option value="percent">% off the next job</option><option value="amount">$ off the next job</option></select>
+          </label>
+          <label className="field">Amount<input className="input" name="value" inputMode="decimal" defaultValue={referrals.value} data-referral-value /></label>
+          <label className="field sm:col-span-3">Thank-you message ({"{name}"}, {"{business}"}, {"{referred}"} and {"{reward}"} are filled in)
+            <textarea className="input" name="message" rows={3} maxLength={400} defaultValue={b.referralSettings?.message ?? ""} placeholder={DEFAULT_REFERRAL_MESSAGE} />
           </label>
         </ActionForm>
       </section>

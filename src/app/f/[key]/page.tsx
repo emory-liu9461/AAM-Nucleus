@@ -6,7 +6,7 @@ import { QuoteForm } from "./QuoteForm";
 export const dynamic = "force-dynamic";
 
 type Search = Record<string, string | string[] | undefined>;
-const PASS_THROUGH = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "gclid", "fbclid", "page", "ref"];
+const PASS_THROUGH = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "gclid", "fbclid", "page", "ref", "r"];
 
 export async function generateMetadata({ params }: { params: Promise<{ key: string }> }): Promise<Metadata> {
   const b = await businessByFormKey((await params).key);
@@ -19,7 +19,8 @@ export default async function HostedForm({ params, searchParams }: { params: Pro
   if (!b) notFound();
   const embedded = sp.embed === "1";
   const hidden = Object.fromEntries(
-    PASS_THROUGH.map((k) => [k === "page" ? "page_url" : k === "ref" ? "referrer" : k, typeof sp[k] === "string" ? (sp[k] as string).slice(0, 500) : ""]),
+    // ?r= is a customer's referral link.
+    PASS_THROUGH.map((k) => [k === "page" ? "page_url" : k === "ref" ? "referrer" : k === "r" ? "referral_code" : k, typeof sp[k] === "string" ? (sp[k] as string).slice(0, 500) : ""]),
   );
   const services = (b.formServices ?? "").split("\n").map((s) => s.trim()).filter(Boolean);
 

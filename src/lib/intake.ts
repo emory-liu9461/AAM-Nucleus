@@ -1,3 +1,4 @@
+import { referrerByCode } from "./referrals";
 import { createHash } from "node:crypto";
 import { and, eq, gte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -52,6 +53,7 @@ export function normalize(raw: Record<string, unknown>) {
     message: get("message", "details", "description", "comments", "notes", "your_message", "your-message"),
     budget: get("budget", "estimated_value", "value"),
     honeypot: get("company_website", "_gotcha", "hp"),
+    referralCode: get("referral_code").slice(0, 20),
     intake: {
       timeline: get("timeline", "when").slice(0, 100) || undefined,
       startDate: /^\d{4}-\d{2}-\d{2}$/.test(get("start_date", "ideal_start_date")) ? get("start_date", "ideal_start_date") : undefined,
@@ -191,6 +193,10 @@ export async function createWebsiteLead(
   if (data.intake.marketingConsent === "yes") await db.update(contacts).set({ marketingConsentAt: new Date() }).where(eq(contacts.id, contact.id));
 
   const budget = data.budget ? Number(data.budget.replace(/[^0-9.]/g, "")) : budgetFromRange(data.intake.budgetRange);
+  // Came through a customer's referral link: they earn a discount once this becomes a job.
+  const referrer = await referrerByCode(business.id, data.referralCode);
+  const referredById = referrer && referrer.id !== contact.id ? referrer.id : null;
+  if (referredById && (source === "website" || source === "other")) source = "referral";
   const notes = data.message || null;
   const [lead] = await db
     .insert(leads)
@@ -203,6 +209,7 @@ export async function createWebsiteLead(
       notes,
       attribution,
       intake: Object.keys(intake).length ? intake : null,
+      referredById,
     })
     .returning({ id: leads.id });
   // Chat leads get a booking or handoff alert instead (sent by the assistant).

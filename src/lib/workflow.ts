@@ -13,6 +13,7 @@ import { type Bill, jobBills } from "./job-paid";
 import { payWaysText } from "./payments";
 import { cardPaymentsOn } from "./stripe";
 import { fmtDue, moneyExact } from "./format";
+import { referralLink, rewardFor, rewardText } from "./referrals";
 import { customerJobTitle, defaultJobName, greetingName, jobLabel } from "./names";
 
 /*
@@ -48,7 +49,7 @@ export const STEPS: { key: WorkflowStep; title: string; when: string; placeholde
   { key: "on_the_way", title: "On our way", when: "When you press “On our way” on a job", placeholders: "{name} {business} {crew} {eta} {link}" },
   { key: "started", title: "Job started", when: "Once, when work starts: the first work day begins, the crew ticks off the first checklist item, or the job is set to In progress. Sent by email, or by text if there's no email.", placeholders: "{name} {business} {job} {link}" },
   { key: "progress", title: "Progress update", when: "When you post an update (with photos) on a job", placeholders: "{name} {business} {job} {update} {link}" },
-  { key: "completed", title: "Job completed", when: "When the job is marked Completed", placeholders: "{name} {business} {job} {link} {review_link} {guarantee_line} {invoice_line}" },
+  { key: "completed", title: "Job completed", when: "When the job is marked Completed", placeholders: "{name} {business} {job} {link} {review_link} {guarantee_line} {invoice_line} {referral_link} {referral_line}" },
   { key: "invoice", title: "Final invoice", when: "Right after the job is marked Completed: whatever of the contract isn't billed yet goes on a final invoice (due in 15 days), sent with its link to view and pay. The project page shows it too. Off: no invoice is made or sent.", placeholders: "{name} {business} {job} {invoice} {amount} {due} {ways} {pay_link}" },
 ];
 
@@ -62,7 +63,7 @@ const DEFAULT_MESSAGES: Record<WorkflowStep, string> = {
   started: "Hi {name}, we've started work on your {job}! Follow the progress, with photos and updates, on your project page: {link}",
   progress: "Update on your {job}: {update} Photos: {link}",
   invoice: "Hi {name}, here's your invoice {invoice} from {business} for your {job}: {amount}{due}. View and pay {ways}: {pay_link}",
-  completed: "Hi {name}, your {job} is complete! Thank you for choosing {business}.{guarantee_line} Photos and details{invoice_line}: {link}{review_line}",
+  completed: "Hi {name}, your {job} is complete! Thank you for choosing {business}.{guarantee_line} Photos and details{invoice_line}: {link}{review_line}{referral_line}",
 };
 
 const PREP_GUIDES: [RegExp, string[]][] = [
@@ -362,14 +363,13 @@ export async function sendCompleted(b: Business, jobId: string, opts: { userId?:
   const s = workflowSettings(b).steps.completed;
   const ctx = await context(b, jobId);
   if (!ctx || !s.enabled || (await already(jobId, "completed"))) return null;
+  // Always ask for a review: the tracked link goes to the business's review page (Google, HomeStars…),
+  // or, with none set, to our own page where they leave stars and a comment.
   const r = reviewSettings(b);
-  let reviewLink = "";
-  let token: string | null = null;
-  if (r.link) {
-    const [existing] = await db.select().from(reviewRequests).where(eq(reviewRequests.jobId, jobId));
-    token = existing?.token ?? randomBytes(9).toString("base64url");
-    reviewLink = appUrl() ? `${appUrl()}/r/${token}` : r.link;
-  }
+  const [existing] = await db.select({ token: reviewRequests.token }).from(reviewRequests).where(eq(reviewRequests.jobId, jobId));
+  const token = existing?.token ?? randomBytes(9).toString("base64url");
+  const reviewLink = appUrl() ? `${appUrl()}/r/${token}` : r.link;
+  const referral = await referralLink(b, ctx.contact);
   const days = guaranteeDays(b);
   const owing = opts.invoiceOwing ?? (await jobBills(jobId)).some((x) => x.left > 0);
   const vars = {
@@ -378,11 +378,15 @@ export async function sendCompleted(b: Business, jobId: string, opts: { userId?:
     review_link: reviewLink,
     review_line: reviewLink ? ` If you're happy with the work, a quick review helps a local business a lot: ${reviewLink}` : "",
     guarantee_line: days ? ` If anything isn't right, tell us within ${guaranteeWithin(days)} and we'll make it right.` : "",
+    referral_link: referral ?? "",
+    referral_line: referral ? ` Know someone who needs a hand? Send them your link and you'll get ${rewardText(rewardFor(b))} your next job: ${referral}` : "",
   };
-  const msg = s.message.includes("{review_link}") || s.message.includes("{review_line}") || !reviewLink ? fill(s.message, vars) : `${fill(s.message, vars)} Leave us a review: ${reviewLink}`;
+  let msg = fill(s.message, vars);
+  if (reviewLink && !/\{review_(link|line)\}/.test(s.message)) msg += ` Leave us a review: ${reviewLink}`;
+  if (referral && !/\{referral_(link|line)\}/.test(s.message)) msg += vars.referral_line;
   const sent = await deliver(ctx, "completed", msg, { userId: opts.userId });
   // Track the review link like a review request, so clicks and the reminder still work.
-  if (token && sent.channels.length) {
+  if (reviewLink && sent.channels.length) {
     await db.insert(reviewRequests).values({ businessId: b.id, jobId, contactId: ctx.contact.id, token, channels: sent.channels.join(",") }).onConflictDoNothing();
   }
   return sent;

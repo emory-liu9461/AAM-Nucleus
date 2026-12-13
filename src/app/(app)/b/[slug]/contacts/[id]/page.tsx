@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { referralLink, rewardFor, rewardsFor, rewardText } from "@/lib/referrals";
 import { QuoteJobLink } from "@/components/QuoteJobLink";
 import { paymentLabel } from "@/lib/payments";
 import { notFound } from "next/navigation";
@@ -35,6 +36,13 @@ export default async function ContactProfile({ params }: { params: Promise<{ slu
   const money = can(user, "view_financials");
   const [c] = await db.select().from(contacts).where(and(eq(contacts.id, id), eq(contacts.businessId, b.id)));
   if (!c) notFound();
+  // Referrals: their link, the rewards they've earned, how many they referred, and reviews they left on our page.
+  const [refLink, rewards, [{ n: referredCount }], reviews] = await Promise.all([
+    referralLink(b, c),
+    rewardsFor(c.id),
+    db.select({ n: sql<number>`count(*)::int` }).from(schema.leads).where(eq(schema.leads.referredById, c.id)),
+    db.select().from(schema.reviewRequests).where(and(eq(schema.reviewRequests.contactId, c.id), sql`${schema.reviewRequests.ratedAt} is not null`)),
+  ]);
   const tz = businessTz(b);
 
   const [leadRows, jobRows, invoiceRows, convs, callRows] = await Promise.all([
@@ -128,6 +136,34 @@ export default async function ContactProfile({ params }: { params: Promise<{ slu
         {money && <Tile label="Lifetime job value" value={moneyExact(lifetime)} />}
         <Tile label="Open inquiries" value={String(openLeads.length)} />
       </section>
+
+      {(refLink || rewards.length > 0 || referredCount > 0 || reviews.length > 0) && (
+        <section className="card space-y-2 text-sm" data-referrals>
+          <div className="card-title mb-0">Referrals and reviews</div>
+          {refLink && (
+            <p>
+              Their referral link: <span className="break-all font-mono text-xs" data-referral-link>{refLink}</span>
+              <span className="block text-xs text-muted">Anyone who requests a quote through it is marked as referred by {c.firstName || "them"}; when it becomes a job they get {rewardText(rewardFor(b))} their next job. It&apos;s also in their job completed message.</span>
+            </p>
+          )}
+          {referredCount > 0 && <p className="text-xs text-muted">Referred {referredCount} request{referredCount === 1 ? "" : "s"}.</p>}
+          {rewards.length > 0 && (
+            <ul className="space-y-1" data-rewards>
+              {rewards.map(({ reward: r, first, last }) => (
+                <li key={r.id} className="text-xs" data-reward={r.status}>
+                  <b>{rewardText(r)}</b> for referring {`${first} ${last}`.trim()} ·{" "}
+                  {r.status === "used" ? <span className="text-muted">used{r.usedAt ? ` ${fmtDate(r.usedAt)}` : ""}</span> : r.status === "reserved" && r.quoteId ? <Link className="text-accent hover:underline" href={`/b/${b.slug}/quotes/${r.quoteId}`}>on their quote</Link> : <span className="text-good">waiting: comes off their next quote</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+          {reviews.map((r) => (
+            <p key={r.id} className="text-xs" data-contact-review={r.rating}>
+              <span className="text-amber-500">{"★".repeat(r.rating ?? 0)}{"☆".repeat(5 - (r.rating ?? 0))}</span> {r.ratedAt ? fmtDate(r.ratedAt) : ""}{r.comment ? <> · “{r.comment}”</> : null}
+            </p>
+          ))}
+        </section>
+      )}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0 space-y-5">

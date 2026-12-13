@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { quoteReward, rewardText } from "@/lib/referrals";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -65,6 +66,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   const sharedWith = q.status === "accepted" && !q.revisesJob && q.jobId
     ? (await db.select({ number: schema.quotes.number }).from(schema.quotes).where(and(eq(schema.quotes.jobId, q.jobId), eq(schema.quotes.status, "accepted"), eq(schema.quotes.revisesJob, false), sql`${schema.quotes.id} <> ${q.id}`)).limit(1))[0]
     : undefined;
+  const reward = await quoteReward(q.id);
   const needsAddress = ["draft", "approved"].includes(q.status) && !place;
   const jobMissing = q.status === "accepted" && !q.revisesJob && (!ownJob || (ownJob.status === "cancelled" && !ownJob.closeout));
   return (
@@ -108,6 +110,11 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
         ))}
       </nav>
 
+      {reward && (
+        <div className="card border-good/50 bg-good/5 text-sm" data-quote-referral={reward.status}>
+          🎁 <b>Referral reward: {rewardText(reward)}</b> for referring {reward.referredName || "a customer"}{reward.status === "used" ? " (used: this quote was accepted)" : ", taken off this quote as its discount. It's used when they accept it; if this quote is declined or deleted it goes on their next one."}
+        </div>
+      )}
       {revised && (
         <div className="card border-accent/50 bg-accent/10 text-sm" data-revision>
           <span className="font-semibold text-accent">💲 Price change for {revised.name}</span>: the contract is {moneyExact(revised.contractValue)}; this quote makes it {moneyExact(q.price)}{q.status === "accepted" ? " (accepted, the contract is updated)" : ""}.

@@ -1,3 +1,4 @@
+import { earnReferral, settleReward } from "./referrals";
 import { checklistFor } from "./checklist";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -87,6 +88,7 @@ export async function nextQuoteNumber(b: Business) {
 export async function winLead(b: Business, leadId: string, opts: { userId?: string | null } = {}) {
   const [lead] = await db.update(leads).set({ stage: "won", closedAt: new Date(), reopenedAt: null }).where(and(eq(leads.id, leadId), eq(leads.businessId, b.id))).returning();
   if (!lead) return null;
+  await earnReferral(b, lead).catch((e) => console.error("referral reward:", e));
   const [existing] = await db.select({ id: jobs.id, status: jobs.status, closeout: jobs.closeout }).from(jobs).where(eq(jobs.leadId, lead.id)).orderBy(desc(jobs.createdAt)).limit(1);
   if (existing) {
     // Winning it again brings back a job that was cancelled (it would otherwise stay hidden from the Jobs list).
@@ -123,6 +125,7 @@ export const canApproveRevision = (user: { id: string; role: string }, q: { revi
 
 export async function acceptQuote(b: Business, q: Quote) {
   if (q.status === "accepted") return q.jobId;
+  await settleReward(q, true); // a referral discount on it is used now
   if (q.revisesJob && q.jobId) {
     // A new price for a booked job: the job's contract follows the quote the customer accepted.
     const [was] = await db.select({ contractValue: schema.jobs.contractValue, name: schema.jobs.name }).from(schema.jobs).where(eq(schema.jobs.id, q.jobId));
@@ -158,7 +161,9 @@ export async function jobForQuote(b: Business, q: Quote, opts: { separate?: bool
   // Every accepted quote is its own job. The one exception: a job made by winning the request by hand,
   // before any quote was accepted for it, is taken over by the first quote accepted on that request.
   if (q.leadId) {
-    await db.update(leads).set({ stage: "won", closedAt: new Date(), reopenedAt: null }).where(and(eq(leads.id, q.leadId), eq(leads.businessId, b.id)));
+    const [won] = await db.update(leads).set({ stage: "won", closedAt: new Date(), reopenedAt: null }).where(and(eq(leads.id, q.leadId), eq(leads.businessId, b.id))).returning();
+    // A referred request became a job: the customer who referred it earns their discount.
+    if (won) await earnReferral(b, won).catch((e) => console.error("referral reward:", e));
     const [unquoted] = opts.separate ? [] : await db
       .select({ id: jobs.id })
       .from(jobs)

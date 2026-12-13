@@ -178,6 +178,8 @@ export const businesses = pgTable("businesses", {
   alertSettings: jsonb("alert_settings").$type<AlertSettings>(),
   // Ask happy customers for a review when a job is completed.
   reviewSettings: jsonb("review_settings").$type<ReviewSettings>(),
+  // Referral rewards: the discount a customer gets on their next job for referring a new one.
+  referralSettings: jsonb("referral_settings").$type<ReferralSettings>(),
   // Customer workflow: automatic messages through a job, and the prep guide.
   workflowSettings: jsonb("workflow_settings").$type<WorkflowSettings>(),
   // Quote defaults: worker cost per hour, profit margin, materials price list, terms.
@@ -222,6 +224,7 @@ export const contacts = pgTable(
     source: leadSource("source").notNull().default("other"),
     smsOptOut: boolean("sms_opt_out").notNull().default(false), // replied STOP
     marketingConsentAt: timestamp("marketing_consent_at", { withTimezone: true }), // ticked "send me offers" (CASL express consent)
+    referralCode: text("referral_code").unique(), // their referral link: /f/<form key>?r=<code>
     notes: text("notes"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -256,9 +259,33 @@ export const leads = pgTable(
     // Answers from the website intake form (timeline, budget, property, contact preferences…).
     intake: jsonb("intake").$type<Intake>(),
     createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    // The customer who referred this request (their referral link, or picked on the request).
+    referredById: uuid("referred_by_id").references(() => contacts.id, { onDelete: "set null" }),
   },
   (t) => [index("leads_business_idx").on(t.businessId)],
 );
+
+/**
+ * A referral discount: earned by the customer who referred a request once that request becomes a job,
+ * put on their next quote (reserved) and used when they accept it. One per referred request.
+ */
+export const referralRewards = pgTable(
+  "referral_rewards",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    businessId: uuid("business_id").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+    referrerId: uuid("referrer_id").notNull().references(() => contacts.id, { onDelete: "cascade" }),
+    leadId: uuid("lead_id").notNull().references(() => leads.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<"percent" | "amount">().notNull(),
+    value: integer("value").notNull(), // percent, or cents
+    status: text("status").$type<"earned" | "reserved" | "used">().notNull().default("earned"),
+    quoteId: uuid("quote_id").references(() => quotes.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("referral_rewards_lead").on(t.leadId), index("referral_rewards_referrer").on(t.referrerId, t.status)],
+);
+export type ReferralReward = typeof referralRewards.$inferSelect;
 
 export const jobs = pgTable(
   "jobs",
@@ -955,6 +982,10 @@ export const reviewRequests = pgTable(
     sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
     clickedAt: timestamp("clicked_at", { withTimezone: true }),
     reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
+    // Left on our own review page (when there's no Google/HomeStars link): 1–5 stars and a comment.
+    rating: integer("rating"),
+    comment: text("comment"),
+    ratedAt: timestamp("rated_at", { withTimezone: true }),
   },
   (t) => [index("review_requests_business_idx").on(t.businessId, t.sentAt), uniqueIndex("review_requests_job").on(t.jobId)],
 );
@@ -1065,6 +1096,13 @@ export type AlertSettings = {
   booking?: boolean;
   voicemail?: boolean;
   needsReply?: boolean; // a text/email the AI isn't answering (paused, off or handed off)
+};
+
+export type ReferralSettings = {
+  enabled?: boolean;
+  kind?: "percent" | "amount";
+  value?: number; // percent, or dollars
+  message?: string; // the thank-you sent when a referral becomes a job: {name} {business} {referred} {reward}
 };
 
 export type ReviewSettings = {

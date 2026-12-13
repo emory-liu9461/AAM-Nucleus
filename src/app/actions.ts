@@ -802,7 +802,6 @@ export async function updateReviewSettings(slug: string, _: { error?: string; ok
   const link = str(form, "link");
   if (link && !/^https:\/\/\S+\.\S+/.test(link)) return { error: "The review link should start with https://" };
   const enabled = form.get("enabled") === "on";
-  if (enabled && !link) return { error: "Add your review link to turn review requests on" };
   const days = Number(str(form, "reminderDays") ?? "3");
   const reviewSettings: ReviewSettings = {
     enabled, link: link ?? undefined, sms: form.get("sms") === "on", email: form.get("email") === "on",

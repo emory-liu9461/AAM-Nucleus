@@ -2,6 +2,7 @@
 
 import { nextInvoiceNumber, withTax } from "@/lib/invoice-new";
 import { jobQuote } from "@/lib/checklist";
+import { availableReward, reserveReward, rewardDiscount } from "@/lib/referrals";
 import type { QuoteItems } from "@/db/schema";
 import { quotePlace, quoteSendChecks } from "@/lib/quote-check";
 import { headers } from "next/headers";
@@ -39,17 +40,21 @@ export async function createQuote(slug: string, leadId: string) {
   // The customer gave the job address (website form or on file): the travel starts out measured from it.
   const place = await projectPlace({ leadId: lead.id, contactId: lead.contactId });
   if (place) items.travel = await travelFor(b, items, place);
-  const t = quoteTotals(items, { marginType: "percent", marginValue: s.marginPercent, taxRate: b.taxRate, includeTax: true });
+  // A referral discount they've earned comes off this quote.
+  const reward = await availableReward(lead.contactId);
+  const discount = reward ? rewardDiscount(reward) : { discountType: "percent" as const, discountValue: "0" };
+  const t = quoteTotals(items, { marginType: "percent", marginValue: s.marginPercent, ...discount, taxRate: b.taxRate, includeTax: true });
   const valid = new Date(Date.now() + s.validDays * 864e5).toISOString().slice(0, 10);
   const [q] = await db
     .insert(quotes)
     .values({
       businessId: b.id, leadId: lead.id, contactId: lead.contactId, number: await nextQuoteNumber(b), title: lead.title,
-      scope: lead.notes, items, paymentPlan: s.paymentPlan, marginType: "percent", marginValue: String(s.marginPercent),
-      cost: t.cost, listPrice: t.listPrice, price: t.price, taxLabel: b.taxRate ? `${b.taxLabel || "Tax"} ${Number(b.taxRate)}%` : null, taxAmount: t.tax, total: t.total,
+      scope: lead.notes, items, paymentPlan: s.paymentPlan, marginType: "percent", marginValue: String(s.marginPercent), ...discount,
+      cost: t.cost, listPrice: t.listPrice, price: t.price, discount: t.discount, taxLabel: b.taxRate ? `${b.taxLabel || "Tax"} ${Number(b.taxRate)}%` : null, taxAmount: t.tax, total: t.total,
       validUntil: valid, createdById: user.id,
     })
     .returning({ id: quotes.id });
+  if (reward) await reserveReward(reward.id, q.id);
   refresh(slug);
   redirect(`/b/${slug}/quotes/${q.id}`);
 }
