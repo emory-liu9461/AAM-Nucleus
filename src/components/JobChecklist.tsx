@@ -2,7 +2,7 @@ import type { ChecklistItem, StaffMember } from "@/db/schema";
 import { ActionForm } from "@/components/ActionForm";
 import { OpenSignOff } from "./OpenSignOff";
 import { SignOffForm } from "@/components/SignOffForm";
-import { addItems, fillHours, removeItem, saveList, sendBackItem, toggleItem, updateItem } from "@/app/checklist-actions";
+import { fillHours, removeItem, saveList, sendBackItem, toggleItem, updateItem } from "@/app/checklist-actions";
 import { HALF_HOURS, SECTIONS, SECTION_COLORS, checklistProgress, hm12, itemCrew, planGaps, planOrder } from "@/lib/checklist";
 import { fmtYmd } from "@/lib/calendar";
 import { itemKind, type CrewReply } from "@/lib/checklist-bookings";
@@ -374,20 +374,6 @@ export function ChecklistTable({ jobId, list, staff, jobCrew, workCrew, planning
         </div>
         <p className="text-xs text-muted">Times are in 30-minute steps. Leave a time blank for &ldquo;any time that day&rdquo;. Changed dates stop following the job&apos;s start date. Notes show to the crew under the item.</p>
       </ActionForm>
-      <details className="mt-3 rounded-lg border border-dashed border-line p-3" data-write-plan open={!list.length}>
-        <summary className="cursor-pointer text-sm font-semibold">✍️ Write out several at once (one per line)</summary>
-        <ActionForm action={addItems.bind(null, jobId)} submit="Add to the list" resetOnSuccess className="mt-3 grid gap-2 sm:grid-cols-2">
-          <label className="field sm:col-span-2">What needs doing (one per line)
-            <textarea name="label" className="input font-mono text-xs" rows={5} required maxLength={10000}
-              placeholder={"Paint the north wall of the living room, 2 coats\nDay 1 9am-11am: Set up, confirm the colours with the customer\nDay 2-3: Cut in and roll walls\nDay 4 1pm-4pm: Trim, touch-ups, clean up"} />
-            <span className="font-normal">Start a line with <b>Day 2:</b>, <b>Day 2-3:</b> or <b>Day 1 9am-11am:</b> to put it on those days and times of the job (day 1 = the job&apos;s start date). Then set the rest in the table above.</span>
-          </label>
-          <label className="field">Section
-            <select name="section" className="input" defaultValue="Scope">{SECTIONS.map((x) => <option key={x}>{x}</option>)}</select>
-          </label>
-          <div className="field">Who<WhoPick name="assigneeIds" value={workCrew} staff={staff} jobCrew={jobCrew} compact /></div>
-        </ActionForm>
-      </details>
     </details>
   );
 }
