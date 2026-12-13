@@ -38,7 +38,7 @@ export function setupSteps(job: JobLike, f: { crew: number; tasks: number }, bas
     { key: "manager", title: "Staffing", hint: "The manager (who runs the job) and the crew who'll work on it.", href: `${base}#manager`, done: started || (managersOf(job).length > 0 && (job.crewIds.length > 0 || f.crew > 0)) },
     { key: "schedule", title: "Set the schedule", hint: "Start from the customer's preferred date and hours: the job's dates and work hours.", href: `${base}#plan`, done: started || Boolean(job.startDate && job.endDate && f.crew > 0) },
     { key: "tasks", title: "Create the task list", hint: "Every task with its dates and crew, in the list on the job. The timeline is generated from it.", href: `${base}#plan`, done: started || f.tasks > 0 },
-    { key: "approve", title: "Approve the task list", hint: "Check it over; the crew can't tick anything off until it's approved.", href: `${base}#plan`, done: Boolean(job.checklistApprovedAt) },
+    { key: "approve", title: "Approve the task list", hint: "Check it over; the crew can't tick anything off until it's approved.", href: `${base}#approve-tasks`, done: Boolean(job.checklistApprovedAt) },
     { key: "confirm", title: "Customer confirms", hint: job.scheduleSentAt ? "The schedule was sent: waiting for the customer to confirm it on their project page." : "Send the planned dates and hours to the customer to confirm.", href: `${base}#customer-schedule`, done: started || Boolean(job.scheduleConfirmedAt) },
     { key: "start", title: "Ready to start", hint: "The crew starts on the first day; the customer is told.", href: `${base}#details`, done: started },
   ];

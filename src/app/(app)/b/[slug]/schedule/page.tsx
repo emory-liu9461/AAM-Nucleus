@@ -31,6 +31,21 @@ export default async function SchedulePage({ params, searchParams }: { params: P
     db.select().from(staffMembers).where(eq(staffMembers.businessId, b.id)).orderBy(asc(staffMembers.name)),
   ]);
   const crews = await crewFor(events.map((e) => e.id));
+  // Where each booking is: the job's site address, else the customer's (site visits, appointments).
+  const ids = events.map((e) => e.id);
+  const places = new Map<string, string>(
+    ids.length
+      ? (
+          (await db.execute(sql`
+            select e.id, coalesce(nullif(trim(j.address), ''), nullif(concat_ws(', ', nullif(trim(c.address), ''), nullif(trim(c.city), '')), '')) as place
+            from schedule_events e
+            left join jobs j on j.id = e.job_id
+            left join leads l on l.id = e.lead_id
+            left join contacts c on c.id = coalesce(e.contact_id, j.contact_id, l.contact_id)
+            where e.id in ${sql`(${sql.join(ids.map((i) => sql`${i}::uuid`), sql`, `)})`}`)) as unknown as { id: string; place: string | null }[]
+        ).filter((r) => r.place).map((r) => [r.id, r.place!])
+      : [],
+  );
   const weekQ = offset ? `week=${offset}&` : "";
 
   return (
@@ -66,6 +81,9 @@ export default async function SchedulePage({ params, searchParams }: { params: P
                   return (
                     <div key={e.id} className="group rounded-lg border border-line p-1.5 text-xs" style={{ borderLeft: `3px solid ${b.color}` }}>
                       <Link href={`/b/${b.slug}/staff?${weekQ}edit=${e.id}#edit`} className="font-medium hover:underline">{e.title}</Link>
+                      {places.get(e.id) && (
+                        <a className="mt-0.5 block truncate text-muted hover:text-ink hover:underline" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(places.get(e.id)!)}`} target="_blank" rel="noreferrer" title={`${places.get(e.id)} (open in Maps)`} data-event-place={e.id}>📍 {places.get(e.id)}</a>
+                      )}
                       <div className="text-muted">
                         {localDay(o.start, tz) === d ? fmtTime(o.start, tz) : "cont."}–{fmtTime(o.end, tz)}
                         {e.days > 1 ? ` · day ${occurrences(e, tz).findIndex((x) => x.day === d) + 1}/${e.days}` : ""}
