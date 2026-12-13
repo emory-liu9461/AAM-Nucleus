@@ -3,7 +3,7 @@
 import { useActionState, useMemo, useState } from "react";
 import type { FormState } from "@/app/auth-actions";
 import type { LabourKind, QuoteItems, QuotePaymentPlan, QuoteTravel } from "@/db/schema";
-import { LABOUR_KINDS, ON_SITE, PAYMENT_PRESETS, PAY_WHEN, kindOf, paymentSchedule, quoteTotals, suggestDays, travelTotals } from "@/lib/quote-math";
+import { LABOUR_KINDS, ON_SITE, PAYMENT_PRESETS, PAY_WHEN, kindOf, guessDriveMinutes, paymentSchedule, quoteTotals, suggestDays, travelTotals } from "@/lib/quote-math";
 
 /* Build a quote from labour and materials; totals update as you type. The server recomputes on save. */
 
@@ -165,12 +165,23 @@ export function QuoteBuilder({ action, editable, initial, hourlyCost, travelDefa
                 <label className="field">Round trips<input className="input" aria-label="Round trips" type="number" min={1} step={1} value={travel.trips} onChange={(e) => setT({ trips: Number(e.target.value) })} disabled={ro} /></label>
                 <label className="field">Workers each trip<input className="input" aria-label="Workers each trip" type="number" min={1} step={1} value={travel.workers} onChange={(e) => setT({ workers: Number(e.target.value) })} disabled={ro} /></label>
                 <label className="field">Minutes each way<input className="input" aria-label="Minutes each way" type="number" min={0} step={5} value={travel.minutes} onChange={(e) => setT({ minutes: Number(e.target.value) })} disabled={ro} /></label>
-                <label className="field">km each way<input className="input" aria-label="km each way" type="number" min={0} step={0.1} value={travel.km} onChange={(e) => setT({ km: Number(e.target.value), source: undefined })} disabled={ro} /></label>
+                <label className="field">km each way<input className="input" aria-label="km each way" type="number" min={0} step={0.1} value={travel.km} onChange={(e) => {
+                  // Typing the km suggests the drive time, unless the minutes were typed by hand.
+                  const km = Number(e.target.value);
+                  const auto = !travel.minutes || travel.minutes === guessDriveMinutes(travel.km) || travel.minutes === travelDefaults.minutes || Boolean(travel.source);
+                  setT({ km, source: undefined, ...(auto && km > 0 ? { minutes: guessDriveMinutes(km) } : {}) });
+                }} disabled={ro} /></label>
                 <label className="field">Vehicle $ per km (not fuel)<input className="input" aria-label="Vehicle cost per km" type="number" min={0} step={0.01} value={travel.perKm} onChange={(e) => setT({ perKm: Number(e.target.value) })} disabled={ro} /></label>
                 <label className="field">Cost / worker-hour<input className="input" aria-label="Travel cost per worker-hour" type="number" min={0} step={0.5} value={travel.rate} onChange={(e) => setT({ rate: Number(e.target.value) })} disabled={ro} /></label>
                 <label className="field">Fuel use (L / 100 km)<input className="input" aria-label="Fuel use" type="number" min={0} step={0.1} value={travel.fuelUse ?? 0} onChange={(e) => setT({ fuelUse: Number(e.target.value) })} disabled={ro} /></label>
                 <label className="field">Fuel $ per litre<input className="input" aria-label="Fuel price" type="number" min={0} step={0.01} value={travel.fuelPrice ?? 0} onChange={(e) => setT({ fuelPrice: Number(e.target.value) })} disabled={ro} /></label>
               </div>
+              {travel.km > 0 && !travel.source && travel.minutes !== guessDriveMinutes(travel.km) && (
+                <p className="text-xs text-muted" data-drive-guess>
+                  {travel.km} km is about {guessDriveMinutes(travel.km)} min of driving each way (at 50 km/h).{" "}
+                  {editable && <button type="button" className="text-accent hover:underline" onClick={() => setT({ minutes: guessDriveMinutes(travel.km) })}>Use {guessDriveMinutes(travel.km)} min</button>}
+                </p>
+              )}
               <div className="rounded-md border border-line text-sm" data-travel-breakdown>
                 <div className="flex justify-between gap-2 px-3 py-1.5"><span>Driving time (labour): {travel.trips} × 2 × {travel.minutes} min × {travel.workers} worker{travel.workers === 1 ? "" : "s"} = {hrs(tr.hours)}</span><span data-travel-labour>{lineFmt(tr.time)}</span></div>
                 <div className="flex justify-between gap-2 border-t border-line px-3 py-1.5"><span>Vehicle: {Math.round(tr.km * 10) / 10} km × {lineFmt(travel.perKm)}</span><span data-travel-wear>{lineFmt(tr.wear)}</span></div>

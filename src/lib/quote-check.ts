@@ -10,6 +10,7 @@ import { quoteSettings } from "./quotes";
 import type { Quote } from "@/db/schema";
 import { onSiteDates, outsideHours, planSummary, type Prefs } from "./schedule-confirm";
 import { fmtYmd } from "./calendar";
+import { walkStatus } from "./job-walk";
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 // The planned margin may fall this many points under the quoted one before it's flagged.
@@ -189,6 +190,9 @@ export async function quoteSendChecks(b: Business, q: Quote): Promise<QuoteCheck
     });
   if (!t.onSiteHours)
     out.push({ key: "labour", ok: false, label: "Labour", detail: "No on-site labour hours on the quote: the plan and the crew's time are worked out from them" });
+  // Walking the job with the customer before quoting: measurements, access, scope agreed in person.
+  const walk = await walkStatus(q.leadId, businessTz(b));
+  out.push({ key: "walk", ok: walk.state === "done" || walk.state === "skipped", label: "Job walk with the customer", detail: walk.detail });
   const days = quoteDays(q);
   out.push({ key: "days", ok: Boolean(days), label: "Time to complete", detail: days ? `About ${days} working day${days === 1 ? "" : "s"}` : "Not set: add the labour, or type the days" });
   return out;

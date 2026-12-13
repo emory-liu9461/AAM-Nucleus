@@ -178,3 +178,6 @@ export function cleanPaymentPlan(raw: unknown): QuotePaymentPlan | { error: stri
   stages[stages.length - 1].percent = Math.round((100 - before) * 100) / 100;
   return { stages, note: str(r.note, 500) || undefined };
 }
+
+/** Driving minutes for a distance typed by hand (one way), at an average 50 km/h, in 5-minute steps. */
+export const guessDriveMinutes = (km: number) => (km > 0 ? Math.max(5, Math.round(((km / 50) * 60) / 5) * 5) : 0);

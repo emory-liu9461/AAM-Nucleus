@@ -10,7 +10,7 @@ const DAY_TO = 20 * 60; // …to 8:00 PM
 const TICKS: [number, string][] = [[8 * 60, "8a"], [12 * 60, "12p"], [16 * 60, "4p"]];
 const mins = (t: string | null, fallback: number) => (t ? +t.slice(0, 2) * 60 + +t.slice(3) : fallback);
 // Outline colours for items with no times (spelled out so Tailwind keeps them).
-const OUTLINE: Record<string, string> = { "Set-up": "text-sky-600", Protection: "text-violet-600", Materials: "text-amber-600", Scope: "text-accent", Finish: "text-emerald-600" };
+const OUTLINE: Record<string, string> = { Materials: "text-amber-600", Prep: "text-sky-600", Scope: "text-accent", Finish: "text-emerald-600" };
 const fmtH = (h: number) => String(Math.round(h * 10) / 10);
 const frac = (m: number) => Math.min(1, Math.max(0, (m - DAY_FROM) / (DAY_TO - DAY_FROM)));
 

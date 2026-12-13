@@ -27,6 +27,8 @@ import { fmtDateTime, label } from "@/lib/format";
 import { prettyPhone } from "@/lib/twilio";
 import { isCrew } from "@/lib/session";
 import { ActionForm } from "@/components/ActionForm";
+import { JobWalkBox } from "@/components/JobWalkBox";
+import { walkStatus } from "@/lib/job-walk";
 import { workflowSettings } from "@/lib/workflow";
 import { ProgressForm } from "@/components/ProgressForm";
 import { TeamThread } from "@/components/TeamThread";
@@ -105,6 +107,8 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
   const stale = Boolean(last && last.userId !== user.id && last.createdAt > (read?.readAt ?? user.createdAt));
   await markThreadRead(user.id, w.thread);
 
+  // Before there's a job: walking it with the customer, for the quote.
+  const walk = lead && !job ? await walkStatus(lead.id, businessTz(b)) : null;
   // The office's instructions and the crew checklist (jobs only).
   const checklist = job ? await checklistFor(job) : [];
   const materials = job ? await materialsFor(job) : [];
@@ -198,6 +202,8 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
           <span className="italic">&ldquo;{lastIn!.body.slice(0, 140)}&rdquo;</span>
         </a>
       )}
+
+      {walk && lead && <section className="card">{<JobWalkBox id={lead.id} status={walk} tz={businessTz(b)} canSkip={!isCrew(user)} compact />}</section>}
 
       <section className="card space-y-2 text-sm">
         <div className="card-title mb-0">Schedule</div>

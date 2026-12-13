@@ -365,6 +365,20 @@
       "when": 1797795562525,
       "tag": "0051_quote_days",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1797895562525,
+      "tag": "0052_job_walk",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797995562525,
+      "tag": "0053_plan_sections",
+      "breakpoints": true
     }
   ]
 }

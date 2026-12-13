@@ -15,23 +15,24 @@ import { ON_SITE, kindOf } from "./quote-math";
 
 const { jobChecklistItems: items } = schema;
 
-export const SECTIONS = ["Set-up", "Protection", "Materials", "Scope", "Finish"] as const;
+export const SECTIONS = ["Materials", "Prep", "Scope", "Finish"] as const;
+/** Older plans used Set-up and Protection; both are Prep now. */
+export const normSection = (s: string) => (s === "Set-up" || s === "Protection" ? "Prep" : (SECTIONS as readonly string[]).includes(s) ? s : "Scope");
 
 /** Section colours, the same in the checklist and on the Gantt chart. */
 export const SECTION_COLORS: Record<string, string> = {
-  "Set-up": "bg-sky-500",
-  Protection: "bg-violet-500",
   Materials: "bg-amber-500",
+  Prep: "bg-sky-500",
   Scope: "bg-accent",
   Finish: "bg-emerald-500",
 };
 
 const PAINTING: ChecklistTemplate = [
-  { section: "Set-up", label: "Walk the job with the customer and confirm exactly which walls, ceilings and trim are being painted" },
-  { section: "Set-up", label: "Move furniture to the middle of the room or out; take down art, curtains and wall plates" },
-  { section: "Protection", label: "Tarps / drop cloths laid over every floor in the work area, edges taped down, no gaps or trip hazards" },
-  { section: "Protection", label: "Furniture and fixtures covered with plastic" },
-  { section: "Protection", label: "Trim, windows, outlets and edges masked with tape" },
+  { section: "Prep", label: "Walk the job with the customer and confirm exactly which walls, ceilings and trim are being painted" },
+  { section: "Prep", label: "Move furniture to the middle of the room or out; take down art, curtains and wall plates" },
+  { section: "Prep", label: "Tarps / drop cloths laid over every floor in the work area, edges taped down, no gaps or trip hazards" },
+  { section: "Prep", label: "Furniture and fixtures covered with plastic" },
+  { section: "Prep", label: "Trim, windows, outlets and edges masked with tape" },
   { section: "Materials", label: "Check every can against the spec before opening: brand, colour name and code, sheen", detail: "Colour and sheen: (fill in, e.g. Benjamin Moore Hale Navy HC-154, eggshell)" },
   { section: "Materials", label: "Box the paint (mix cans of the same colour together) so the colour is even" },
   { section: "Scope", label: "Prep: fill holes and cracks, sand, clean, spot-prime patches" },
@@ -47,9 +48,9 @@ const PAINTING: ChecklistTemplate = [
 ];
 
 const CLEANING: ChecklistTemplate = [
-  { section: "Set-up", label: "Confirm the rooms and areas included and any special requests with the customer" },
-  { section: "Set-up", label: "Note anything fragile, valuable or off-limits before starting" },
-  { section: "Protection", label: "Right products for each surface (stone, wood, stainless); test in a hidden spot first" },
+  { section: "Prep", label: "Confirm the rooms and areas included and any special requests with the customer" },
+  { section: "Prep", label: "Note anything fragile, valuable or off-limits before starting" },
+  { section: "Prep", label: "Right products for each surface (stone, wood, stainless); test in a hidden spot first" },
   { section: "Scope", label: "Kitchen: counters, sink, appliance fronts, stovetop, cabinet fronts, floor" },
   { section: "Scope", label: "Bathrooms: toilet, tub/shower, sink, mirrors, floor" },
   { section: "Scope", label: "Living areas and bedrooms: dust, vacuum, mop, make beds if asked" },
@@ -59,9 +60,9 @@ const CLEANING: ChecklistTemplate = [
 ];
 
 const GENERAL: ChecklistTemplate = [
-  { section: "Set-up", label: "Walk the job with the customer and confirm the exact scope" },
-  { section: "Set-up", label: "Safety: PPE, ladders checked, power or water off where needed" },
-  { section: "Protection", label: "Floors and furniture in the work area protected (tarps, runners, plastic)" },
+  { section: "Prep", label: "Walk the job with the customer and confirm the exact scope" },
+  { section: "Prep", label: "Safety: PPE, ladders checked, power or water off where needed" },
+  { section: "Prep", label: "Floors and furniture in the work area protected (tarps, runners, plastic)" },
   { section: "Materials", label: "Materials on site match the spec (model, size, colour, finish)" },
   { section: "Finish", label: "Work checked against the scope and the customer's photos or drawings" },
   { section: "Finish", label: "Clean up: debris removed, area swept or vacuumed" },
@@ -71,7 +72,7 @@ const GENERAL: ChecklistTemplate = [
 
 /** The checklist a new job starts with: the business's own, or the default for its trade. */
 export function templateFor(b: Pick<Business, "trade" | "checklistTemplate">): ChecklistTemplate {
-  if (b.checklistTemplate?.length) return b.checklistTemplate;
+  if (b.checklistTemplate?.length) return b.checklistTemplate.map((i) => ({ ...i, section: normSection(i.section) }));
   if (/paint/i.test(b.trade)) return PAINTING;
   if (/clean|maid|janitor/i.test(b.trade)) return CLEANING;
   return GENERAL;
@@ -180,8 +181,8 @@ export async function suggestedTimeline(job: Pick<Job, "id" | "leadId" | "name">
   const what = job.name.split(" – ")[0];
   const rows: (ChecklistTemplate[number] & Slot)[] = [
     { section: "Materials", label: "Order / pick up materials", detail: mats.length ? mats.join(", ") : undefined, startDay: 0, endDay: 0, startTime: "15:00", endTime: "16:00" },
-    { section: "Set-up", label: "Prep / load the truck: materials, tools, drop cloths", startDay: 1, endDay: 1, startTime: "07:30", endTime: "08:00" },
-    { section: "Set-up", label: "Travel to site and unload", startDay: 1, endDay: 1, startTime: "08:00", endTime: "08:30" },
+    { section: "Prep", label: "Prep / load the truck: materials, tools, drop cloths", startDay: 1, endDay: 1, startTime: "07:30", endTime: "08:00" },
+    { section: "Prep", label: "Travel to site and unload", startDay: 1, endDay: 1, startTime: "08:00", endTime: "08:30" },
     {
       section: "Scope",
       label: `Work: ${what}`,
@@ -198,8 +199,7 @@ export type Slot = { startDay: number; endDay: number; startTime: string | null;
 /** Where a checklist item goes on a job of `days` working days, by its section (a suggestion; the office changes it). */
 export function slotFor(section: string, days: number): Slot {
   switch (section) {
-    case "Set-up": return { startDay: 1, endDay: 1, startTime: "08:30", endTime: "09:30" };
-    case "Protection": return { startDay: 1, endDay: 1, startTime: "09:30", endTime: "10:00" };
+    case "Prep": return { startDay: 1, endDay: 1, startTime: "08:30", endTime: "10:00" };
     case "Materials": return { startDay: 1, endDay: 1, startTime: "10:00", endTime: "10:30" };
     case "Scope": return { startDay: 1, endDay: days, startTime: "10:30", endTime: "16:00" };
     case "Finish": return { startDay: days, endDay: days, startTime: "15:00", endTime: "16:30" };
@@ -210,7 +210,7 @@ export function slotFor(section: string, days: number): Slot {
 /** Working days on a job's plan: the last planned day, else 1. */
 const planDays = (list: Pick<ChecklistItem, "startDay" | "endDay">[]) => Math.max(1, ...list.map((i) => i.endDay ?? i.startDay ?? 1));
 
-/** Put the job's undated, not-done items on the timeline by section (Set-up first morning, Finish last afternoon…). */
+/** Put the job's undated, not-done items on the timeline by section (Prep first morning, Finish last afternoon…). */
 export async function fillPlan(job: Pick<Job, "id" | "startDate" | "endDate" | "datesSet">, today: string) {
   const list = await db.select().from(items).where(eq(items.jobId, job.id));
   // Same rule as redatePlan: dates set by hand decide; dates from bookings only lengthen the plan.
@@ -411,6 +411,11 @@ export async function addSuggestedTimeline(job: Pick<Job, "id" | "leadId" | "nam
 export async function checklistFor(job: Pick<Job, "id" | "leadId" | "businessId">): Promise<ChecklistItem[]> {
   const have = await db.select().from(items).where(eq(items.jobId, job.id)).orderBy(asc(items.position), asc(items.createdAt));
   if (have.length) {
+    // Untimed rows on a plan that isn't approved yet get a time (prep, travel and pickups are paid time).
+    if (have.some((i) => i.position >= 0 && !i.doneAt && i.startDate && !i.startTime)) {
+      const { fillMissingTimes } = await import("./plan-fit");
+      if (await fillMissingTimes(job.id)) return planOrder(await db.select().from(items).where(eq(items.jobId, job.id)));
+    }
     // Catch up with the job's dates (e.g. booked for more days since the plan was made).
     if (await redatePlan(job.id)) {
       await syncChecklistBookings(job.id, { skipDates: true });
@@ -445,9 +450,9 @@ export async function checklistFor(job: Pick<Job, "id" | "leadId" | "businessId"
     const order = (sec: string) => (SECTIONS as readonly string[]).indexOf(sec) * 1000;
     const days = planDays(timeline);
     const at = (r: Slot) => ({ ...r, startDate: dayToDate(start, r.startDay), dueDate: dayToDate(start, r.endDay) });
-    // Every item goes on the timeline (Set-up the first morning, Finish the last afternoon…), so the list and the Gantt chart match.
+    // Every item goes on the timeline (Prep the first morning, Finish the last afternoon…), so the list and the Gantt chart match.
     const all = [
-      ...(full.crewInstructions?.trim() ? [{ jobId: job.id, section: "Set-up", label: "Instructions from the office", detail: full.crewInstructions.trim(), position: -1000 }] : []),
+      ...(full.crewInstructions?.trim() ? [{ jobId: job.id, section: "Prep", label: "Instructions from the office", detail: full.crewInstructions.trim(), position: -1000 }] : []),
       ...timeline.map((r, i) => ({ jobId: job.id, section: r.section, label: r.label, detail: r.detail ?? null, ...at(r), position: order(r.section) + i })),
       ...rows.map((r, i) => ({ jobId: job.id, section: r.section, label: r.label, detail: r.detail ?? null, ...at(slotFor(r.section, days)), position: order(r.section) + 100 + i * 10 })),
     ];

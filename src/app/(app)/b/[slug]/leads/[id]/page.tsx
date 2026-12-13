@@ -6,7 +6,7 @@ import { setLeadStage } from "@/app/actions";
 import { Badge } from "@/components/Badge";
 import { fmtDate, fmtDateTime, label, money, moneyExact } from "@/lib/format";
 import { createQuote } from "@/app/quote-actions";
-import { can, requireBusinessPage } from "@/lib/session";
+import { can, isCrew, requireBusinessPage } from "@/lib/session";
 import { transcript } from "@/lib/assistant";
 import { Transcript } from "@/components/Transcript";
 import { ContactActions } from "@/components/ContactActions";
@@ -23,6 +23,8 @@ import { businessTz, whenLabel, localDay } from "@/lib/calendar";
 import { fullName, isPlaceholderTitle, needsName, realName } from "@/lib/names";
 import { pastMatches, searchCustomers } from "@/lib/contact-match";
 import { fillInBasics, linkToCustomer } from "@/app/actions";
+import { JobWalkBox } from "@/components/JobWalkBox";
+import { walkStatus } from "@/lib/job-walk";
 
 const { leads, contacts, users, jobs } = schema;
 
@@ -76,6 +78,7 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
   const visitCrew = await crewFor(visits.map((v) => v.id));
   const staff = await db.select({ id: schema.staffMembers.id, name: schema.staffMembers.name, title: schema.staffMembers.title }).from(schema.staffMembers).where(and(eq(schema.staffMembers.businessId, b.id), eq(schema.staffMembers.active, true))).orderBy(schema.staffMembers.name);
   const tz = businessTz(b);
+  const walk = await walkStatus(lead.id, tz);
   const visuals = await visualsFor({ leadId: lead.id, jobId: job?.id });
   const [chat] = await db
     .select()
@@ -291,6 +294,7 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
             })}
           </ul>
         )}
+        <div className="mb-3"><JobWalkBox id={lead.id} status={walk} tz={tz} canSkip={!isCrew(user)} /></div>
         {staff.length === 0 ? (
           <p className="text-muted">Add your team on <Link className="text-accent hover:underline" href={`/b/${b.slug}/staff`}>Crew</Link> first, then assign them here.</p>
         ) : (

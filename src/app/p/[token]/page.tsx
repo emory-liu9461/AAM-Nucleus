@@ -26,7 +26,7 @@ export const dynamic = "force-dynamic";
 
 const { jobs, contacts, businesses, jobUpdates, jobPhotos, scheduleEvents, reviewRequests } = schema;
 const STAGES = ["Booked", "Scheduled", "In progress", "Final check", "Completed"];
-// Customer-facing checklist sections: the work itself. Set-up, protection and materials only count toward progress.
+// Customer-facing checklist sections: the work itself. Prep and materials only count toward progress.
 const SHOWN = ["Scope", "Finish", "Work"];
 const UPDATE_TITLES: Record<string, string> = { progress: "Update from the crew", scheduled: "Schedule update", visit_cancelled: "Visit cancelled" };
 

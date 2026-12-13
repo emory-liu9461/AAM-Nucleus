@@ -24,6 +24,9 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () =>
  * Adding a new business = inserting one row in `businesses`; everything else scopes to it.
  */
 
+/** The pre-quote job walk with the customer. `skipped` = quoted without one, with the reason. */
+export type JobWalk = { at: string; byId: string; byName: string; covered: string[]; notes?: string; skipped?: string };
+
 export const leadStage = pgEnum("lead_stage", [
   "new",
   "contacted",
@@ -227,6 +230,8 @@ export const leads = pgTable(
     number: text("number"),
     // Where a website lead came from: utm tags, landing page, referrer, form name.
     attribution: jsonb("attribution").$type<Attribution>(),
+    // Walking the job with the customer before quoting: who, when, what was covered (or why it was skipped).
+    jobWalk: jsonb("job_walk").$type<JobWalk>(),
     // Answers from the website intake form (timeline, budget, property, contact preferences…).
     intake: jsonb("intake").$type<Intake>(),
     createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),

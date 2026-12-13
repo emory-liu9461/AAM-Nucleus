@@ -13,7 +13,9 @@ import { emailConversation, sendBusinessEmail } from "@/lib/email";
 import { appBase, startTwilioCall, toE164, twilioConfigured } from "@/lib/twilio";
 import { headers } from "next/headers";
 import { allow } from "@/lib/rate-limit";
-import { requireSession } from "@/lib/session";
+import { isCrew, requireSession } from "@/lib/session";
+import { WALK_ITEMS, walkItemLabel } from "@/lib/job-walk";
+import type { JobWalk } from "@/db/schema";
 import { visualFor } from "@/lib/visuals";
 
 /**
@@ -148,4 +150,44 @@ export async function respondToDay(workId: string, day: string, answer: "yes" | 
   revalidatePath("/chat");
   if (job) revalidatePath(`/b/${b.slug}/jobs/${job.id}`);
   return { ok: answer === "yes" ? `Confirmed for ${when}.` : `Sent. The office knows you can't make it on ${when}.` };
+}
+
+/**
+ * Record walking the job with the customer before quoting (from the lead page or the Field app):
+ * what was covered and notes. The office can instead record that it was quoted without a walk, and why.
+ */
+export async function recordJobWalk(id: string, _: FormState, form: FormData): Promise<FormState> {
+  const { business: b, user, lead } = await fieldWork(id);
+  if (!lead) return { error: "This isn't a request, so there's no job walk to record." };
+  const skip = String(form.get("skip") ?? "").trim().slice(0, 500);
+  if (form.get("mode") === "skip") {
+    if (isCrew(user)) return { error: "Only the office can quote without a walk." };
+    if (skip.length < 3) return { error: "Say why it's quoted without a walk (e.g. the customer sent photos and measurements)." };
+    const walk: JobWalk = { at: new Date().toISOString(), byId: user.id, byName: user.name, covered: [], skipped: skip };
+    await db.update(schema.leads).set({ jobWalk: walk }).where(and(eq(schema.leads.id, lead.id), eq(schema.leads.businessId, b.id)));
+    await postTeamNote(b.id, { jobId: null, leadId: lead.id }, `${user.name} is quoting without a job walk: ${skip}`);
+  } else {
+    const covered = form.getAll("covered").map(String).filter((k) => WALK_ITEMS.some(([x]) => x === k));
+    if (!covered.length) return { error: "Tick what you covered on the walk." };
+    const notes = String(form.get("notes") ?? "").trim().slice(0, 4000) || undefined;
+    const date = String(form.get("date") ?? "");
+    const at = /^\d{4}-\d{2}-\d{2}$/.test(date) && new Date(`${date}T12:00:00Z`) <= new Date(Date.now() + 864e5) ? new Date(`${date}T12:00:00Z`) : new Date();
+    const walk: JobWalk = { at: at.toISOString(), byId: user.id, byName: user.name, covered, notes };
+    await db.update(schema.leads).set({ jobWalk: walk, ...(lead.stage === "new" || lead.stage === "contacted" ? { stage: "site_visit" as const } : {}) }).where(and(eq(schema.leads.id, lead.id), eq(schema.leads.businessId, b.id)));
+    const missing = WALK_ITEMS.filter(([k]) => !covered.includes(k)).map(([, l]) => l.toLowerCase());
+    await postTeamNote(b.id, { jobId: null, leadId: lead.id }, `✅ ${user.name} walked the job with the customer. Covered: ${covered.map(walkItemLabel).join(", ")}.${missing.length ? ` Not covered: ${missing.join(", ")}.` : ""}${notes ? `\nNotes: ${notes}` : ""}`);
+  }
+  revalidatePath(`/field/${id}`);
+  revalidatePath(`/b/${b.slug}`, "layout");
+  return { ok: form.get("mode") === "skip" ? "Saved: quoted without a walk." : "Job walk recorded." };
+}
+
+/** Clear the job walk record (it was marked by mistake), to record it again. */
+export async function clearJobWalkNow(id: string) {
+  const { business: b, user, lead } = await fieldWork(id);
+  if (!lead) return;
+  if (isCrew(user) && lead.jobWalk?.byId !== user.id) throw new Error("Only the office or whoever recorded it can clear it.");
+  await db.update(schema.leads).set({ jobWalk: null }).where(and(eq(schema.leads.id, lead.id), eq(schema.leads.businessId, b.id)));
+  revalidatePath(`/field/${id}`);
+  revalidatePath(`/b/${b.slug}`, "layout");
 }

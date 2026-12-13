@@ -504,7 +504,7 @@ export async function fillHours(jobId: string, _: FormState, form: FormData): Pr
         if (has) {
           // The day's own prep/travel item (nobody ticked) moves to just before the work.
           if (!crewOf(has).length) await db.update(items).set({ startTime: toHm(a), endTime: toHm(z) }).where(eq(items.id, has.id));
-        } else adds.push({ jobId, section: "Set-up", label, startDate: d, dueDate: d, startTime: toHm(a), endTime: toHm(z), assigneeIds: crew, assigneeId: crew[0], position: (pos += 10) });
+        } else adds.push({ jobId, section: "Prep", label, startDate: d, dueDate: d, startTime: toHm(a), endTime: toHm(z), assigneeIds: crew, assigneeId: crew[0], position: (pos += 10) });
       };
       await fix(/^\s*(prep|load)/i, p0, t0, "Prep / load the truck");
       await fix(/^\s*travel/i, t0, s0, "Travel to site");
