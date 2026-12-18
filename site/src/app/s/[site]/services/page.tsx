@@ -14,7 +14,7 @@ export default async function Services({ params }: Props) {
   const s = await getSite((await params).site);
   return (
     <>
-      <PageHero eyebrow="Services" title={`${s.business.trade} services${s.content.primaryCity ? ` in ${s.content.primaryCity}` : ""}`} intro={s.content.heroSubheadline} />
+      <PageHero title={`${s.business.trade} services${s.content.primaryCity ? ` in ${s.content.primaryCity}` : ""}`} intro={s.content.heroSubheadline} />
       <Section title="What we can help with"><ServicesGrid site={s} /></Section>
       <CtaBand site={s} />
     </>

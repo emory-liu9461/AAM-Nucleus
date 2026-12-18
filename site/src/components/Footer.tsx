@@ -76,7 +76,7 @@ export function Footer({ site }: { site: Site }) {
 /** Phone-only bar pinned to the bottom of the screen: most contractor leads come from phones. */
 export function MobileBar({ site }: { site: Site }) {
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-2 gap-2 border-t border-line bg-white p-2 sm:hidden">
+    <div className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-2 gap-2 border-t border-line bg-raised p-2 sm:hidden">
       {site.business.phone ? (
         <a href={telHref(site.business.phone)} className="btn-outline py-2.5"><Icon name="phone" className="h-4 w-4" />Call</a>
       ) : <span />}

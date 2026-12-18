@@ -159,11 +159,11 @@ export function defaultSections(b: Pick<Business, "name" | "trade">, c: SiteCont
   const sec = (eyebrow: string, title: string, intro = "") => ({ show: true, eyebrow, title, intro });
   return {
     trust: sec("", ""),
-    services: sec("What we do", `${b.trade} services`, "Every job gets a clear written quote, a clean job site and work we stand behind."),
-    projects: sec("Our work", "Recent projects"),
-    process: sec("How it works", "Simple from first call to final walkthrough"),
-    reviews: sec("Reviews", "What our customers say"),
-    about: sec("About us", "Who you'll be working with"),
+    services: sec("", `${b.trade} services`, "Every job gets a clear written quote, a clean job site and work we stand behind."),
+    projects: sec("", "Recent projects"),
+    process: sec("", "Simple from first call to final walkthrough"),
+    reviews: sec("", "What our customers say"),
+    about: sec("", "Who you'll be working with"),
     priorities: sec("", "What we stand for", `At ${name}, we pride ourselves on these, in this order:`),
     cta: sec("", "Ready to get started?", `Free, no-obligation quotes.${c.hours ? ` ${c.hours}.` : ""}`),
   };
@@ -177,7 +177,7 @@ export function defaultTrustPoints(c: SiteContent, warranty: string | null) {
   const licensed = c.license ? `License ${c.license}` : null;
   return [
     ...(licensed || c.insured
-      ? [{ label: licensed && c.insured ? "Licensed & insured" : licensed ? "Licensed" : "Fully insured", detail: [licensed, c.insured ? "insured for your protection" : null].filter(Boolean).join(", ") }]
+      ? [{ label: licensed && c.insured ? "Licensed & insured" : licensed ? "Licensed" : "Fully insured", detail: [licensed, c.insured ? (licensed ? "insured for your protection" : "Insured for your protection") : null].filter(Boolean).join(", ") }]
       : []),
     ...(guaranteeDays({ site: c }) ? [{ label: guaranteeLabel(guaranteeDays({ site: c })), detail: `Not satisfied? Tell us within ${guaranteeWithin(guaranteeDays({ site: c }))} and we'll make it right` }] : []),
     ...(warranty ? [{ label: "Warranty", detail: warranty }] : []),

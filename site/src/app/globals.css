@@ -1,12 +1,23 @@
+/* Hallmark · checked: 2026-12-17 · genre: editorial (inferred)
+ * floor: see the handoff · fixed: 7a, 10a, 26a, 30a, 34, 40, 48, 54, 62, 63, 67, F3 · structural: printed (44b, 44c, 58, 59, 71, 78)
+ * built: the project · redesign: polish · v2.0.0 */
 @import "tailwindcss";
 
 /* Light, customer-facing theme. --brand is set per business in the site layout. */
 :root {
   --brand: #2563eb;
-  --ink: #0f172a;
-  --muted: #475569;
-  --line: #e2e8f0;
-  --surface: #f8fafc;
+  --ink: #12161f;
+  --muted: #485260;
+  --line: #e3e7ed;
+  --surface: #f7f8fa;
+  /* Dark bands (bold theme, dark heroes) and the text on them. */
+  --night: #0f1115;
+  --night-deep: #0b1220;
+  --on-night: #fdfdfc;
+  /* Cards and controls, form errors, review stars. */
+  --raised: #fff;
+  --danger: #b42318;
+  --star: #e8a317;
   color-scheme: light;
 }
 
@@ -14,6 +25,12 @@
 :root, .site-theme {
   --brand-dark: color-mix(in oklab, var(--brand) 78%, black);
   --brand-soft: color-mix(in oklab, var(--brand) 10%, white);
+  --paper: color-mix(in oklab, var(--brand) 1.5%, white);
+  /* Field edges stay at 3:1 or better against the card they sit on. */
+  --field-line: color-mix(in oklab, var(--muted) 78%, white);
+  /* The keyboard focus ring; bands in the brand colour or dark set it to --on-night. */
+  --focus: var(--brand);
+  --brand-on-night: color-mix(in oklab, var(--brand) 55%, white);
 }
 
 @theme inline {
@@ -24,16 +41,26 @@
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-surface: var(--surface);
+  --color-night: var(--night);
+  --color-night-deep: var(--night-deep);
+  --color-on-night: var(--on-night);
+  --color-raised: var(--raised);
+  --color-danger: var(--danger);
+  --color-star: var(--star);
 }
 
 html { scroll-behavior: smooth; }
+html, body { overflow-x: clip; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
-:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Pill radio buttons hide the input itself: the ring goes on the pill. */
+label:has(> input.sr-only:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+section.bg-brand, section.text-on-night, header.text-on-night, .theme-bold .page-hero, .theme-modern .page-hero, .theme-bold .site-footer { --focus: var(--on-night); }
 body {
-  background: #fff;
+  background: var(--paper);
   color: var(--ink);
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -41,15 +68,16 @@ body {
 
 @layer components {
   .wrap { @apply mx-auto w-full max-w-6xl px-4 sm:px-6; }
-  .btn-primary { @apply inline-flex items-center justify-center gap-2 rounded-lg bg-brand px-5 py-3 font-semibold text-white shadow-sm transition hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand; }
-  .btn-outline { @apply inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-white px-5 py-3 font-semibold text-ink transition hover:border-brand hover:text-brand; }
-  /* The label over a heading: sentence case in the body face, untracked (no small tracked capitals). */
+  .btn-primary { @apply inline-flex items-center justify-center gap-2 rounded-lg bg-brand px-5 py-3 font-semibold text-on-night shadow-sm transition hover:bg-brand-dark; }
+  .btn-outline { @apply inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-raised px-5 py-3 font-semibold text-ink transition hover:border-brand hover:text-brand; }
+  /* A location line over the hero headline: sentence case in the body face, untracked. */
   .eyebrow { @apply text-sm font-semibold text-brand; }
   .h2 { @apply text-3xl font-bold tracking-tight sm:text-4xl; }
   .lead { @apply text-lg text-muted; }
   .field { @apply flex flex-col gap-1 text-sm font-medium text-ink; }
-  .input { @apply w-full rounded-lg border border-line bg-white px-3 py-2.5 text-base text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20; }
+  .input { @apply w-full rounded-lg border bg-raised px-3 py-2.5 text-base text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20; border-color: var(--field-line); }
   .prose-site p { @apply mb-4 leading-relaxed text-muted; }
+  .btn-primary:active, .btn-outline:active { transform: scale(0.96); }
 }
 
 /* ---------- Themes (chosen per business in Nucleus: Social → Website content → Theme) ---------- */
@@ -62,32 +90,22 @@ body {
 @font-face { font-family: "Outfit"; src: url("/fonts/outfit-var.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 
 .site-theme { --font-body: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; --font-head: var(--font-body); font-family: var(--font-body); }
-.site-theme :is(h1, h2, h3, .h2) { font-family: var(--font-head); }
+.site-theme :is(h1, h2, h3, .h2) { font-family: var(--font-head); text-wrap: balance; }
 
-/* Bold: dark, condensed capitals, square corners (roofing, concrete, construction). */
-.theme-bold {
+/* Theme tokens: one declared block per theme (the layout sets data-theme). */
+[data-theme="bold"] {
   --font-head: "Barlow Condensed", "Arial Narrow", sans-serif;
   --surface: #f3f4f6;
   --radius-sm: 0; --radius-md: 2px; --radius-lg: 2px; --radius-xl: 3px; --radius-2xl: 4px; --radius-3xl: 4px;
 }
-.theme-bold :is(h1, h2, .h2) { text-transform: uppercase; letter-spacing: 0.01em; font-weight: 700; line-height: 1.02; }
-.theme-bold h1 { font-size: clamp(2.75rem, 7vw, 5rem); }
-.theme-bold .btn-primary, .theme-bold .btn-outline { text-transform: uppercase; letter-spacing: 0.06em; }
-
-/* Fresh: friendly and soft, pill buttons, very rounded (cleaning, landscaping). */
-.theme-fresh {
+[data-theme="fresh"] {
   --font-body: "Outfit", ui-sans-serif, system-ui, sans-serif;
   --font-head: "Outfit", ui-sans-serif, system-ui, sans-serif;
   --surface: color-mix(in oklab, var(--brand) 6%, white);
   --line: color-mix(in oklab, var(--brand) 14%, #e5e7eb);
   --radius-lg: 0.9rem; --radius-xl: 1.5rem; --radius-2xl: 2rem; --radius-3xl: 2.5rem;
 }
-.theme-fresh :is(h1, h2, .h2) { font-weight: 700; letter-spacing: -0.01em; }
-.theme-fresh .btn-primary, .theme-fresh .btn-outline { border-radius: 9999px; }
-.theme-fresh .input { border-radius: 0.9rem; }
-
-/* Elegant: serif headings, warm cream, fine lines (painting, renovations). */
-.theme-elegant {
+[data-theme="elegant"] {
   --font-body: "Jost", ui-sans-serif, system-ui, sans-serif;
   --font-head: "DM Serif Display", Georgia, "Times New Roman", serif;
   --surface: #f7f3ec;
@@ -96,36 +114,47 @@ body {
   --muted: #5f574c;
   --radius-lg: 2px; --radius-xl: 4px; --radius-2xl: 6px; --radius-3xl: 8px;
 }
+[data-theme="modern"] {
+  --font-body: "Montserrat", ui-sans-serif, system-ui, sans-serif;
+  --font-head: "Montserrat", ui-sans-serif, system-ui, sans-serif;
+  --surface: #f5f7fb;
+  --radius-lg: 0.6rem; --radius-xl: 1rem; --radius-2xl: 1.25rem; --radius-3xl: 1.75rem;
+}
+
+/* Bold: dark, condensed capitals, square corners (roofing, concrete, construction). */
+.theme-bold :is(h1, h2, .h2) { text-transform: uppercase; letter-spacing: 0.01em; font-weight: 700; line-height: 1.02; }
+.theme-bold h1 { font-size: clamp(2.75rem, 7vw, 5rem); }
+/* The display is uppercase here, so the controls may be too, tracked no wider than 0.04em. */
+.theme-bold .btn-primary, .theme-bold .btn-outline { text-transform: uppercase; letter-spacing: 0.04em; }
+
+/* Fresh: friendly and soft, pill buttons, very rounded (cleaning, landscaping). */
+.theme-fresh :is(h1, h2, .h2) { font-weight: 700; letter-spacing: -0.01em; }
+.theme-fresh .btn-primary, .theme-fresh .btn-outline { border-radius: 9999px; }
+.theme-fresh .input { border-radius: 0.9rem; }
+
+/* Elegant: serif headings, warm cream, fine lines (painting, renovations). */
 .theme-elegant :is(h1, h2, .h2, h3) { font-weight: 400; letter-spacing: 0; }
 .theme-elegant h1 { line-height: 1.05; }
 .theme-elegant .eyebrow { font-weight: 500; }
 .theme-elegant .btn-primary, .theme-elegant .btn-outline { font-weight: 500; letter-spacing: 0.04em; }
 
 /* Modern: geometric type, gradient hero, floating cards (renovations, general contracting). */
-.theme-modern {
-  --font-body: "Montserrat", ui-sans-serif, system-ui, sans-serif;
-  --font-head: "Montserrat", ui-sans-serif, system-ui, sans-serif;
-  --surface: #f5f7fb;
-  --radius-lg: 0.6rem; --radius-xl: 1rem; --radius-2xl: 1.25rem; --radius-3xl: 1.75rem;
-}
 .theme-modern :is(h1, h2, .h2) { font-weight: 800; letter-spacing: -0.02em; }
-.theme-modern main .rounded-xl.border { box-shadow: 0 10px 30px -18px rgb(15 23 42 / 0.25); border-color: transparent; }
+.theme-modern main .rounded-xl.border { box-shadow: 0 10px 30px -18px color-mix(in oklab, var(--ink) 25%, transparent); border-color: transparent; }
 
 .font-head { font-family: var(--font-head); }
 
 /* Inner-page banners and footers follow the theme too. */
 .page-hero { color: var(--ink); }
-.theme-bold .page-hero { --ink: #fff; --muted: rgb(255 255 255 / 0.72); background: #0f1115; border-bottom: 4px solid var(--brand); }
-.theme-bold .page-hero .eyebrow { color: color-mix(in oklab, var(--brand) 55%, white); }
-.theme-bold .site-footer { --ink: #fff; --muted: rgb(255 255 255 / 0.6); --line: rgb(255 255 255 / 0.12); --surface: #0f1115; color: #fff; border-top: 4px solid var(--brand); }
+.theme-bold .page-hero { --ink: var(--on-night); --muted: color-mix(in oklab, var(--on-night) 72%, transparent); color: var(--on-night); background: var(--night); border-bottom: 4px solid var(--brand); }
+.theme-bold .site-footer { --ink: var(--on-night); --muted: color-mix(in oklab, var(--on-night) 60%, transparent); --line: color-mix(in oklab, var(--on-night) 12%, transparent); --surface: var(--night); color: var(--on-night); border-top: 4px solid var(--brand); }
 .theme-fresh .page-hero { text-align: center; border-bottom: 0; border-radius: 0 0 2.5rem 2.5rem; }
 .theme-fresh .page-hero :is(h1, .lead) { margin-left: auto; margin-right: auto; }
 .theme-fresh .site-footer { border-top: 0; border-radius: 2.5rem 2.5rem 0 0; background: var(--brand-soft); }
 .theme-elegant .page-hero { background: var(--surface); text-align: center; }
 .theme-elegant .page-hero :is(h1, .lead) { margin-left: auto; margin-right: auto; }
 .theme-elegant .page-hero h1::before { content: ""; display: block; width: 4rem; height: 1px; background: var(--brand); margin: 0 auto 1.5rem; }
-.theme-modern .page-hero { --ink: #fff; --muted: rgb(255 255 255 / 0.8); background: linear-gradient(135deg, var(--brand) 0%, var(--brand-dark) 55%, #0b1220 100%); border-bottom: 0; }
-.theme-modern .page-hero .eyebrow { color: rgb(255 255 255 / 0.75); }
+.theme-modern .page-hero { --ink: var(--on-night); --muted: color-mix(in oklab, var(--on-night) 80%, transparent); color: var(--on-night); background: linear-gradient(135deg, var(--brand) 0%, var(--brand-dark) 55%, var(--night-deep) 100%); border-bottom: 0; }
 @media (min-width: 1024px) { .theme-fresh .page-hero { margin-top: -5.5rem; padding-top: 5.5rem; } }
 
 /* Legal pages */
@@ -140,27 +169,28 @@ body {
 .legal th { color: var(--ink); }
 .legal td { color: var(--muted); }
 
-/* ---------- Motion (components/Motion.tsx). Off for visitors who prefer less motion. ---------- */
+/* ---------- Motion (components/Motion.tsx). Off for visitors who prefer less motion. ----------
+   Nothing is hidden until the script has run: it sets .js before tagging any section. */
 @media (prefers-reduced-motion: no-preference) {
-  .reveal { opacity: 0; transform: translateY(22px); transition: opacity 0.7s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1); }
-  .reveal.in { opacity: 1; transform: none; }
+  .js .reveal { opacity: 0; transform: translateY(22px); transition: opacity 0.4s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.4s cubic-bezier(0.2, 0.7, 0.2, 1); }
+  .js .reveal.in { opacity: 1; transform: none; }
   /* Cards in a revealed section follow one after another. */
-  .reveal :is(ul, ol) > li { opacity: 0; transform: translateY(12px); transition: opacity 0.5s ease, transform 0.5s ease; }
-  .reveal.in :is(ul, ol) > li { opacity: 1; transform: none; }
-  .reveal.in :is(ul, ol) > li:nth-child(2) { transition-delay: 0.08s; }
-  .reveal.in :is(ul, ol) > li:nth-child(3) { transition-delay: 0.16s; }
-  .reveal.in :is(ul, ol) > li:nth-child(4) { transition-delay: 0.24s; }
-  .reveal.in :is(ul, ol) > li:nth-child(5) { transition-delay: 0.32s; }
-  .reveal.in :is(ul, ol) > li:nth-child(n + 6) { transition-delay: 0.4s; }
+  .js .reveal :is(ul, ol) > li { opacity: 0; transform: translateY(12px); transition: opacity 0.3s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); }
+  .js .reveal.in :is(ul, ol) > li { opacity: 1; transform: none; }
+  .js .reveal.in :is(ul, ol) > li:nth-child(2) { transition-delay: 0.05s; }
+  .js .reveal.in :is(ul, ol) > li:nth-child(3) { transition-delay: 0.1s; }
+  .js .reveal.in :is(ul, ol) > li:nth-child(4) { transition-delay: 0.15s; }
+  .js .reveal.in :is(ul, ol) > li:nth-child(5) { transition-delay: 0.2s; }
+  .js .reveal.in :is(ul, ol) > li:nth-child(n + 6) { transition-delay: 0.25s; }
 
-  .site-header, .site-header img, .site-header .header-row { transition: box-shadow 0.25s ease, height 0.25s ease, max-height 0.25s ease; }
-  [data-photo] img { transition: transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1), filter 0.3s ease; }
+  .site-header { transition: box-shadow 0.25s ease; }
+  [data-photo] img { transition: transform 0.16s ease-out, filter 0.16s ease-out; }
   [data-photo]:hover img { filter: brightness(1.05); }
 }
 
-/* The sticky header tightens once the visitor scrolls. */
-.site-header .header-strip { max-height: 2.25rem; overflow: hidden; transition: max-height 0.25s ease; }
-html[data-scrolled] .site-header { box-shadow: 0 10px 30px -20px rgb(15 23 42 / 0.45); }
+/* The sticky header tightens once the visitor scrolls (a step, not an animated height). */
+.site-header .header-strip { max-height: 2.25rem; overflow: hidden; }
+html[data-scrolled] .site-header { box-shadow: 0 10px 30px -20px color-mix(in oklab, var(--ink) 45%, transparent); }
 html[data-scrolled] .site-header .header-strip { max-height: 0; }
 html[data-scrolled] .site-header .header-row { height: 3.5rem; }
 html[data-scrolled] .site-header a > img { height: 2.25rem; }
@@ -173,5 +203,5 @@ html[data-scrolled] .site-header a > img { height: 2.25rem; }
 .trade-art .art-fill { fill: color-mix(in oklab, var(--brand) 12%, white); stroke: none; }
 .trade-art .art-pipe { stroke: color-mix(in oklab, var(--brand) 14%, white); }
 .trade-art-light { color: color-mix(in oklab, var(--brand) 45%, white); }
-.trade-art-light .art-fill { fill: rgb(255 255 255 / 0.06); }
-.trade-art-light .art-pipe { stroke: rgb(255 255 255 / 0.08); }
+.trade-art-light .art-fill { fill: color-mix(in oklab, var(--on-night) 6%, transparent); }
+.trade-art-light .art-pipe { stroke: color-mix(in oklab, var(--on-night) 8%, transparent); }

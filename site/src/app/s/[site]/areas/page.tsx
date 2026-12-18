@@ -25,14 +25,14 @@ export default async function AreasPage({ params }: Props) {
   };
   return (
     <>
-      <PageHero eyebrow="Service areas" title={`Where ${s.business.name} works`} intro={`${c.primaryCity ? `Based in ${c.primaryCity}. ` : ""}Don't see your town? Call us: we may still be able to help.`} />
+      <PageHero title={`Where ${s.business.name} works`} intro={`${c.primaryCity ? `Based in ${c.primaryCity}. ` : ""}Don't see your town? Call us: we may still be able to help.`} />
       <Section title="Cities and towns we serve">
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {c.serviceAreas.map((a) => {
             const extra = counts(a.slug, a.name);
             return (
               <li key={a.slug}>
-                <Link href={`/areas/${a.slug}`} className="group flex h-full items-start gap-3 rounded-xl border border-line bg-white p-5 transition hover:-translate-y-0.5 hover:border-brand hover:shadow-lg hover:shadow-slate-900/5">
+                <Link href={`/areas/${a.slug}`} className="group flex h-full items-start gap-3 rounded-xl border border-line bg-raised p-5 transition hover:-translate-y-0.5 hover:border-brand hover:shadow-lg hover:shadow-ink/5">
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand"><Icon name="pin" className="h-5 w-5" /></span>
                   <span className="min-w-0 flex-1">
                     <span className="block font-semibold group-hover:text-brand">{a.name}</span>

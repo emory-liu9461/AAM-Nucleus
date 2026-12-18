@@ -31,7 +31,7 @@ export default async function ServicePage({ params }: Props) {
   const where = c.primaryCity ? ` in ${c.primaryCity}` : "";
   return (
     <>
-      <PageHero eyebrow={s.business.trade} title={`${svc.name}${where}`} intro={svc.summary} />
+      <PageHero title={`${svc.name}${where}`} intro={svc.summary} />
       <section className="py-14">
         <div className="wrap grid gap-10 lg:grid-cols-[1fr_420px]">
           <div>
@@ -62,8 +62,8 @@ export default async function ServicePage({ params }: Props) {
               ))}
             </ul>
           </div>
-          <aside className="h-fit rounded-2xl border border-line bg-white p-6 shadow-xl shadow-slate-900/5 lg:sticky lg:top-24">
-            <QuoteForm businessName={s.business.name} endpoint={endpointFor(s)} services={c.services.map((x) => x.name)} defaultService={svc.name} compact heading={`Get a ${svc.name.toLowerCase()} quote`} />
+          <aside className="h-fit rounded-2xl border border-line bg-raised p-6 lg:sticky lg:top-24">
+            <QuoteForm businessName={s.business.name} endpoint={endpointFor(s)} services={c.services.map((x) => x.name)} defaultService={svc.name} compact heading={`Get ${/^[aeiou]/i.test(svc.name) ? "an" : "a"} ${svc.name.toLowerCase()} quote`} />
           </aside>
         </div>
       </section>

@@ -30,7 +30,7 @@ export function WorkGallery({ photos, services }: Props) {
         <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by service">
           {[{ slug: "all", name: "All work" }, ...tabs].map((t) => (
             <button key={t.slug} type="button" onClick={() => setFilter(t.slug)} aria-pressed={filter === t.slug}
-              className={`rounded-full border px-4 py-1.5 text-sm font-medium transition ${filter === t.slug ? "border-brand bg-brand text-white" : "border-line bg-white text-muted hover:border-brand hover:text-brand"}`}>
+              className={`rounded-full border px-4 py-1.5 text-sm font-medium transition ${filter === t.slug ? "border-brand bg-brand text-on-night" : "border-line bg-raised text-muted hover:border-brand hover:text-brand"}`}>
               {t.name} <span className="opacity-70">{t.slug === "all" ? photos.length : counts.get(t.slug)}</span>
             </button>
           ))}
@@ -39,12 +39,12 @@ export function WorkGallery({ photos, services }: Props) {
 
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {list.map((p, i) => (
-          <li key={p.id} className="overflow-hidden rounded-xl border border-line bg-white">
+          <li key={p.id} className="overflow-hidden rounded-xl border border-line bg-raised">
             <button type="button" onClick={() => setOpen(i)} className="group block w-full text-left" aria-label={`View larger: ${p.alt}`}>
               <div className="relative overflow-hidden">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img {...photoImg(p, "(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw")} alt={p.alt} loading="lazy" className="aspect-[4/3] w-full object-cover transition duration-300 group-hover:scale-[1.03]" />
-                {BADGE[p.kind] && <span className="absolute left-3 top-3 rounded-full bg-ink/80 px-2.5 py-0.5 text-xs font-semibold text-white">{BADGE[p.kind]}</span>}
+                {BADGE[p.kind] && <span className="absolute left-3 top-3 rounded-full bg-ink/80 px-2.5 py-0.5 text-xs font-semibold text-on-night">{BADGE[p.kind]}</span>}
               </div>
               {(p.caption || p.meta) && (
                 <div className="p-3 text-sm">

@@ -70,7 +70,7 @@ export function QuoteForm({
         <label>Company website<input name="company_website" tabIndex={-1} autoComplete="off" /></label>
       </div>
       <div className="sm:col-span-2">
-        {state.error && <p className="mb-2 text-sm font-medium text-red-700" role="alert">{state.error}</p>}
+        {state.error && <p className="mb-2 text-sm font-medium text-danger" role="alert">{state.error}</p>}
         <button className="btn-primary w-full text-base" disabled={state.pending}>{state.pending ? "Sending…" : "Get my free quote"}</button>
         <p className="mt-2 text-center text-xs text-muted">
           No obligation. <ConsentNote businessName={businessName} />{compact && <> Bigger project? <a href="/quote" className="font-semibold text-brand hover:underline">Use the detailed form</a>.</>}

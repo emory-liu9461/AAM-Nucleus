@@ -18,12 +18,12 @@ export function ProjectGrid({ site, photos, limit }: { site: Site; photos?: Phot
       {list.map((p, i) => {
         const meta = [serviceName(p.service), areaName(p.area)].filter(Boolean).join(" · ");
         return (
-          <li key={p.id} data-photo={i} role="button" tabIndex={0} aria-label={`View larger: ${alt(p)}`} className="cursor-zoom-in overflow-hidden rounded-xl border border-line bg-white">
+          <li key={p.id} data-photo={i} role="button" tabIndex={0} aria-label={`View larger: ${alt(p)}`} className="cursor-zoom-in overflow-hidden rounded-xl border border-line bg-raised">
             <figure>
               <div className="relative">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img {...photoImg(p, "(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw")} alt={alt(p)} loading="lazy" className="aspect-[4/3] w-full object-cover" />
-                {BADGE[p.kind] && <span className="absolute left-3 top-3 rounded-full bg-ink/80 px-2.5 py-0.5 text-xs font-semibold text-white">{BADGE[p.kind]}</span>}
+                {BADGE[p.kind] && <span className="absolute left-3 top-3 rounded-full bg-ink/80 px-2.5 py-0.5 text-xs font-semibold text-on-night">{BADGE[p.kind]}</span>}
               </div>
               {(p.caption || meta) && (
                 <figcaption className="p-3 text-sm">

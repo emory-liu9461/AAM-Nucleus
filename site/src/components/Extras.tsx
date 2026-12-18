@@ -17,12 +17,11 @@ export function BeforeAfterSection({ site, service, area, dark, center, rounded,
   const name = (slug: string | null) => site.content.services.find((x) => x.slug === slug)?.name;
   const one = pairs.length === 1;
   return (
-    <section className={`py-16 sm:py-20 ${dark ? "bg-[#0f1115] text-white" : ""}`}>
+    <section className={`py-16 sm:py-20 ${dark ? "bg-night text-on-night" : ""}`}>
       <div className="wrap">
         <div className={center ? "mx-auto max-w-2xl text-center" : ""}>
-          <p className="eyebrow" style={dark ? { color: "color-mix(in oklab, var(--brand) 55%, white)" } : undefined}>Before and after</p>
-          <h2 className={`h2 mt-2 ${dark ? "text-white" : ""}`}>{one ? "See the difference" : "Same spot, before and after"}</h2>
-          <p className={`mt-3 text-lg ${dark ? "text-white/70" : "text-muted"}`}>Drag the handle to compare.</p>
+          <h2 className={`h2 mt-2 ${dark ? "text-on-night" : ""}`}>{one ? "See the difference" : "Same spot, before and after"}</h2>
+          <p className={`mt-3 text-lg ${dark ? "text-on-night/70" : "text-muted"}`}>Drag the handle to compare.</p>
         </div>
         <ul className={`mt-10 grid gap-6 ${one ? "mx-auto max-w-3xl" : "md:grid-cols-2"}`}>
           {pairs.map(([b, a]) => {
@@ -55,10 +54,10 @@ export function ReviewSummary({ site, light, className = "" }: { site: Site; lig
   const avg = r.reduce((n, x) => n + x.rating, 0) / r.length;
   const google = site.content.social?.google;
   return (
-    <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-sm ${light ? "text-white/80" : "text-muted"} ${className}`}>
+    <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-sm ${light ? "text-on-night/80" : "text-muted"} ${className}`}>
       <Stars n={Math.round(avg)} />
-      <span><strong className={light ? "text-white" : "text-ink"}>{avg.toFixed(1)}</strong> out of 5 from {r.length} reviews</span>
-      {google && <a href={google} target="_blank" rel="noopener noreferrer" className={`font-semibold underline-offset-4 hover:underline ${light ? "text-white" : "text-brand"}`}>Read them on Google</a>}
+      <span><strong className={light ? "text-on-night" : "text-ink"}>{avg.toFixed(1)}</strong> out of 5 from {r.length} reviews</span>
+      {google && <a href={google} target="_blank" rel="noopener noreferrer" className={`font-semibold underline-offset-4 hover:underline ${light ? "text-on-night" : "text-brand"}`}>Read them on Google</a>}
     </div>
   );
 }
@@ -96,22 +95,21 @@ export function Faq({ site, dark, center }: { site: Site; dark?: boolean; center
   if (qs.length < 3) return null;
   const ld = { "@context": "https://schema.org", "@type": "FAQPage", mainEntity: qs.map((x) => ({ "@type": "Question", name: x.q, acceptedAnswer: { "@type": "Answer", text: x.a } })) };
   return (
-    <section className={`py-16 sm:py-20 ${dark ? "bg-[#0f1115] text-white" : ""}`}>
+    <section className={`py-16 sm:py-20 ${dark ? "bg-night text-on-night" : ""}`}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />
       <div className="wrap grid gap-10 lg:grid-cols-[1fr_2fr]">
         <div className={center ? "lg:text-left" : ""}>
-          <p className="eyebrow" style={dark ? { color: "color-mix(in oklab, var(--brand) 55%, white)" } : undefined}>Questions</p>
-          <h2 className={`h2 mt-2 ${dark ? "text-white" : ""}`}>Before you ask</h2>
-          <p className={`mt-3 ${dark ? "text-white/70" : "text-muted"}`}>Something else on your mind? {site.business.phone ? <>Call <a href={`tel:${site.business.phone.replace(/[^\d+]/g, "")}`} className="whitespace-nowrap font-semibold underline-offset-4 hover:underline">{site.business.phone}</a>.</> : "Ask in the quote form."}</p>
+          <h2 className={`h2 mt-2 ${dark ? "text-on-night" : ""}`}>Questions</h2>
+          <p className={`mt-3 ${dark ? "text-on-night/70" : "text-muted"}`}>Something else on your mind? {site.business.phone ? <>Call <a href={`tel:${site.business.phone.replace(/[^\d+]/g, "")}`} className="whitespace-nowrap font-semibold underline-offset-4 hover:underline">{site.business.phone}</a>.</> : "Ask in the quote form."}</p>
         </div>
-        <div className={`divide-y border-y ${dark ? "divide-white/15 border-white/15" : "divide-line border-line"}`}>
+        <div className={`divide-y border-y ${dark ? "divide-on-night/15 border-on-night/15" : "divide-line border-line"}`}>
           {qs.map((x) => (
             <details key={x.q} className="faq group py-1">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 font-semibold">
                 {x.q}
-                <span aria-hidden className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-lg leading-none transition group-open:rotate-45 ${dark ? "border-white/25" : "border-line text-brand"}`}>+</span>
+                <span aria-hidden className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-lg leading-none transition group-open:rotate-45 ${dark ? "border-on-night/25" : "border-line text-brand"}`}>+</span>
               </summary>
-              <p className={`pb-5 pr-10 ${dark ? "text-white/70" : "text-muted"}`}>{x.a}</p>
+              <p className={`pb-5 pr-10 ${dark ? "text-on-night/70" : "text-muted"}`}>{x.a}</p>
             </details>
           ))}
         </div>
