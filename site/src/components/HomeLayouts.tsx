@@ -730,8 +730,7 @@ export function HomeModern({ site: s }: { site: Site }) {
           {t.trust && (
             <ul className="grid content-start gap-4 sm:grid-cols-2 lg:grid-cols-1 lg:pt-36">
               {trustPoints(s).map((p) => (
-                <li key={p.label} className="flex items-start gap-4 rounded-2xl bg-raised p-5 shadow-xl shadow-ink/10">
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-on-night" style={GRADIENT}><Icon name={p.icon} className="h-5 w-5" /></span>
+                <li key={p.label} className="rounded-2xl bg-raised p-5 shadow-xl shadow-ink/10">
                   <div><div className="font-bold">{p.label}</div><div className="text-sm text-muted">{p.detail}</div></div>
                 </li>
               ))}
