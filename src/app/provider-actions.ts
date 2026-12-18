@@ -2,7 +2,9 @@
 
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray } from "drizzle-orm";
+import { randomBytes } from "node:crypto";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { hashPassword } from "@/lib/password";
 import { db, schema } from "@/db";
 import type { FormState } from "@/app/auth-actions";
 import type { Business, ProviderCrew, QuoteItems } from "@/db/schema";
@@ -16,7 +18,7 @@ import { businessTz, localDay } from "@/lib/calendar";
 import { syncActualCost } from "@/lib/job-costing";
 import { messageProvider, providerLink, providerName, PAYOUT_METHODS } from "@/lib/providers";
 
-const { workProviders, providerJobs, providerPayouts, quotes, jobs, jobCosts, jobChecklistItems, jobUpdates, businesses } = schema;
+const { workProviders, providerJobs, providerPayouts, quotes, jobs, jobCosts, jobChecklistItems, jobUpdates, businesses, users, userBusinesses, staffMembers } = schema;
 
 const str = (f: FormData, k: string, max = 1000) => {
   const v = f.get(k);
@@ -256,3 +258,60 @@ export async function reopenProviderJob(slug: string, pjId: string) {
   refresh(slug);
 }
 
+
+/* ---------- field app access ---------- */
+
+/**
+ * Give a provider a crew login, like a crew member: a crew card on the Staff page (tagged with their
+ * company) that can be put on jobs and tasks, and the field app for the jobs they're on. Their
+ * sign-in details go to them by text and email.
+ */
+export async function giveProviderFieldAccess(slug: string, providerId: string, _: FormState, form: FormData): Promise<FormState> {
+  const { business: b } = await requireBusiness(slug, "manage_team");
+  const [p] = await db.select().from(workProviders).where(and(eq(workProviders.id, providerId), eq(workProviders.businessId, b.id)));
+  if (!p) return { error: "Not found." };
+  if (!p.email) return { error: "Add their email first: it's their sign-in." };
+  const email = p.email.trim().toLowerCase();
+  const name = p.contactName?.trim() ? `${p.contactName.trim()} (${p.company})` : p.company;
+  const [existing] = await db.select().from(users).where(sql`lower(${users.email}) = ${email}`);
+  let password: string | null = null;
+  if (existing) {
+    if (existing.role !== "crew") return { error: `${email} already signs in to Nucleus as ${existing.role}. Use a different email for the provider.` };
+    const has = await db.select({ id: userBusinesses.businessId }).from(userBusinesses).where(eq(userBusinesses.userId, existing.id));
+    if (!has.some((r) => r.id === b.id)) await db.insert(userBusinesses).values({ userId: existing.id, businessId: b.id });
+    if (!existing.active) await db.update(users).set({ active: true }).where(eq(users.id, existing.id));
+    // "Send new sign-in details" on a provider who already has access: a fresh temporary password.
+    const theirs = await db.select({ id: staffMembers.id }).from(staffMembers).where(and(eq(staffMembers.providerId, p.id), sql`lower(trim(${staffMembers.email})) = ${email}`)).limit(1);
+    if (form.get("reset") === "1" && theirs.length) {
+      password = randomBytes(9).toString("base64url");
+      await db.update(users).set({ passwordHash: await hashPassword(password) }).where(eq(users.id, existing.id));
+    }
+  } else {
+    password = randomBytes(9).toString("base64url");
+    const [u] = await db.insert(users).values({ name, email, role: "crew", passwordHash: await hashPassword(password), canSendQuotes: false }).returning();
+    await db.insert(userBusinesses).values({ userId: u.id, businessId: b.id });
+  }
+  // Their crew card: the one with their email in this business (made or reused), tagged with the company.
+  const [card] = await db.select({ id: staffMembers.id }).from(staffMembers).where(and(eq(staffMembers.businessId, b.id), sql`lower(trim(${staffMembers.email})) = ${email}`)).limit(1);
+  const values = { name, email, phone: p.phone, title: `Work provider${p.trade ? ` · ${p.trade}` : ""}`, providerId: p.id, active: true };
+  if (card) await db.update(staffMembers).set(values).where(eq(staffMembers.id, card.id));
+  else await db.insert(staffMembers).values({ ...values, businessId: b.id, color: "#7c3aed" });
+  const signIn = `${await base()}/login`;
+  const r = await messageProvider(b, p, `Your ${b.name} field app sign-in`, password
+    ? `Hi ${p.contactName?.split(" ")[0] || p.company}, ${b.name} added you to its field app, where you'll see the jobs you're on, plan them and tick off tasks. Sign in at ${signIn} with ${email} and the temporary password ${password} (change it under Account once you're in).`
+    : `Hi ${p.contactName?.split(" ")[0] || p.company}, ${b.name} added you to its field app. Sign in at ${signIn} with ${email} (your usual password) to see the jobs you're on.`);
+  refresh(slug);
+  const where = r.sent.length ? ` Sign-in details sent by ${r.sent.join(" and ")}.` : "";
+  return { ok: password ? `Field app access given.${where} Temporary password: ${password}` : `Field app access given.${where}` };
+}
+
+/** A provider put on a job as crew (no price request): enter what you agreed to pay them. */
+export async function setProviderPrice(slug: string, pjId: string, _: FormState, form: FormData): Promise<FormState> {
+  const { business: b } = await requireBusiness(slug, "view_financials");
+  const price = dollarsToCents(form.get("price"));
+  if (!price || price <= 0) return { error: "Enter their price." };
+  const [row] = await db.update(providerJobs).set({ price }).where(and(eq(providerJobs.id, pjId), eq(providerJobs.businessId, b.id))).returning({ id: providerJobs.id });
+  if (!row) return { error: "Not found." };
+  refresh(slug);
+  return { ok: `Their price is ${moneyExact(price)}.` };
+}

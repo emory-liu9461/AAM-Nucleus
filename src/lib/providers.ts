@@ -117,6 +117,63 @@ export async function providerMoney(pj: Pick<ProviderJob, "id" | "price" | "jobI
   };
 }
 
+/** The provider's crew card in a business (their company's login), if they have field app access. */
+export async function providerCard(businessId: string, providerId: string) {
+  const [row] = await db
+    .select({ id: schema.staffMembers.id, email: schema.staffMembers.email })
+    .from(schema.staffMembers)
+    .where(and(eq(schema.staffMembers.businessId, businessId), eq(schema.staffMembers.providerId, providerId), eq(schema.staffMembers.active, true)))
+    .limit(1);
+  return row ?? null;
+}
+
+/** The provider's login (an active crew account with their email), if they have one. */
+export async function providerLogin(p: Pick<WorkProvider, "email">) {
+  if (!p.email) return null;
+  const [u] = await db
+    .select({ id: schema.users.id })
+    .from(schema.users)
+    .where(and(sql`lower(${schema.users.email}) = ${p.email.trim().toLowerCase()}`, eq(schema.users.active, true)))
+    .limit(1);
+  return u ?? null;
+}
+
+/**
+ * Put a provider on a job the way crew are put on one: their crew card joins the job's crew (so it's
+ * ticked on every task and the job shows in their field app), and their login runs the job with the
+ * office (they plan it and book their own people from the field app).
+ */
+export async function seatProviderOnJob(b: Pick<Business, "id">, p: WorkProvider, jobId: string) {
+  const card = await providerCard(b.id, p.id);
+  const login = await providerLogin(p);
+  if (!card && !login) return false;
+  const [job] = await db.select({ crewIds: schema.jobs.crewIds, managerIds: schema.jobs.managerIds, managerId: schema.jobs.managerId }).from(schema.jobs).where(eq(schema.jobs.id, jobId));
+  if (!job) return false;
+  const crewIds = card && !job.crewIds.includes(card.id) ? [...job.crewIds, card.id] : job.crewIds;
+  const managerIds = login && !job.managerIds.includes(login.id) ? [...job.managerIds, login.id] : job.managerIds;
+  await db.update(schema.jobs).set({ crewIds, managerIds, managerId: job.managerId ?? managerIds[0] ?? null }).where(eq(schema.jobs.id, jobId));
+  return true;
+}
+
+/**
+ * Crew picked on a job that include a provider's card: the provider has the job (for their price and
+ * payouts) even when it didn't come from a price request. Their price is then entered on the job.
+ */
+export async function providersFromCrew(b: Business, jobId: string, crewIds: string[]) {
+  if (!crewIds.length) return;
+  const cards = await db
+    .select({ providerId: schema.staffMembers.providerId })
+    .from(schema.staffMembers)
+    .where(and(inArray(schema.staffMembers.id, crewIds), sql`${schema.staffMembers.providerId} is not null`));
+  for (const { providerId } of cards) {
+    const [has] = await db.select({ id: providerJobs.id }).from(providerJobs).where(and(eq(providerJobs.jobId, jobId), eq(providerJobs.providerId, providerId!), sql`${providerJobs.status} <> 'cancelled'`)).limit(1);
+    if (has) continue;
+    await db.insert(providerJobs).values({ businessId: b.id, providerId: providerId!, jobId, status: "awarded" });
+    const [p] = await db.select().from(workProviders).where(eq(workProviders.id, providerId!));
+    if (p) await seatProviderOnJob(b, p, jobId);
+  }
+}
+
 /**
  * The customer accepted our quote: the provider whose price is in it gets the job. Links their
  * request to the job and tells them. Never throws (the acceptance must go through).
@@ -131,7 +188,11 @@ export async function awardProvider(b: Business, quoteId: string, jobId: string,
       .limit(1);
     if (!row) return;
     await db.update(providerJobs).set({ status: "awarded", jobId }).where(eq(providerJobs.id, row.pj.id));
-    const link = base ? ` Set your dates and crew here: ${providerLink(base, row.pj.token)}` : "";
+    // With field app access they're on the job like crew, and run its plan.
+    const seated = await seatProviderOnJob(b, row.p, jobId);
+    const link = seated
+      ? ` It's in your field app (${base}/field): plan the days, book your people and tick off tasks there. Your price and payments: ${providerLink(base, row.pj.token)}`
+      : base ? ` Set your dates and crew here: ${providerLink(base, row.pj.token)}` : "";
     await messageProvider(b, row.p, `The job is yours: ${b.name}`, `Good news ${row.p.contactName?.split(" ")[0] || providerName(row.p)}: the customer accepted, so the job is yours at your price of ${moneyExact(row.pj.price ?? 0)}.${link}`);
   } catch (e) {
     console.error("award provider:", e);

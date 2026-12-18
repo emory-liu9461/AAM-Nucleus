@@ -16,6 +16,7 @@ import { advanceStartedJobs, syncJobDates } from "@/lib/jobs";
 import { requirePlanner } from "@/lib/field";
 import { jobWindow, redatePlan } from "@/lib/checklist";
 import { syncChecklistBookings } from "@/lib/checklist-bookings";
+import { providersFromCrew } from "@/lib/providers";
 
 const { staffMembers, eventStaff, scheduleEvents, jobs } = schema;
 
@@ -281,6 +282,8 @@ export async function setJobCrew(slug: string, jobId: string, _: FormState, form
   const ok = ids.length ? await db.select({ id: schema.staffMembers.id }).from(schema.staffMembers).where(and(eq(schema.staffMembers.businessId, b.id), eq(schema.staffMembers.active, true), sql`${schema.staffMembers.id} = any(${`{${ids.join(",")}}`}::uuid[])`)) : [];
   const crewIds = ids.filter((id) => ok.some((r) => r.id === id));
   await db.update(jobs).set({ crewIds }).where(and(eq(jobs.id, jobId), eq(jobs.businessId, b.id)));
+  // A work provider picked as crew has the job: their login runs it, and their price and payouts are tracked.
+  await providersFromCrew(b, jobId, crewIds);
   await syncChecklistBookings(jobId, { userId: user.id, skipDates: true });
   refresh(slug);
   revalidatePath(`/b/${slug}/jobs/${jobId}`);

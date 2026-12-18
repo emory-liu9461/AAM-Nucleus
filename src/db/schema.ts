@@ -557,6 +557,8 @@ export const staffMembers = pgTable(
     hourlyCost: integer("hourly_cost"), // what they cost per hour, in cents (wage + burden), for job costing
     notes: text("notes"),
     sendInvites: boolean("send_invites").notNull().default(true),
+    // The crew card of an outside work provider (their company's login): see work_providers.
+    providerId: uuid("provider_id").references((): AnyPgColumn => workProviders.id, { onDelete: "set null" }),
     active: boolean("active").notNull().default(true),
     calendarToken: text("calendar_token")
       .notNull()

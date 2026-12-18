@@ -1,4 +1,4 @@
-import { recordPayout, removePayout, reopenProviderJob, resendProviderLink } from "@/app/provider-actions";
+import { recordPayout, removePayout, reopenProviderJob, resendProviderLink, setProviderPrice } from "@/app/provider-actions";
 import { ActionForm } from "@/components/ActionForm";
 import { CopyField } from "@/components/CopyField";
 import type { ProviderJob, WorkProvider } from "@/db/schema";
@@ -31,6 +31,14 @@ export function JobProvider({ slug, pj, p, money, base, canPay, today }: { slug:
         {pj.crew.length ? <ul className="mt-1 flex flex-wrap gap-1.5" data-provider-crew-list>{pj.crew.map((c, k) => <li key={k} className="rounded-full border border-line px-2 py-0.5">{c.name}{c.phone ? ` · ${c.phone}` : ""}</li>)}</ul> : <p className="text-muted">Not listed yet.</p>}
       </div>
 
+      {(pj.price == null || canPay) && (
+        <details open={pj.price == null} className="text-sm">
+          <summary className="cursor-pointer font-medium text-accent">{pj.price == null ? "💲 What are you paying them? Enter their price" : "Change their price"}</summary>
+          <ActionForm action={setProviderPrice.bind(null, slug, pj.id)} submit="Save price" pendingText="Saving…" className="mt-2 flex flex-wrap items-end gap-2" closeDetails>
+            <label className="field">Their price for the job ($, before tax)<input name="price" className="input" inputMode="decimal" required defaultValue={pj.price != null ? (pj.price / 100).toFixed(2) : ""} data-provider-set-price /></label>
+          </ActionForm>
+        </details>
+      )}
       <div className="grid gap-2 text-sm sm:grid-cols-4" data-provider-money>
         <div className="rounded-lg bg-bg p-2"><div className="text-xs text-muted">Customer paid you</div><div className="font-semibold">{moneyExact(money.customerPaid)}</div><div className="text-xs text-muted">of {moneyExact(money.customerBilled)} billed</div></div>
         <div className="rounded-lg bg-bg p-2"><div className="text-xs text-muted">Their price</div><div className="font-semibold">{moneyExact(money.price)}</div></div>

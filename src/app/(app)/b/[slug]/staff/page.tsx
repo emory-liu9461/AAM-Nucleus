@@ -150,7 +150,7 @@ export default async function StaffPage({ params, searchParams }: { params: Prom
           </div>
         )}
       </section>
-      {manage && <ProviderList slug={b.slug} providers={providers} />}
+      {manage && <ProviderList slug={b.slug} providers={providers} onField={new Set(staff.filter((s) => s.active && s.providerId).map((s) => s.providerId!))} canGiveAccess={can(user, "manage_team")} />}
     </div>
   );
 }
