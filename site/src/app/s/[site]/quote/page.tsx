@@ -32,10 +32,12 @@ export default async function Quote({ params, searchParams }: Props) {
                 <div><div className="text-sm text-muted">Prefer to talk?</div><div className="text-lg font-bold">{b.phone}</div></div>
               </a>
             )}
-            <div className="flex items-center gap-3 rounded-xl border border-line p-5">
-              <Icon name="clock" className="h-6 w-6 text-brand" />
-              <div><div className="text-sm text-muted">Hours</div><div className="font-semibold">{s.content.hours}</div></div>
-            </div>
+            {s.content.hours && (
+              <div className="flex items-center gap-3 rounded-xl border border-line p-5">
+                <Icon name="clock" className="h-6 w-6 text-brand" />
+                <div><div className="text-sm text-muted">Hours</div><div className="font-semibold">{s.content.hours}</div></div>
+              </div>
+            )}
             {b.email && (
               <a href={`mailto:${b.email}`} className="flex items-center gap-3 rounded-xl border border-line p-5 hover:border-brand">
                 <Icon name="doc" className="h-6 w-6 text-brand" />

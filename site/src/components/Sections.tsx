@@ -24,9 +24,10 @@ function trustIcon(label: string) {
 
 export function trustPoints(s: Site) {
   const c = s.content;
+  // Older Nucleus versions send no list: only claims the owner entered (a licence number, the insured box, their warranty).
   const list = c.trustPoints ?? [
-    { label: c.insured ? "Licensed & insured" : "Licensed", detail: c.license ? `License ${c.license}` : "Fully licensed" },
-    { label: "Warranty", detail: c.warranty },
+    ...(c.license || c.insured ? [{ label: c.license && c.insured ? "Licensed & insured" : c.license ? "Licensed" : "Fully insured", detail: c.license ? `License ${c.license}` : "Insured for your protection" }] : []),
+    ...(c.warranty ? [{ label: "Warranty", detail: c.warranty }] : []),
     c.yearsInBusiness ? { label: `${c.yearsInBusiness}+ years`, detail: "Serving our neighbors" } : { label: "Free quotes", detail: "Clear, written estimates" },
   ];
   return list.map((t) => ({ icon: trustIcon(t.label), label: t.label, detail: t.detail }));
@@ -226,7 +227,7 @@ export function Areas({ site }: { site: Site }) {
 
 export function CtaBand({ site, title }: { site: Site; title?: string }) {
   const b = site.business;
-  const sec = section(site, "cta", { eyebrow: "", title: "Ready to get started?", intro: `Free, no-obligation quotes. ${site.content.hours}.` });
+  const sec = section(site, "cta", { eyebrow: "", title: "Ready to get started?", intro: `Free, no-obligation quotes.${site.content.hours ? ` ${site.content.hours}.` : ""}` });
   if (!sec.show) return null;
   return (
     <section className="bg-brand">

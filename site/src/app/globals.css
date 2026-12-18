@@ -43,7 +43,8 @@ body {
   .wrap { @apply mx-auto w-full max-w-6xl px-4 sm:px-6; }
   .btn-primary { @apply inline-flex items-center justify-center gap-2 rounded-lg bg-brand px-5 py-3 font-semibold text-white shadow-sm transition hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand; }
   .btn-outline { @apply inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-white px-5 py-3 font-semibold text-ink transition hover:border-brand hover:text-brand; }
-  .eyebrow { @apply text-sm font-semibold uppercase tracking-wider text-brand; }
+  /* The label over a heading: sentence case in the body face, untracked (no small tracked capitals). */
+  .eyebrow { @apply text-sm font-semibold text-brand; }
   .h2 { @apply text-3xl font-bold tracking-tight sm:text-4xl; }
   .lead { @apply text-lg text-muted; }
   .field { @apply flex flex-col gap-1 text-sm font-medium text-ink; }
@@ -71,7 +72,6 @@ body {
 }
 .theme-bold :is(h1, h2, .h2) { text-transform: uppercase; letter-spacing: 0.01em; font-weight: 700; line-height: 1.02; }
 .theme-bold h1 { font-size: clamp(2.75rem, 7vw, 5rem); }
-.theme-bold .eyebrow { letter-spacing: 0.18em; }
 .theme-bold .btn-primary, .theme-bold .btn-outline { text-transform: uppercase; letter-spacing: 0.06em; }
 
 /* Fresh: friendly and soft, pill buttons, very rounded (cleaning, landscaping). */
@@ -98,7 +98,7 @@ body {
 }
 .theme-elegant :is(h1, h2, .h2, h3) { font-weight: 400; letter-spacing: 0; }
 .theme-elegant h1 { line-height: 1.05; }
-.theme-elegant .eyebrow { font-weight: 500; letter-spacing: 0.22em; }
+.theme-elegant .eyebrow { font-weight: 500; }
 .theme-elegant .btn-primary, .theme-elegant .btn-outline { font-weight: 500; letter-spacing: 0.04em; }
 
 /* Modern: geometric type, gradient hero, floating cards (renovations, general contracting). */

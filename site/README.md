@@ -10,6 +10,14 @@ Nucleus lead API, tagged with the visitor's ad/UTM source.
 2. In Vercel, open the **website project** → Settings → Domains, and add `domain.com` and `www.domain.com`.
 3. Add the DNS records Vercel shows at your domain registrar. That's it: no code changes.
 
+## Only real claims
+The website never claims anything on a business's behalf. "Licensed" appears only with a licence
+number, "Insured" only when the box is ticked, a warranty and opening hours only as the owner wrote
+them (the trade's suggestions are just placeholder text in the editor), and reviews, ratings and
+years in business only when entered. Labels over headings and menus are plain sentence case. These
+follow the design rules of the Hallmark and unslop design skills, which can audit the template:
+`/hallmark audit site/src/...` or `/unslop:audit`.
+
 ## Pages
 Home · Services + one page per service · Service areas + one page per city · Reviews · About ·
 Get a quote · Thank you (fires Google/Meta lead conversions) · Privacy · `sitemap.xml` · `robots.txt`

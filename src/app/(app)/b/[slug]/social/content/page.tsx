@@ -2,7 +2,7 @@ import Link from "next/link";
 import { updateSiteContent } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
 import { requireBusinessPage } from "@/lib/session";
-import { BRAND_LOGOS, SECTION_LABELS, SITE_THEMES, logoFor, logoUrl, publicSite, themeForTrade, toLines } from "@/lib/site-defaults";
+import { BRAND_LOGOS, SECTION_LABELS, SITE_THEMES, logoFor, logoUrl, presetWarranty, publicSite, themeForTrade, toLines } from "@/lib/site-defaults";
 import type { SiteSectionKey } from "@/db/schema";
 import { websiteBaseUrl } from "@/lib/app-settings";
 
@@ -114,13 +114,13 @@ export default async function SiteContentPage({ params }: { params: Promise<{ sl
         <Card title="Why choose you">
           <Field name="yearsInBusiness" label="Years in business" value={c.yearsInBusiness?.toString()} placeholder="12" />
           <Field name="license" label="License number" value={c.license} placeholder="IL #104-012345" />
-          <Field name="warranty" label="Warranty" value={c.warranty} placeholder={d.warranty} />
+          <Field name="warranty" label="Warranty (leave empty to make no warranty claim)" value={c.warranty} placeholder={`e.g. ${presetWarranty(b.trade)}`} />
           <label className="field">Satisfaction guarantee (days)
             <input className="input" name="guaranteeDays" type="number" min={0} max={365} defaultValue={c.guaranteeDays ?? 14} />
             <span className="font-normal">&ldquo;Not satisfied? Tell us within … and we&apos;ll make it right.&rdquo; Used on the website and in the job-completed message. 0 = no guarantee.</span>
           </label>
-          <Field name="hours" label="Hours" value={c.hours} placeholder={d.hours} />
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="insured" defaultChecked={c.insured ?? true} /> Fully insured</label>
+          <Field name="hours" label="Hours (left empty, the website shows none)" value={c.hours} placeholder="e.g. Mon–Fri 7am–6pm · Sat 8am–2pm" />
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="insured" defaultChecked={c.insured ?? false} /> Fully insured (shown on the website only when ticked)</label>
           <Area name="about" label="About us" rows={4} value={c.about} placeholder={d.about} />
           <Area name="financing" label="Financing (optional; adds a Financing section)" rows={2} value={c.financing} placeholder="Flexible financing available, with low monthly payments on approved credit." />
         </Card>

@@ -456,7 +456,7 @@ export async function updateSiteContent(slug: string, _: { error?: string; ok?: 
  */
 function editableSections(b: Pick<typeof businesses.$inferSelect, "name" | "trade" | "site">, form: FormData): Pick<SiteContent, "trustPoints" | "priorities" | "process" | "sections"> {
   const old = b.site ?? {};
-  const shown = pageSections(b, { ...old, trustPoints: undefined, priorities: undefined, process: undefined, sections: undefined }, old.warranty || presetWarranty(b.trade));
+  const shown = pageSections(b, { ...old, trustPoints: undefined, priorities: undefined, process: undefined, sections: undefined }, old.warranty || null);
   const norm = (v: string) => v.split("\n").map((l) => l.trim()).filter(Boolean).join("\n");
   const pairs = (k: string, dflt: { a: string; b?: string }[]) => {
     const raw = norm(String(form.get(k) ?? ""));
@@ -467,15 +467,15 @@ function editableSections(b: Pick<typeof businesses.$inferSelect, "name" | "trad
     }).filter((x) => x.a);
   };
   // A customized list keeps up with a changed warranty (the line that showed the old one).
-  const oldWarranty = old.warranty || presetWarranty(b.trade);
-  const newWarranty = String(form.get("warranty") ?? "").trim() || presetWarranty(b.trade);
+  const oldWarranty = old.warranty || "";
+  const newWarranty = String(form.get("warranty") ?? "").trim();
   // …and with a changed guarantee (0 days removes that line).
   const oldDays = guaranteeDays(b);
   const n = Number(String(form.get("guaranteeDays") ?? "14").trim() || "14");
   const newDays = Number.isFinite(n) && n >= 0 && n <= 365 ? Math.round(n) : oldDays;
   const isOldGuarantee = (x: { a: string }) => oldDays > 0 && x.a === guaranteeLabel(oldDays);
   const trust = pairs("trustPoints", shown.trustPoints.map((t) => ({ a: t.label, b: t.detail })))
-    ?.map((x) => (x.b === oldWarranty ? { ...x, b: newWarranty } : x))
+    ?.flatMap((x) => (oldWarranty && x.b === oldWarranty ? (newWarranty ? [{ ...x, b: newWarranty }] : []) : [x]))
     .flatMap((x) =>
       !isOldGuarantee(x) || newDays === oldDays ? [x]
       : newDays === 0 ? []

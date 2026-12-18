@@ -28,7 +28,7 @@ function texts(s: Site) {
     about: section(s, "about", { eyebrow: "About us", title: "Local, licensed and accountable", intro: "" }),
     process: section(s, "process", { eyebrow: "How it works", title: "Simple from first call to final walkthrough", intro: "" }),
     priorities: section(s, "priorities", { eyebrow: "", title: "What we stand for", intro: `At ${s.business.name.replace(/\.+$/, "")}, we pride ourselves on these, in this order:` }),
-    cta: section(s, "cta", { eyebrow: "", title: "Ready to get started?", intro: `Free, no-obligation quotes. ${s.content.hours}.` }),
+    cta: section(s, "cta", { eyebrow: "", title: "Ready to get started?", intro: `Free, no-obligation quotes.${s.content.hours ? ` ${s.content.hours}.` : ""}` }),
     trust: section(s, "trust", { eyebrow: "", title: "", intro: "" }).show,
   };
 }
@@ -508,9 +508,9 @@ export function HomeElegant({ site: s }: { site: Site }) {
         </div>
         {t.trust && (
           <div className="border-t border-line">
-            <ul className="wrap flex flex-wrap items-center justify-center gap-x-6 gap-y-2 py-5 text-xs uppercase tracking-[0.2em] text-muted">
-              {trustPoints(s).map((p, i) => (
-                <li key={p.label} className="flex items-center gap-6">{i > 0 && <span aria-hidden className="h-1 w-1 rotate-45 bg-brand" />}{p.label}</li>
+            <ul className="wrap flex flex-wrap items-center justify-center gap-x-10 gap-y-2 py-5 text-sm text-muted">
+              {trustPoints(s).map((p) => (
+                <li key={p.label} title={p.detail || undefined}>{p.label}</li>
               ))}
             </ul>
           </div>
@@ -634,10 +634,10 @@ export function HomeElegant({ site: s }: { site: Site }) {
             <h2 className="h2 mt-3">{t.cta.show ? t.cta.title : "Book a consultation"}</h2>
             {t.cta.intro && <p className="lead mt-4">{t.cta.intro}</p>}
             <dl className="mt-10 space-y-5 border-t border-line pt-8 text-sm">
-              {b.phone && <div><dt className="text-xs uppercase tracking-[0.2em] text-muted">Telephone</dt><dd className="font-head mt-1 text-2xl"><a href={telHref(b.phone)} className="hover:text-brand">{b.phone}</a></dd></div>}
-              {b.email && <div><dt className="text-xs uppercase tracking-[0.2em] text-muted">Email</dt><dd className="mt-1"><a href={`mailto:${b.email}`} className="hover:text-brand">{b.email}</a></dd></div>}
-              <div><dt className="text-xs uppercase tracking-[0.2em] text-muted">Hours</dt><dd className="mt-1">{c.hours}</dd></div>
-              {c.serviceAreas.length > 0 && <div><dt className="text-xs uppercase tracking-[0.2em] text-muted">Serving</dt><dd className="mt-1">{c.serviceAreas.map((a) => a.name).join(" · ")}</dd></div>}
+              {b.phone && <div><dt className="text-sm text-muted">Telephone</dt><dd className="font-head mt-1 text-2xl"><a href={telHref(b.phone)} className="hover:text-brand">{b.phone}</a></dd></div>}
+              {b.email && <div><dt className="text-sm text-muted">Email</dt><dd className="mt-1"><a href={`mailto:${b.email}`} className="hover:text-brand">{b.email}</a></dd></div>}
+              {c.hours && <div><dt className="text-sm text-muted">Hours</dt><dd className="mt-1">{c.hours}</dd></div>}
+              {c.serviceAreas.length > 0 && <div><dt className="text-sm text-muted">Serving</dt><dd className="mt-1">{c.serviceAreas.map((a) => a.name).join(" · ")}</dd></div>}
             </dl>
           </div>
           <div className="border border-line bg-surface p-6 sm:p-10">

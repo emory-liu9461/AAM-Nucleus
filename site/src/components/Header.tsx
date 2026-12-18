@@ -80,7 +80,7 @@ function BoldHeader({ site }: { site: Site }) {
       <div className="hidden bg-brand sm:block">
         <div className="wrap flex h-9 items-center justify-between gap-4 text-xs font-semibold uppercase tracking-wider">
           <span className="flex items-center gap-1.5"><Icon name="pin" className="h-3.5 w-3.5" />{c.primaryCity ? `Serving ${c.primaryCity}${c.serviceAreas.length > 1 ? " & area" : ""}` : "Free estimates"}</span>
-          <span className="flex items-center gap-1.5"><Icon name="clock" className="h-3.5 w-3.5" />{c.hours}</span>
+          {c.hours && <span className="flex items-center gap-1.5"><Icon name="clock" className="h-3.5 w-3.5" />{c.hours}</span>}
         </div>
       </div>
       <div className="wrap flex h-16 items-center gap-6 border-b border-white/10">
@@ -124,17 +124,17 @@ function ElegantHeader({ site }: { site: Site }) {
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-white/95 backdrop-blur">
       <div className="wrap grid h-20 grid-cols-[1fr_auto_1fr] items-center gap-4">
-        <div>{b.phone && <a href={telHref(b.phone)} className="hidden text-sm tracking-wider text-muted hover:text-brand md:inline">{b.phone}</a>}</div>
+        <div>{b.phone && <a href={telHref(b.phone)} className="hidden text-sm text-muted hover:text-brand md:inline">{b.phone}</a>}</div>
         <Logo site={site} className="justify-center" />
-        <div className="flex justify-end"><Link href="/quote" className="btn-outline whitespace-nowrap px-3 py-2 text-[11px] uppercase tracking-[0.18em] sm:px-4">Consultation</Link></div>
+        <div className="flex justify-end"><Link href="/quote" className="btn-outline whitespace-nowrap px-3 py-2 text-sm sm:px-4">Book a consultation</Link></div>
       </div>
       <nav className="hidden border-t border-line lg:block" aria-label="Main">
-        <div className="wrap flex h-11 items-center justify-center gap-10 text-xs uppercase tracking-[0.22em] text-muted">
+        <div className="wrap flex h-11 items-center justify-center gap-10 text-sm text-muted">
           <Link href="/" className="hover:text-brand">Home</Link>
           {navFor(site).map(([href, label]) => <Link key={href} href={href} className="hover:text-brand">{label}</Link>)}
         </div>
       </nav>
-      <MobileNav site={site} className="text-xs uppercase tracking-[0.18em] text-muted" />
+      <MobileNav site={site} className="text-sm text-muted" />
     </header>
   );
 }

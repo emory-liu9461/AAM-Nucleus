@@ -52,7 +52,7 @@ const PRESETS: Record<string, Preset> = {
   },
   cleaning: {
     hero: "A spotless space, without the hassle",
-    sub: "Reliable home and office cleaning by a vetted, insured team, on your schedule.",
+    sub: "Reliable home and office cleaning, on your schedule, by a team that shows up when it says it will.",
     warranty: "100% satisfaction: if something's missed, we come back and fix it",
     services: [
       { name: "Regular House Cleaning", summary: "Weekly, bi-weekly or monthly cleaning so your home always feels fresh." },
@@ -90,7 +90,7 @@ const PRESETS: Record<string, Preset> = {
   },
   general: {
     hero: "Quality construction you can count on",
-    sub: "Licensed, insured and local, with clear quotes and clean job sites.",
+    sub: "Clear written quotes, clean job sites and work finished when we said it would be.",
     warranty: "Workmanship warranty on every job",
     services: [
       { name: "Remodeling", summary: "Interior renovations from single rooms to whole homes." },
@@ -163,17 +163,24 @@ export function defaultSections(b: Pick<Business, "name" | "trade">, c: SiteCont
     projects: sec("Our work", "Recent projects"),
     process: sec("How it works", "Simple from first call to final walkthrough"),
     reviews: sec("Reviews", "What our customers say"),
-    about: sec("About us", "Local, licensed and accountable"),
+    about: sec("About us", "Who you'll be working with"),
     priorities: sec("", "What we stand for", `At ${name}, we pride ourselves on these, in this order:`),
-    cta: sec("", "Ready to get started?", `Free, no-obligation quotes. ${c.hours || "Mon–Fri 7am–6pm · Sat 8am–2pm"}.`),
+    cta: sec("", "Ready to get started?", `Free, no-obligation quotes.${c.hours ? ` ${c.hours}.` : ""}`),
   };
 }
 
-export function defaultTrustPoints(c: SiteContent, warranty: string) {
+/**
+ * Only what the business has told us: "Licensed" needs a licence number, "Insured" the box ticked,
+ * a warranty the owner's own wording. Nothing on the website is claimed on their behalf.
+ */
+export function defaultTrustPoints(c: SiteContent, warranty: string | null) {
+  const licensed = c.license ? `License ${c.license}` : null;
   return [
-    { label: c.insured ?? true ? "Licensed & insured" : "Licensed", detail: [c.license ? `License ${c.license}` : "Fully licensed", c.insured ?? true ? "insured for your protection" : ""].filter(Boolean).join(", ") },
+    ...(licensed || c.insured
+      ? [{ label: licensed && c.insured ? "Licensed & insured" : licensed ? "Licensed" : "Fully insured", detail: [licensed, c.insured ? "insured for your protection" : null].filter(Boolean).join(", ") }]
+      : []),
     ...(guaranteeDays({ site: c }) ? [{ label: guaranteeLabel(guaranteeDays({ site: c })), detail: `Not satisfied? Tell us within ${guaranteeWithin(guaranteeDays({ site: c }))} and we'll make it right` }] : []),
-    { label: "Warranty", detail: warranty },
+    ...(warranty ? [{ label: "Warranty", detail: warranty }] : []),
     { label: "Fast response", detail: "Quick replies to every call, text and quote request" },
     { label: "Clear communication", detail: "Schedules, updates and photos at every step" },
     c.yearsInBusiness ? { label: `${c.yearsInBusiness}+ years`, detail: "Serving our neighbours" } : { label: "Free quotes", detail: "Clear, written estimates" },
@@ -266,19 +273,20 @@ export function publicSite(b: Business) {
       heroSubheadline: c.heroSubheadline || p.sub,
       about:
         c.about ||
-        `${b.name} is a locally owned ${b.trade.toLowerCase()} company${primaryCity ? ` serving ${primaryCity} and the surrounding area` : ""}. We pride ourselves on quality work first, transparency and service second, and being on time and fairly priced third: clear written quotes, updates with photos as the work goes, clean job sites, and work we stand behind.`,
+        `${b.name} is a ${b.trade.toLowerCase()} company${primaryCity ? ` serving ${primaryCity} and the surrounding area` : ""}. We pride ourselves on quality work first, transparency and service second, and being on time and fairly priced third: clear written quotes, updates with photos as the work goes, clean job sites, and work we stand behind.`,
       yearsInBusiness: c.yearsInBusiness ?? null,
       license: c.license || null,
-      insured: c.insured ?? true,
-      warranty: c.warranty || p.warranty,
-      hours: c.hours || "Mon–Fri 7am–6pm · Sat 8am–2pm",
+      // Claims and facts only as the owner entered them (the trade's suggestions are just placeholders in the editor).
+      insured: c.insured ?? false,
+      warranty: c.warranty || null,
+      hours: c.hours || null,
       primaryCity,
       serviceAreas: (c.serviceAreas ?? []).filter(Boolean).map((name) => ({ name, slug: slugify(name) })),
       services: services.map((s) => ({ name: s.name, slug: slugify(s.name), summary: s.summary || presetSummary(s.name) || "" })),
       reviews: (c.reviews ?? []).filter((r) => r.name && r.text).map((r) => ({ ...r, rating: Math.min(5, Math.max(1, r.rating ?? 5)) })),
       financing: c.financing || null,
       theme: c.theme && SITE_THEMES.some((t) => t.key === c.theme) ? c.theme : themeForTrade(b.trade),
-      ...pageSections(b, c, c.warranty || p.warranty),
+      ...pageSections(b, c, c.warranty || null),
       social: c.social ?? {},
       analytics: c.analytics ?? {},
       legal: c.legal ?? {},
@@ -298,7 +306,7 @@ export function publicSite(b: Business) {
 }
 
 /** Editable sections, each falling back to its default. */
-export function pageSections(b: Pick<Business, "name" | "trade">, c: SiteContent, warranty: string) {
+export function pageSections(b: Pick<Business, "name" | "trade">, c: SiteContent, warranty: string | null) {
   const defaults = defaultSections(b, c);
   const sections = Object.fromEntries(
     (Object.keys(defaults) as SiteSectionKey[]).map((k) => {

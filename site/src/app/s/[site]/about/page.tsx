@@ -30,10 +30,12 @@ export default async function About({ params }: Props) {
                 <div><div className="font-semibold">{t.label}</div><div className="text-sm text-muted">{t.detail}</div></div>
               </li>
             ))}
-            <li className="flex gap-3 rounded-lg border border-line p-4">
-              <Icon name="clock" className="h-5 w-5 shrink-0 text-brand" />
-              <div><div className="font-semibold">Hours</div><div className="text-sm text-muted">{c.hours}</div></div>
-            </li>
+            {c.hours && (
+              <li className="flex gap-3 rounded-lg border border-line p-4">
+                <Icon name="clock" className="h-5 w-5 shrink-0 text-brand" />
+                <div><div className="font-semibold">Hours</div><div className="text-sm text-muted">{c.hours}</div></div>
+              </li>
+            )}
           </ul>
         </div>
         {c.serviceAreas.length > 0 && <div className="wrap mt-12"><h2 className="text-xl font-bold">Areas we serve</h2><div className="mt-4"><Areas site={s} /></div></div>}

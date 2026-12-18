@@ -42,8 +42,8 @@ export type Site = {
     yearsInBusiness: number | null;
     license: string | null;
     insured: boolean;
-    warranty: string;
-    hours: string;
+    warranty: string | null; // only what the owner entered
+    hours: string | null;
     primaryCity: string;
     serviceAreas: { name: string; slug: string }[];
     services: { name: string; slug: string; summary: string }[];

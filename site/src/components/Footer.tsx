@@ -23,7 +23,7 @@ export function Footer({ site }: { site: Site }) {
           <ul className="mt-4 space-y-2 text-sm">
             {b.phone && <li><a className="flex items-center gap-2 hover:text-brand" href={telHref(b.phone)}><Icon name="phone" className="h-4 w-4 text-brand" />{b.phone}</a></li>}
             {b.email && <li><a className="flex items-center gap-2 hover:text-brand" href={`mailto:${b.email}`}><Icon name="doc" className="h-4 w-4 text-brand" />{b.email}</a></li>}
-            <li className="flex items-center gap-2 text-muted"><Icon name="clock" className="h-4 w-4 text-brand" />{c.hours}</li>
+            {c.hours && <li className="flex items-center gap-2 text-muted"><Icon name="clock" className="h-4 w-4 text-brand" />{c.hours}</li>}
             {c.license && <li className="flex items-center gap-2 text-muted"><Icon name="badge" className="h-4 w-4 text-brand" />License {c.license}</li>}
           </ul>
         </div>

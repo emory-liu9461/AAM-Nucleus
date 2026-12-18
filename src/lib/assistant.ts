@@ -61,7 +61,7 @@ function systemPrompt(b: Business, channel: keyof typeof CHANNEL_STYLE = "web") 
     `Company: ${biz.name} (${biz.trade})`,
     biz.phone && `Phone: ${biz.phone}`,
     biz.email && `Email: ${biz.email}`,
-    `Office hours: ${c.hours}`,
+    c.hours ? `Office hours: ${c.hours}` : "Office hours: not listed. If asked, say the team will confirm when they reply.",
     c.primaryCity && `Based in: ${c.primaryCity}`,
     c.serviceAreas.length ? `Service areas: ${c.serviceAreas.map((a) => a.name).join("; ")}` : "Service areas: not listed. If a customer asks whether you cover their town, take their details and say the team will confirm.",
     `Services:\n${c.services.map((x) => `- ${x.name}${x.summary ? `: ${x.summary}` : ""}`).join("\n")}`,
