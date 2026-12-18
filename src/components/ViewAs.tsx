@@ -1,12 +1,11 @@
 import type { Role } from "@/db/schema";
-import { PREVIEW_ROLES, ROLE_INFO } from "@/lib/session";
+import { PREVIEW_ROLES, ROLE_INFO, ROLE_NAME as ROLE_LABEL } from "@/lib/session";
 
-const ROLE_LABEL: Record<Role, string> = { owner: "Owner", manager: "Manager", staff: "Staff", crew: "Crew" };
 
 /** One button per role. Posts to /view-as. */
 export function ViewAsPicker({ current, compact }: { current?: Role; compact?: boolean }) {
   return (
-    <div className={compact ? "flex flex-wrap items-center gap-1" : "grid gap-2 sm:grid-cols-3"}>
+    <div className={compact ? "flex flex-wrap items-center gap-1" : "grid gap-2 sm:grid-cols-2 lg:grid-cols-4"}>
       {PREVIEW_ROLES.map((r) => (
         <form key={r} action="/view-as" method="post" className={compact ? "" : "flex"}>
           <input type="hidden" name="role" value={r} />
@@ -31,7 +30,7 @@ export function ViewAsBanner({ role, person }: { role: Role; person?: string }) 
   return (
     <div className="sticky top-0 z-40 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-amber-400/60 bg-amber-100 px-4 py-2 text-sm text-amber-950 dark:bg-amber-900/60 dark:text-amber-50">
       <span>
-        <span aria-hidden>👁 </span>Viewing as {person ? <><b data-preview-person>{person}</b> ({ROLE_LABEL[role]}), exactly what they see</> : <><b>{ROLE_LABEL[role]}</b>{role === "crew" ? " (showing every crew's jobs)" : ""}</>}. Read-only: nothing you click will be saved or sent.
+        <span aria-hidden>👁 </span>Viewing as {person ? <><b data-preview-person>{person}</b> ({ROLE_LABEL[role]}), exactly what they see</> : <><b>{ROLE_LABEL[role]}</b>{role === "crew" || role === "provider" ? " (showing every crew's jobs)" : ""}</>}. Read-only: nothing you click will be saved or sent.
       </span>
       <span className="flex flex-wrap items-center gap-2 md:ml-auto">
         <ViewAsPicker current={person ? undefined : role} compact />

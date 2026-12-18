@@ -18,7 +18,7 @@ export function TeamThread({ messages, me, empty = "No messages yet." }: { messa
             );
           return (
             <div key={m.id} className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
-              {!mine && <span className="mb-0.5 text-[11px] font-semibold text-muted">{m.name ?? "Former teammate"}{m.role === "crew" ? " · Field" : m.role ? ` · ${label(m.role)}` : ""}</span>}
+              {!mine && <span className="mb-0.5 text-[11px] font-semibold text-muted">{m.name ?? "Former teammate"}{m.role === "crew" ? " · Field" : m.role === "provider" ? " · Third party" : m.role ? ` · ${label(m.role)}` : ""}</span>}
               <div className={`max-w-[85%] space-y-1 rounded-2xl px-3 py-1.5 text-sm ${mine ? "bg-accent text-white" : "border border-line bg-panel"}`}>
                 {m.hasPhoto && (
                   <a href={`/api/team-messages/${m.id}/photo`} target="_blank" rel="noreferrer">

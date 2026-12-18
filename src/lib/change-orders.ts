@@ -15,7 +15,7 @@ const { changeOrders, jobs, quotes, teamMessages } = schema;
  * Who may price a change order and send it to the customer: the back office (owners, and managers or
  * staff given "Can send quotes and change orders"). Crew send requests to the office instead.
  */
-export const canSendChangeOrders = (u: Pick<User, "role" | "canSendQuotes">) => u.role !== "crew" && (u.role === "owner" || u.canSendQuotes);
+export const canSendChangeOrders = (u: Pick<User, "role" | "canSendQuotes">) => u.role !== "crew" && u.role !== "provider" && (u.role === "owner" || u.canSendQuotes);
 
 /** Price with the business's sales tax on top (a credit gets negative tax). */
 export { withTax as priceWithTax } from "./invoice-new";

@@ -12,6 +12,7 @@ import { SESSION_COOKIE, SESSION_DAYS, safeEqual, signSession } from "@/lib/auth
 import { DUMMY_HASH, MIN_PASSWORD, hashPassword, verifyPassword } from "@/lib/password";
 import { VIEW_AS_COOKIE, homeFor, requirePermission, requireSession } from "@/lib/session";
 import { syncCrewCards } from "@/lib/crew-link";
+import { linkProviderLogin } from "@/lib/providers";
 
 const { users, userBusinesses, businesses } = schema;
 
@@ -21,7 +22,7 @@ const str = (f: FormData, k: string) => {
   const v = f.get(k);
   return typeof v === "string" ? v.trim() : "";
 };
-const ROLES: Role[] = ["owner", "manager", "staff", "crew"];
+const ROLES: Role[] = ["owner", "manager", "staff", "crew", "provider"];
 const emailOk = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
 async function startSession(userId: string, version: number) {
@@ -173,9 +174,10 @@ export async function createUser(_: FormState, form: FormData): Promise<FormStat
   if (password.length < MIN_PASSWORD) return { error: `Temporary password must be at least ${MIN_PASSWORD} characters` };
   if (role !== "owner" && access.length === 0) return { error: "Give them access to at least one business" };
   if (await findByEmail(email)) return { error: "Someone with that email already has an account" };
-  const [u] = await db.insert(users).values({ name, email, role, passwordHash: await hashPassword(password), canSendQuotes: role !== "crew" && form.get("canSendQuotes") === "on" }).returning();
+  const [u] = await db.insert(users).values({ name, email, role, passwordHash: await hashPassword(password), canSendQuotes: role !== "crew" && role !== "provider" && form.get("canSendQuotes") === "on" }).returning();
   if (role !== "owner") await setAccess(u.id, access);
   await syncCrewCards(u, form.get("onCrew") === "on", access);
+  if (role === "provider") await linkProviderLogin(u, access);
   revalidatePath("/team");
   return { ok: `${name} added. Share their email and temporary password with them.` };
 }
@@ -194,7 +196,7 @@ export async function updateUser(userId: string, _: FormState, form: FormData): 
   if (role !== "owner" && access.length === 0) return { error: "Give them access to at least one business" };
   // Owners and managers with it send quotes and change orders; staff (who never see quotes) send change orders only.
   // Crew never send to customers: their change orders are requests to the office.
-  const canSendQuotes = role !== "crew" && form.get("canSendQuotes") === "on";
+  const canSendQuotes = role !== "crew" && role !== "provider" && form.get("canSendQuotes") === "on";
   if (target.canSendQuotes && !canSendQuotes) {
     const [{ n }] = await db.select({ n: sql<number>`count(*)` }).from(users).where(and(eq(users.canSendQuotes, true), eq(users.active, true), sql`${users.role} in ('owner','manager')`, sql`${users.id} <> ${target.id}`));
     if (Number(n) === 0) return { error: "Someone has to be able to send quotes. Give another person permission first." };
@@ -202,6 +204,7 @@ export async function updateUser(userId: string, _: FormState, form: FormData): 
   await db.update(users).set({ role, name, canSendQuotes }).where(eq(users.id, userId));
   await setAccess(userId, role === "owner" ? [] : access);
   await syncCrewCards({ name, email: target.email, role }, form.get("onCrew") === "on", access);
+  if (role === "provider") await linkProviderLogin({ name, email: target.email }, access);
   revalidatePath("/", "layout");
   return { ok: "Saved" };
 }

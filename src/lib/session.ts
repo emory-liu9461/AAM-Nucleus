@@ -26,6 +26,7 @@ const ROLE_PERMS: Record<Role, Permission[]> = {
   manager: ["view_financials", "manage_invoices", "manage_staff", "manage_social"],
   staff: [],
   crew: [],
+  provider: [],
 };
 
 export const can = (user: Pick<User, "role">, perm: Permission) => ROLE_PERMS[user.role].includes(perm);
@@ -35,10 +36,17 @@ export const ROLE_INFO: Record<Role, string> = {
   manager: "Full access to assigned businesses, including revenue and invoices; no team or business settings",
   staff: "Leads, contacts, jobs and schedule for assigned businesses; no revenue, costs or invoices",
   crew: "Field app only: the jobs they're scheduled on (progress, photos, texting the customer) and team chat",
+  provider: "Outside companies (work providers): the field app for the jobs they're put on, like crew; you pay them per job",
 };
 
+/** What each role is called on screen. */
+export const ROLE_NAME: Record<Role, string> = { owner: "Owner", manager: "Manager", staff: "Staff", crew: "Crew", provider: "Third party" };
+/** The order roles are listed in (Team page sections). */
+export const ROLE_ORDER: Role[] = ["owner", "manager", "staff", "crew", "provider"];
+
 /** Field crew only see the field app (/field), team chat (/chat) and their account. */
-export const isCrew = (user: Pick<User, "role">) => user.role === "crew";
+/** Field-app-only logins: crew, and third parties (outside work providers), who work the same way. */
+export const isCrew = (user: Pick<User, "role">) => user.role === "crew" || user.role === "provider";
 export const CREW_PATHS = ["/field", "/chat", "/account"];
 
 /**
@@ -47,7 +55,7 @@ export const CREW_PATHS = ["/field", "/chat", "/account"];
  * the middleware refuses every change (anything but GET/HEAD) while it's set.
  */
 export const VIEW_AS_COOKIE = "nucleus_view_as";
-export const PREVIEW_ROLES = ["manager", "staff", "crew"] as const;
+export const PREVIEW_ROLES = ["manager", "staff", "crew", "provider"] as const;
 export type PreviewRole = (typeof PREVIEW_ROLES)[number];
 export const isPreviewRole = (r: unknown): r is PreviewRole => PREVIEW_ROLES.includes(r as PreviewRole);
 
@@ -103,7 +111,7 @@ export const getSession = cache(async (): Promise<Session | null> => {
     if (p) return { ...p, viewer: real, previewPerson: p.user.name };
   }
   if (isPreviewRole(as)) {
-    const name = { manager: "Manager", staff: "Staff", crew: "Crew" }[as];
+    const name = ROLE_NAME[as];
     return { user: { ...real, role: as, name: `${name} preview`, canSendQuotes: as === "manager" }, businesses: all, viewer: real };
   }
   return { user: real, businesses: all };

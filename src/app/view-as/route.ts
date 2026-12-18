@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
     if (m[1] === "user") {
       const [u] = await db.select({ role: schema.users.role, active: schema.users.active }).from(schema.users).where(eq(schema.users.id, m[2]));
       if (!u || !u.active || u.role === "owner") return to("/team");
-      crew = u.role === "crew";
+      crew = u.role === "crew" || u.role === "provider";
     } else {
       const [st] = await db.select({ id: schema.staffMembers.id }).from(schema.staffMembers).where(and(eq(schema.staffMembers.id, m[2]), eq(schema.staffMembers.active, true)));
       if (!st) return to("/team");
@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
     back.cookies.delete(VIEW_AS_COOKIE);
     return back;
   }
-  const res = to(role === "crew" ? "/field" : role === "manager" ? "/" : "/messages");
+  const res = to(role === "crew" || role === "provider" ? "/field" : role === "manager" ? "/" : "/messages");
   res.cookies.set(VIEW_AS_COOKIE, role, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 8 });
   return res;
 }

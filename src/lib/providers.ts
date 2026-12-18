@@ -117,6 +117,22 @@ export async function providerMoney(pj: Pick<ProviderJob, "id" | "price" | "jobI
   };
 }
 
+/**
+ * A third-party login made on the Team page: in each business they can use, they're a work provider
+ * (found by email, or added with their name as the company) and their crew card is that provider's.
+ */
+export async function linkProviderLogin(u: { name: string; email: string }, businessIds: string[]) {
+  const email = u.email.trim().toLowerCase();
+  for (const businessId of businessIds) {
+    let [p] = await db.select({ id: workProviders.id }).from(workProviders).where(and(eq(workProviders.businessId, businessId), sql`lower(trim(${workProviders.email})) = ${email}`)).limit(1);
+    if (!p) [p] = await db.insert(workProviders).values({ businessId, company: u.name, email }).returning({ id: workProviders.id });
+    await db
+      .update(schema.staffMembers)
+      .set({ providerId: p.id })
+      .where(and(eq(schema.staffMembers.businessId, businessId), sql`lower(trim(${schema.staffMembers.email})) = ${email}`));
+  }
+}
+
 /** The provider's crew card in a business (their company's login), if they have field app access. */
 export async function providerCard(businessId: string, providerId: string) {
   const [row] = await db

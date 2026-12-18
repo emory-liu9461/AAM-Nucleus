@@ -117,7 +117,8 @@ export const socialPostStatus = pgEnum("social_post_status", ["draft", "approved
 export const messageAuthor = pgEnum("message_author", ["customer", "assistant", "staff", "system"]);
 export const callStatus = pgEnum("call_status", ["ringing", "answered", "missed", "voicemail"]);
 
-export const userRole = pgEnum("user_role", ["owner", "manager", "staff", "crew"]);
+// provider = a third party: an outside company (work provider) with a field-app login, like crew.
+export const userRole = pgEnum("user_role", ["owner", "manager", "staff", "crew", "provider"]);
 
 /*
  * Logins. Owners see every business; managers and staff only see businesses

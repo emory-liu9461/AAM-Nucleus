@@ -23,7 +23,7 @@ export async function emailsOnCrew(): Promise<Set<string>> {
  * title and calendar link are kept), and switch off cards elsewhere; or switch them all off.
  */
 export async function syncCrewCards(u: { name: string; email: string; role: Role }, onCrew: boolean, businessIds: string[]) {
-  const on = onCrew || u.role === "crew";
+  const on = onCrew || u.role === "crew" || u.role === "provider";
   const ids = !on
     ? []
     : u.role === "owner"
@@ -50,5 +50,5 @@ export async function syncCrewCards(u: { name: string; email: string; role: Role
     if (adopt.length) await db.update(staffMembers).set({ email: u.email, active: true }).where(inArray(staffMembers.id, adopt));
     missing = missing.filter((id) => !named.some((r) => r.businessId === id));
   }
-  if (missing.length) await db.insert(staffMembers).values(missing.map((businessId) => ({ businessId, name: u.name, email: u.email, title: u.role === "crew" ? "Crew" : null })));
+  if (missing.length) await db.insert(staffMembers).values(missing.map((businessId) => ({ businessId, name: u.name, email: u.email, title: u.role === "crew" ? "Crew" : u.role === "provider" ? "Third party" : null })));
 }

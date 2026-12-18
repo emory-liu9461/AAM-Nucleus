@@ -262,7 +262,7 @@ export async function reopenProviderJob(slug: string, pjId: string) {
 /* ---------- field app access ---------- */
 
 /**
- * Give a provider a crew login, like a crew member: a crew card on the Staff page (tagged with their
+ * Give a provider a third-party login (field app, like a crew member): a crew card on the Staff page (tagged with their
  * company) that can be put on jobs and tasks, and the field app for the jobs they're on. Their
  * sign-in details go to them by text and email.
  */
@@ -276,7 +276,7 @@ export async function giveProviderFieldAccess(slug: string, providerId: string, 
   const [existing] = await db.select().from(users).where(sql`lower(${users.email}) = ${email}`);
   let password: string | null = null;
   if (existing) {
-    if (existing.role !== "crew") return { error: `${email} already signs in to Nucleus as ${existing.role}. Use a different email for the provider.` };
+    if (existing.role !== "crew" && existing.role !== "provider") return { error: `${email} already signs in to Nucleus as ${existing.role}. Use a different email for the provider.` };
     const has = await db.select({ id: userBusinesses.businessId }).from(userBusinesses).where(eq(userBusinesses.userId, existing.id));
     if (!has.some((r) => r.id === b.id)) await db.insert(userBusinesses).values({ userId: existing.id, businessId: b.id });
     if (!existing.active) await db.update(users).set({ active: true }).where(eq(users.id, existing.id));
@@ -288,7 +288,7 @@ export async function giveProviderFieldAccess(slug: string, providerId: string, 
     }
   } else {
     password = randomBytes(9).toString("base64url");
-    const [u] = await db.insert(users).values({ name, email, role: "crew", passwordHash: await hashPassword(password), canSendQuotes: false }).returning();
+    const [u] = await db.insert(users).values({ name, email, role: "provider", passwordHash: await hashPassword(password), canSendQuotes: false }).returning();
     await db.insert(userBusinesses).values({ userId: u.id, businessId: b.id });
   }
   // Their crew card: the one with their email in this business (made or reused), tagged with the company.
