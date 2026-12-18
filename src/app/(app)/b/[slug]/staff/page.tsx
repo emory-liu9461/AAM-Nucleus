@@ -6,6 +6,7 @@ import { deleteWork, emailCalendarLink, removeStaffMember, resetCalendarLink, sa
 import { ActionForm } from "@/components/ActionForm";
 import { CopyField } from "@/components/CopyField";
 import { WorkForm } from "@/components/WorkForm";
+import { ProviderList } from "@/components/ProviderList";
 import { addDays, atLocal, businessTz, fmtTime, fmtYmd, localDay, occurrences, weekStart, whenLabel } from "@/lib/calendar";
 import { can, requireBusiness } from "@/lib/session";
 import { CREW_ROLES, crewFor, feedPath, type CrewRow } from "@/lib/staff";
@@ -32,6 +33,7 @@ export default async function StaffPage({ params, searchParams }: { params: Prom
     db.select({ id: jobs.id, name: jobs.name }).from(jobs).where(and(eq(jobs.businessId, b.id), sql`${jobs.status} in ('scheduled','in_progress')`)).orderBy(asc(jobs.name)),
     edit && /^[0-9a-f-]{36}$/.test(edit) ? db.select().from(scheduleEvents).where(and(eq(scheduleEvents.id, edit), eq(scheduleEvents.businessId, b.id))) : Promise.resolve([] as ScheduleEvent[]),
   ]);
+  const providers = manage ? await db.select().from(schema.workProviders).where(eq(schema.workProviders.businessId, b.id)).orderBy(sql`${schema.workProviders.active} desc`, asc(schema.workProviders.company)) : [];
   const editEvent = editing[0];
   const crews = await crewFor([...events.map((e) => e.id), ...(editEvent ? [editEvent.id] : [])]);
   const base = appBase(await headers());
@@ -148,6 +150,7 @@ export default async function StaffPage({ params, searchParams }: { params: Prom
           </div>
         )}
       </section>
+      {manage && <ProviderList slug={b.slug} providers={providers} />}
     </div>
   );
 }

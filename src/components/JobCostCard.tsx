@@ -87,10 +87,11 @@ export function JobCostCard({ slug, jobId, c, money, meId, manage, names, today 
                 ))}
               </div>
               <div className="min-w-0 flex-1 text-sm">
-                <div><b>{moneyExact(x.amount)}</b> · {x.vendor ?? "Receipt"} <span className="text-xs text-muted">({x.kind === "material" ? "materials" : "other"})</span></div>
+                <div><b>{moneyExact(x.amount)}</b> · {x.vendor ?? "Receipt"} <span className="text-xs text-muted">({x.kind === "material" ? "materials" : x.kind === "provider" ? "work provider payment" : "other"})</span></div>
                 <div className="text-xs text-muted">{x.spentOn ? fmtYmd(x.spentOn, { month: "short", day: "numeric" }) : ""}{x.createdById ? ` · added by ${names.get(x.createdById) ?? "someone"}` : ""}{x.note ? ` · ${x.note}` : ""}</div>
               </div>
-              {(manage || x.createdById === meId) && (
+              {/* A provider payment is removed from the job's work provider card, so the payout goes too. */}
+              {x.kind !== "provider" && (manage || x.createdById === meId) && (
                 <form action={removeJobCost.bind(null, jobId, x.id)}><button className="text-xs text-bad hover:underline">Remove</button></form>
               )}
             </li>

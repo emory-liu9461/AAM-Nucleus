@@ -190,12 +190,16 @@ export async function quoteSendChecks(b: Business, q: Quote, place?: string | nu
         ? `${round(t.indirectHours)} h of prep, pickups and travel on top of ${round(t.onSiteHours)} h on site`
         : "None: loading the truck, picking up materials and driving are paid time too. Add a Prep line or travel",
     });
-  if (!t.onSiteHours)
+  // A work provider's price is on the quote: their own crew does the work and their price covers it.
+  const provider = q.items.other.find((o) => o.description?.startsWith("Work by "));
+  if (provider) out.push({ key: "labour", ok: true, label: "Labour", detail: `${provider.description.replace(/ \(their price\)$/, "")}: their crew, in their price` });
+  else if (!t.onSiteHours)
     out.push({ key: "labour", ok: false, label: "Labour", detail: "No on-site labour hours on the quote: the plan and the crew's time are worked out from them" });
   // Materials are set while quoting: the job's pick-up list (and its planned cost) starts from them.
   const mats = q.items.materials.filter((m) => m.name?.trim());
   const noPrice = mats.filter((m) => !(Number(m.qty) > 0) || !(Number(m.unitCost) > 0));
-  out.push({
+  if (provider && !mats.length) out.push({ key: "materials", ok: true, label: "Materials", detail: "In the work provider's price (none of your own on the quote)" });
+  else out.push({
     key: "materials",
     ok: mats.length > 0 && noPrice.length === 0,
     label: "Materials",

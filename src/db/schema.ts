@@ -1311,3 +1311,89 @@ export const changeOrders = pgTable(
   (t) => [index("change_orders_job_idx").on(t.jobId), uniqueIndex("change_orders_number_idx").on(t.businessId, t.number)],
 );
 export type ChangeOrder = typeof changeOrders.$inferSelect;
+
+/**
+ * Work providers: outside companies (subcontractors) who aren't on the crew. They give one price for
+ * a job and bring their own people; the customer deals with us and pays us, and we pay them.
+ */
+export const workProviders = pgTable(
+  "work_providers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    businessId: uuid("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    company: text("company").notNull(),
+    contactName: text("contact_name"),
+    trade: text("trade"),
+    phone: text("phone"),
+    email: text("email"),
+    notes: text("notes"),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("work_providers_business_idx").on(t.businessId)],
+);
+export type WorkProvider = typeof workProviders.$inferSelect;
+
+export type ProviderJobStatus = "requested" | "quoted" | "awarded" | "done" | "cancelled";
+export type ProviderCrew = { name: string; phone?: string }[];
+
+/**
+ * One provider's part in one job: asked for a price on a quote, their price, and once the customer
+ * accepts, the job they run (dates, their crew, finished). They see it at /w/<token>, no login.
+ */
+export const providerJobs = pgTable(
+  "provider_jobs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    businessId: uuid("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    providerId: uuid("provider_id")
+      .notNull()
+      .references(() => workProviders.id, { onDelete: "restrict" }),
+    quoteId: uuid("quote_id").references(() => quotes.id, { onDelete: "set null" }),
+    jobId: uuid("job_id").references(() => jobs.id, { onDelete: "set null" }),
+    status: text("status").$type<ProviderJobStatus>().notNull().default("requested"),
+    request: text("request"), // what we asked them to price
+    price: integer("price"), // cents, their one price for the work (what we pay them)
+    included: text("included"), // what their price covers
+    days: integer("days"), // working days they need
+    quotedAt: timestamp("quoted_at", { withTimezone: true }),
+    usedAt: timestamp("used_at", { withTimezone: true }), // their price went into our quote: it's fixed from then
+    crew: jsonb("crew").$type<ProviderCrew>().notNull().default(sql`'[]'::jsonb`),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    token: text("token")
+      .notNull()
+      .unique()
+      .default(sql`replace(gen_random_uuid()::text, '-', '')`),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("provider_jobs_quote_idx").on(t.quoteId), index("provider_jobs_job_idx").on(t.jobId)],
+);
+export type ProviderJob = typeof providerJobs.$inferSelect;
+
+/** Money we paid a provider for a job (recorded by hand: e-Transfer, cheque, cash, bank transfer). */
+export const providerPayouts = pgTable(
+  "provider_payouts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    businessId: uuid("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    providerJobId: uuid("provider_job_id")
+      .notNull()
+      .references(() => providerJobs.id, { onDelete: "cascade" }),
+    amount: integer("amount").notNull(), // cents
+    paidOn: date("paid_on").notNull(),
+    method: text("method").notNull().default("etransfer"),
+    reference: text("reference"),
+    costId: uuid("cost_id").references(() => jobCosts.id, { onDelete: "set null" }), // its line in the job's costs
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("provider_payouts_job_idx").on(t.providerJobId)],
+);
+export type ProviderPayout = typeof providerPayouts.$inferSelect;

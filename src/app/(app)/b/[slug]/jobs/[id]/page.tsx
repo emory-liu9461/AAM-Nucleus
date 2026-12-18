@@ -38,6 +38,8 @@ import { canPlan, managersOf } from "@/lib/field";
 import { syncActualCost } from "@/lib/job-costing";
 import { canApprove, canCheck, canConfirm, confirmsBoth, reviewState } from "@/lib/job-review";
 import { JobReview } from "@/components/JobReview";
+import { JobProvider } from "@/components/JobProvider";
+import { jobProvider, providerMoney } from "@/lib/providers";
 import { JobCostCard } from "@/components/JobCostCard";
 import { JobInvoices } from "@/components/JobInvoices";
 import { CopyButton } from "@/components/CopyButton";
@@ -66,6 +68,8 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
   const { job, c } = row;
   const tz = businessTz(b);
   const today = localDay(new Date(), tz);
+  const provider = can(user, "view_financials") ? await jobProvider(job.id) : null;
+  const providerCash = provider ? await providerMoney(provider.pj) : null;
 
   const list = await checklistFor(job);
   const materials = await materialsFor(job);
@@ -323,6 +327,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
 
       {(review.stage === "ready" || review.stage === "checked") && <section className="card" id="review">{reviewBox}</section>}
 
+      {provider && providerCash && <JobProvider slug={b.slug} pj={provider.pj} p={provider.p} money={providerCash} base={appBase(await headers())} canPay={can(user, "manage_invoices")} today={today} />}
       <section className="card space-y-2" id="manager">
         <div>
           <div className="card-title mb-0">👥 Staffing</div>

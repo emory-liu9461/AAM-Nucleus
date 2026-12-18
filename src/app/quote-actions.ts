@@ -26,6 +26,7 @@ import { prefsFrom } from "@/lib/schedule-confirm";
 import { geocode, travelTo } from "@/lib/maps";
 import { travelFor } from "@/lib/quote-travel";
 import { projectPlace } from "@/lib/place";
+import { awardProvider } from "@/lib/providers";
 
 // Quotes show costs and margins, so only owners and managers build, approve and send them.
 const { quotes, leads, contacts, businesses } = schema;
@@ -239,7 +240,9 @@ export async function customerAcceptQuote(token: string, form: FormData) {
     const p = prefsFrom(form);
     const prefs = "error" in p ? {} : p;
     if (!row.q.revisesJob && Object.keys(prefs).length) await db.update(quotes).set(prefs).where(eq(quotes.id, row.q.id));
-    await acceptQuote(row.b, { ...row.q, ...prefs });
+    const jobId = await acceptQuote(row.b, { ...row.q, ...prefs });
+    // A work provider priced it: the job is theirs now.
+    if (jobId && !row.q.revisesJob) await awardProvider(row.b, row.q.id, jobId, appBase(await headers()));
   }
   redirect(`/q/${token}`);
 }

@@ -25,6 +25,8 @@ import { quoteSendChecks } from "@/lib/quote-check";
 import { QuoteChecks } from "@/components/QuoteChecks";
 import { appBase } from "@/lib/twilio";
 import { AskName } from "@/components/AskName";
+import { QuoteProvider } from "@/components/QuoteProvider";
+import { quoteProvider } from "@/lib/providers";
 
 const { quotes, contacts, users } = schema;
 
@@ -67,6 +69,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
     ? (await db.select({ number: schema.quotes.number }).from(schema.quotes).where(and(eq(schema.quotes.jobId, q.jobId), eq(schema.quotes.status, "accepted"), eq(schema.quotes.revisesJob, false), sql`${schema.quotes.id} <> ${q.id}`)).limit(1))[0]
     : undefined;
   const reward = await quoteReward(q.id);
+  const [provider, providerList] = await Promise.all([quoteProvider(q.id), db.select().from(schema.workProviders).where(eq(schema.workProviders.businessId, b.id)).orderBy(schema.workProviders.company)]);
   const needsAddress = ["draft", "approved"].includes(q.status) && !place;
   const jobMissing = q.status === "accepted" && !q.revisesJob && (!ownJob || (ownJob.status === "cancelled" && !ownJob.closeout));
   return (
@@ -121,6 +124,8 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
           {q.status !== "accepted" && " Change the lines below, then a manager approves it and it's sent to the customer. The job's contract changes once the customer accepts it."}
         </div>
       )}
+
+      <QuoteProvider slug={b.slug} q={q} row={provider} providers={providerList} base={appBase(await headers())} />
 
       {/* Review → approve → send */}
       <section className="card space-y-3">
