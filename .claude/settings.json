@@ -1,0 +1,16 @@
+{
+  "extraKnownMarketplaces": {
+    "mattpocock": { "source": { "source": "github", "repo": "mattpocock/skills" } },
+    "gstack": { "source": { "source": "github", "repo": "garrytan/gstack" } },
+    "llm-wiki": { "source": { "source": "github", "repo": "nvk/llm-wiki" } },
+    "hallmark": { "source": { "source": "github", "repo": "nutlope/hallmark" } },
+    "unslop": { "source": { "source": "github", "repo": "0design/unslop-skill" } }
+  },
+  "enabledPlugins": {
+    "mattpocock-skills@mattpocock": true,
+    "gstack@gstack": true,
+    "wiki@llm-wiki": true,
+    "hallmark@hallmark": true,
+    "unslop@unslop": true
+  }
+}
