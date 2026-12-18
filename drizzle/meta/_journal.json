@@ -421,6 +421,13 @@
       "when": 1798209962525,
       "tag": "0059_review_sites",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1798213562525,
+      "tag": "0060_photo_pairs",
+      "breakpoints": true
     }
   ]
 }

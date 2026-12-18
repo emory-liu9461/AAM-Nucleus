@@ -144,7 +144,7 @@ export function PhotoStrip({ items, itemClassName, imgClassName, captionClassNam
           <li key={p.id} className={itemClassName}>
             <button type="button" className="block w-full cursor-zoom-in text-left" onClick={() => { setStopped(true); setOpen(i); }} aria-label={`View larger: ${p.alt}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={p.src} alt={p.alt} loading="lazy" className={imgClassName} />
+              <img src={p.src} srcSet={`${p.src}?w=480 480w, ${p.src}?w=960 960w, ${p.src} 1600w`} sizes="(min-width: 1024px) 32vw, (min-width: 640px) 48vw, 85vw" alt={p.alt} loading="lazy" className={imgClassName} />
               {p.caption && <p className={captionClassName}>{p.caption}</p>}
             </button>
           </li>

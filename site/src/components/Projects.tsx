@@ -1,5 +1,5 @@
 import type { Photo, Site } from "@/lib/site";
-import { photoUrl } from "@/lib/site";
+import { photoImg, photoUrl } from "@/lib/site";
 import { PhotoViewer } from "./Lightbox";
 
 const BADGE: Record<string, string> = { before: "Before", after: "After" };
@@ -22,8 +22,7 @@ export function ProjectGrid({ site, photos, limit }: { site: Site; photos?: Phot
             <figure>
               <div className="relative">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={photoUrl(p.id)} alt={alt(p)}
-                  width={p.width ?? undefined} height={p.height ?? undefined} loading="lazy" className="aspect-[4/3] w-full object-cover" />
+                <img {...photoImg(p, "(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw")} alt={alt(p)} loading="lazy" className="aspect-[4/3] w-full object-cover" />
                 {BADGE[p.kind] && <span className="absolute left-3 top-3 rounded-full bg-ink/80 px-2.5 py-0.5 text-xs font-semibold text-white">{BADGE[p.kind]}</span>}
               </div>
               {(p.caption || meta) && (

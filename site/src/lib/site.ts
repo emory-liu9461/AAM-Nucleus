@@ -9,7 +9,7 @@ import { notFound } from "next/navigation";
  * Responses are cached for 60 seconds, so edits in Nucleus show up within a minute.
  */
 
-export type Photo = { id: string; caption: string | null; kind: "before" | "after" | "photo"; service: string | null; area: string | null; width: number | null; height: number | null };
+export type Photo = { id: string; caption: string | null; kind: "before" | "after" | "photo"; service: string | null; area: string | null; width: number | null; height: number | null; pair?: string | null };
 
 export type SectionKey = "trust" | "services" | "projects" | "process" | "reviews" | "about" | "priorities" | "cta";
 export type SectionText = { show: boolean; eyebrow: string; title: string; intro: string };
@@ -66,6 +66,25 @@ export type Site = {
 };
 
 export const photoUrl = (id: string) => `${nucleusUrl()}/api/public/photos/${id}`;
+
+/**
+ * src, srcSet and sizes for a project photo, so phones load a 480px or 960px WebP copy instead
+ * of the full photo. `sizes` is how wide the photo shows, e.g. "(min-width: 1024px) 33vw, 100vw".
+ */
+export function photoImg(p: Pick<Photo, "id" | "width" | "height">, sizes = "100vw") {
+  const u = photoUrl(p.id);
+  return { src: u, srcSet: `${u}?w=480 480w, ${u}?w=960 960w, ${u} ${p.width ?? 1600}w`, sizes, width: p.width ?? undefined, height: p.height ?? undefined };
+}
+
+/** Before photos that have a matching after photo, as [before, after] pairs (Nucleus links them). */
+export function photoPairs(s: Site): [Photo, Photo][] {
+  const all = s.photos ?? [];
+  const byId = new Map(all.map((p) => [p.id, p]));
+  return all.flatMap((b) => {
+    const a = b.kind === "before" && b.pair ? byId.get(b.pair) : undefined;
+    return a && a.kind === "after" ? [[b, a] as [Photo, Photo]] : [];
+  });
+}
 
 export const nucleusUrl = () => (process.env.NUCLEUS_URL ?? "http://localhost:3000").replace(/\/$/, "");
 

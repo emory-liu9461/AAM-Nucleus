@@ -13,6 +13,7 @@ import {
   primaryKey,
   uniqueIndex,
   customType,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -1072,6 +1073,8 @@ export const projectPhotos = pgTable(
     bytes: integer("bytes").notNull(),
     data: bytea("data").notNull(),
     sortOrder: integer("sort_order").notNull().default(0),
+    // A before photo and its after photo point at each other; the website shows them as a slider.
+    pairId: uuid("pair_id").references((): AnyPgColumn => projectPhotos.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("photos_business_idx").on(t.businessId, t.sortOrder)],

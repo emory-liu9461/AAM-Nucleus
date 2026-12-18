@@ -1,10 +1,11 @@
 import Link from "next/link";
 import type { Photo, Site } from "@/lib/site";
-import { photoUrl, section, telHref } from "@/lib/site";
+import { photoImg, photoUrl, section, telHref } from "@/lib/site";
 import { Icon, Stars } from "./Icon";
 import { ProjectGrid } from "./Projects";
 import { PhotoStrip, PhotoViewer, type ViewerPhoto } from "./Lightbox";
 import { QuoteForm } from "./QuoteForm";
+import { BeforeAfterSection, Faq, ReviewSummary, TradeArt } from "./Extras";
 import {
   Areas, CtaBand, DEFAULT_PRIORITIES, DEFAULT_PROCESS, Hero, Priorities, Process, Reviews, STEP_ICONS, Section, ServicesGrid, TrustBar,
   endpointFor, serviceIcon, trustPoints,
@@ -25,9 +26,9 @@ function texts(s: Site) {
     services: section(s, "services", { eyebrow: "What we do", title: `${s.business.trade} services`, intro: "Every job gets a clear written quote, a clean job site and work we stand behind." }),
     projects: section(s, "projects", { eyebrow: "Our work", title: "Recent projects", intro: "" }),
     reviews: section(s, "reviews", { eyebrow: "Reviews", title: "What our customers say", intro: "" }),
-    about: section(s, "about", { eyebrow: "About us", title: "Local, licensed and accountable", intro: "" }),
+    about: section(s, "about", { eyebrow: "About us", title: s.content.license ? "Local, licensed and accountable" : "Local and accountable", intro: "" }),
     process: section(s, "process", { eyebrow: "How it works", title: "Simple from first call to final walkthrough", intro: "" }),
-    priorities: section(s, "priorities", { eyebrow: "", title: "What we stand for", intro: `At ${s.business.name.replace(/\.+$/, "")}, we pride ourselves on these, in this order:` }),
+    priorities: section(s, "priorities", { eyebrow: "", title: "What we stand for", intro: `At ${s.business.name.replace(/\.+$/, "")}, these come first, in this order:` }),
     cta: section(s, "cta", { eyebrow: "", title: "Ready to get started?", intro: `Free, no-obligation quotes.${s.content.hours ? ` ${s.content.hours}.` : ""}` }),
     trust: section(s, "trust", { eyebrow: "", title: "", intro: "" }).show,
   };
@@ -79,9 +80,11 @@ export function HomeClassic({ site: s }: { site: Site }) {
           <ProjectGrid site={s} limit={6} />
         </Section>
       )}
+      {t.projects.show && <BeforeAfterSection site={s} />}
       <Process site={s} />
       {t.reviews.show && c.reviews.length > 0 && (
         <Section eyebrow={t.reviews.eyebrow} title={t.reviews.title} intro={t.reviews.intro || undefined} action={c.reviews.length > 3 ? <Link href="/reviews" className="btn-outline text-sm">All reviews</Link> : undefined}>
+          <ReviewSummary site={s} className="mb-6" />
           <Reviews site={s} limit={3} />
         </Section>
       )}
@@ -112,6 +115,7 @@ export function HomeClassic({ site: s }: { site: Site }) {
           </div>
         </div>
       </section>
+      <Faq site={s} />
       <CtaBand site={s} />
     </>
   );
@@ -132,8 +136,13 @@ export function HomeBold({ site: s }: { site: Site }) {
       <section className="relative overflow-hidden bg-[#0f1115] text-white">
         {ph[0] ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={photoUrl(ph[0].id)} alt="" className="absolute inset-0 h-full w-full object-cover opacity-20" />
-        ) : <div aria-hidden className="absolute inset-y-0 right-0 hidden w-1/2 opacity-[0.06] lg:block" style={STRIPES} />}
+          <img {...photoImg(ph[0])} alt="" className="absolute inset-0 h-full w-full object-cover opacity-20" />
+        ) : (
+          <>
+            <div aria-hidden className="absolute inset-y-0 right-0 hidden w-1/2 opacity-[0.06] lg:block" style={STRIPES} />
+            <TradeArt trade={b.trade} light className="absolute right-[3%] top-1/2 hidden w-[30%] max-w-sm -translate-y-1/2 opacity-70 xl:block" />
+          </>
+        )}
         <div aria-hidden className="absolute inset-0 bg-gradient-to-r from-[#0f1115] via-[#0f1115]/85 to-transparent" />
         <div className="wrap relative py-16 sm:py-24 lg:py-32">
           {c.primaryCity && <p className="eyebrow flex items-center gap-2" style={BRAND_ON_DARK}><span className="h-0.5 w-8 bg-brand" />{c.primaryCity}</p>}
@@ -196,7 +205,7 @@ export function HomeBold({ site: s }: { site: Site }) {
             {ph.slice(0, 6).map((p, i) => (
               <li key={p.id} {...zoom(i)} className={`relative cursor-zoom-in overflow-hidden ${ph.length === 1 ? "sm:col-span-2 lg:col-span-3" : i === 0 && ph.length >= 4 ? "lg:col-span-2 lg:row-span-2" : ""}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={photoUrl(p.id)} alt={photoAlt(s, p)} loading="lazy" className={`w-full object-cover ${ph.length === 1 ? "aspect-[21/9]" : "aspect-[4/3] h-full"}`} />
+                <img {...photoImg(p, ph.length === 1 ? "100vw" : "(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw")} alt={photoAlt(s, p)} loading="lazy" className={`w-full object-cover ${ph.length === 1 ? "aspect-[21/9]" : "aspect-[4/3] h-full"}`} />
                 {(p.caption || p.kind !== "photo") && (
                   <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-4 pt-10">
                     {p.kind !== "photo" && <span className="mr-2 bg-brand px-2 py-0.5 text-xs font-bold uppercase">{p.kind}</span>}
@@ -209,6 +218,7 @@ export function HomeBold({ site: s }: { site: Site }) {
           </PhotoViewer>
         </section>
       )}
+      {t.projects.show && <BeforeAfterSection site={s} dark={!ph.length} rounded="rounded-none" />}
 
       {/* Process on a solid brand band */}
       {t.process.show && steps(s).length > 0 && (
@@ -236,6 +246,7 @@ export function HomeBold({ site: s }: { site: Site }) {
         <section className="bg-surface py-16 sm:py-24">
           <div className="wrap">
             <Head eyebrow={t.reviews.eyebrow} title={t.reviews.title} intro={t.reviews.intro || undefined} />
+            <ReviewSummary site={s} className="mt-4" />
             <div className="mt-10 grid gap-8 lg:grid-cols-[1.4fr_1fr]">
               <figure className="border-l-8 border-brand bg-white p-8 sm:p-10">
                 <div className="font-head text-7xl leading-none text-brand">&ldquo;</div>
@@ -258,6 +269,8 @@ export function HomeBold({ site: s }: { site: Site }) {
           </div>
         </section>
       )}
+
+      <Faq site={s} />
 
       {/* Dark quote section: phone, promises and the form */}
       <section id="quote" className="scroll-mt-28 bg-[#0f1115] py-16 text-white sm:py-24">
@@ -377,7 +390,7 @@ export function HomeFresh({ site: s }: { site: Site }) {
               {ph.slice(0, 6).map((p, i) => (
                 <li key={p.id} {...zoom(i)} className="cursor-zoom-in text-center">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={photoUrl(p.id)} alt={photoAlt(s, p)} loading="lazy" className="aspect-[4/3] w-full rounded-[1.75rem] object-cover" />
+                  <img {...photoImg(p, "(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw")} alt={photoAlt(s, p)} loading="lazy" className="aspect-[4/3] w-full rounded-[1.75rem] object-cover" />
                   {p.caption && <p className="mt-3 text-sm font-medium">{p.caption}</p>}
                 </li>
               ))}
@@ -387,12 +400,14 @@ export function HomeFresh({ site: s }: { site: Site }) {
           </div>
         </section>
       )}
+      {t.projects.show && <BeforeAfterSection site={s} center rounded="rounded-[1.75rem]" />}
 
       {/* Speech-bubble reviews */}
       {t.reviews.show && c.reviews.length > 0 && (
         <section className="bg-brand-soft py-16 sm:py-20">
           <div className="wrap">
             <Head eyebrow={t.reviews.eyebrow} title={t.reviews.title} intro={t.reviews.intro || undefined} center />
+            <ReviewSummary site={s} className="mt-4 justify-center" />
             <div className="mt-10 grid gap-8 md:grid-cols-2 lg:grid-cols-3">
               {c.reviews.slice(0, 3).map((r, i) => (
                 <figure key={i}>
@@ -441,6 +456,8 @@ export function HomeFresh({ site: s }: { site: Site }) {
         </section>
       )}
 
+      <Faq site={s} />
+
       {t.cta.show && (
         <section className="pb-16 sm:pb-20">
           <div className="wrap">
@@ -487,7 +504,7 @@ export function HomeElegant({ site: s }: { site: Site }) {
             <div className="relative mr-4 mt-4">
               <div aria-hidden className="absolute -right-4 -top-4 h-full w-full border border-brand/50" />
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={photoUrl(ph[0].id)} alt={photoAlt(s, ph[0])} className="relative aspect-[4/5] w-full object-cover" />
+              <img {...photoImg(ph[0], "(min-width: 1024px) 45vw, 100vw")} alt={photoAlt(s, ph[0])} fetchPriority="high" className="relative aspect-[4/5] w-full object-cover" />
             </div>
           ) : promise ? (
             <div className="relative mr-4 mt-4">
@@ -504,7 +521,12 @@ export function HomeElegant({ site: s }: { site: Site }) {
                 </ol>
               </div>
             </div>
-          ) : null}
+          ) : (
+            <div className="relative mr-4 mt-4 hidden lg:block">
+              <div aria-hidden className="absolute -right-4 -top-4 h-full w-full border border-brand/50" />
+              <div className="relative flex aspect-[4/5] items-center justify-center bg-white p-10"><TradeArt trade={b.trade} className="w-full" /></div>
+            </div>
+          )}
         </div>
         {t.trust && (
           <div className="border-t border-line">
@@ -525,7 +547,7 @@ export function HomeElegant({ site: s }: { site: Site }) {
             <h2 className="h2 mt-3">{t.about.title}</h2>
             <p className="mt-6 text-xl leading-relaxed text-muted">{c.about}</p>
             <p className="font-head mt-6 text-lg text-brand">The {b.name.replace(/\.+$/, "")} team</p>
-            <Link href="/about" className="mt-6 inline-block text-xs uppercase tracking-[0.2em] text-muted hover:text-brand">Our story →</Link>
+            <Link href="/about" className="mt-6 inline-block text-sm text-muted hover:text-brand">Our story →</Link>
           </div>
           {ph[0] && promise && (
             <ol className="wrap mt-16 grid gap-10 border-t border-line pt-12 md:grid-cols-3">
@@ -547,7 +569,7 @@ export function HomeElegant({ site: s }: { site: Site }) {
           <div className="wrap">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <Head eyebrow={t.services.eyebrow} title={t.services.title} intro={t.services.intro || undefined} />
-              <Link href="/services" className="text-xs uppercase tracking-[0.2em] text-muted hover:text-brand">All services →</Link>
+              <Link href="/services" className="text-sm text-muted hover:text-brand">All services →</Link>
             </div>
             <ol className="mt-12 grid gap-x-16 md:grid-cols-2">
               {c.services.slice(0, 8).map((sv, i) => (
@@ -557,7 +579,7 @@ export function HomeElegant({ site: s }: { site: Site }) {
                     <div>
                       <h3 className="font-head text-2xl group-hover:text-brand">{sv.name}</h3>
                       {sv.summary && <p className="mt-2 text-muted">{sv.summary}</p>}
-                      <span className="mt-3 inline-block text-xs uppercase tracking-[0.2em] text-muted group-hover:text-brand">Discover →</span>
+                      <span className="mt-3 inline-block text-sm text-muted group-hover:text-brand">Read more →</span>
                     </div>
                   </Link>
                 </li>
@@ -577,7 +599,7 @@ export function HomeElegant({ site: s }: { site: Site }) {
               {ph.slice(0, 5).map((p, i) => (
                 <li key={p.id} {...zoom(i)} className={`cursor-zoom-in ${i === 0 ? "col-span-2 row-span-2" : ""}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={photoUrl(p.id)} alt={photoAlt(s, p)} loading="lazy" className="aspect-square h-full w-full object-cover" />
+                  <img {...photoImg(p, i === 0 ? "(min-width: 1024px) 50vw, 100vw" : "(min-width: 1024px) 25vw, 50vw")} alt={photoAlt(s, p)} loading="lazy" className="aspect-square h-full w-full object-cover" />
                 </li>
               ))}
             </ul>
@@ -586,6 +608,7 @@ export function HomeElegant({ site: s }: { site: Site }) {
           </div>
         </section>
       )}
+      {t.projects.show && <BeforeAfterSection site={s} center rounded="rounded-none" />}
 
       {t.process.show && steps(s).length > 0 && (
         <section className="py-20 sm:py-24">
@@ -594,7 +617,7 @@ export function HomeElegant({ site: s }: { site: Site }) {
             <ol className="mt-12 grid gap-10 sm:grid-cols-2 lg:auto-cols-fr lg:grid-flow-col">
               {steps(s).map((st, i) => (
                 <li key={i} className="border-t border-ink pt-6">
-                  <span className="text-xs uppercase tracking-[0.2em] text-brand">Step {ROMAN[i]}</span>
+                  <span className="text-sm text-brand">Step {ROMAN[i]}</span>
                   <h3 className="font-head mt-3 text-2xl">{st.title}</h3>
                   {st.text && <p className="mt-2 text-sm text-muted">{st.text}</p>}
                 </li>
@@ -611,13 +634,14 @@ export function HomeElegant({ site: s }: { site: Site }) {
             {t.reviews.eyebrow && <p className="eyebrow">{t.reviews.eyebrow}</p>}
             <div aria-hidden className="font-head mt-4 text-7xl leading-none text-brand">&ldquo;</div>
             <blockquote className="font-head text-2xl leading-snug sm:text-4xl">{c.reviews[0].text}</blockquote>
-            <p className="mt-8 text-xs uppercase tracking-[0.25em] text-muted">{c.reviews[0].name}{c.reviews[0].city ? `, ${c.reviews[0].city}` : ""}</p>
+            <p className="mt-8 text-sm text-muted">{c.reviews[0].name}{c.reviews[0].city ? `, ${c.reviews[0].city}` : ""}</p>
+            <ReviewSummary site={s} className="mt-4 justify-center" />
             {c.reviews.length > 1 && (
               <div className="mt-14 grid gap-10 border-t border-line pt-10 text-left md:grid-cols-2">
                 {c.reviews.slice(1, 3).map((r, i) => (
                   <figure key={i}>
                     <blockquote className="text-muted">&ldquo;{r.text}&rdquo;</blockquote>
-                    <figcaption className="mt-3 text-xs uppercase tracking-[0.2em]">{r.name}</figcaption>
+                    <figcaption className="mt-3 text-sm font-medium">{r.name}</figcaption>
                   </figure>
                 ))}
               </div>
@@ -625,6 +649,8 @@ export function HomeElegant({ site: s }: { site: Site }) {
           </div>
         </section>
       )}
+
+      <Faq site={s} />
 
       {/* Consultation */}
       <section id="quote" className="scroll-mt-32 py-20 sm:py-24">
@@ -768,6 +794,7 @@ export function HomeModern({ site: s }: { site: Site }) {
           <div className="wrap mt-6"><Link href="/projects" className="btn-outline">See all our work</Link></div>
         </section>
       )}
+      {t.projects.show && <BeforeAfterSection site={s} rounded="rounded-3xl" />}
 
       {/* Timeline */}
       {t.process.show && steps(s).length > 0 && (
@@ -794,7 +821,7 @@ export function HomeModern({ site: s }: { site: Site }) {
           <div className="wrap">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <Head eyebrow={t.reviews.eyebrow} title={t.reviews.title} intro={t.reviews.intro || undefined} />
-              {avg > 0 && <div className="flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-semibold shadow-sm"><Stars n={Math.round(avg)} /> {avg.toFixed(1)} / 5</div>}
+              <ReviewSummary site={s} className="rounded-full bg-white px-4 py-2 shadow-sm" />
             </div>
             <div className="mt-10 gap-4 md:columns-2 lg:columns-3">
               {c.reviews.slice(0, 6).map((r, i) => (
@@ -811,6 +838,8 @@ export function HomeModern({ site: s }: { site: Site }) {
           </div>
         </section>
       )}
+
+      <Faq site={s} />
 
       {t.cta.show && (
         <section className="py-16 sm:py-20">

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Lightbox } from "./Lightbox";
 import type { Photo } from "@/lib/site";
+import { photoImg } from "@/lib/site";
 
 type Props = {
   photos: (Photo & { src: string; alt: string; meta: string })[];
@@ -42,7 +43,7 @@ export function WorkGallery({ photos, services }: Props) {
             <button type="button" onClick={() => setOpen(i)} className="group block w-full text-left" aria-label={`View larger: ${p.alt}`}>
               <div className="relative overflow-hidden">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={p.src} alt={p.alt} width={p.width ?? undefined} height={p.height ?? undefined} loading="lazy" className="aspect-[4/3] w-full object-cover transition duration-300 group-hover:scale-[1.03]" />
+                <img {...photoImg(p, "(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw")} alt={p.alt} loading="lazy" className="aspect-[4/3] w-full object-cover transition duration-300 group-hover:scale-[1.03]" />
                 {BADGE[p.kind] && <span className="absolute left-3 top-3 rounded-full bg-ink/80 px-2.5 py-0.5 text-xs font-semibold text-white">{BADGE[p.kind]}</span>}
               </div>
               {(p.caption || p.meta) && (

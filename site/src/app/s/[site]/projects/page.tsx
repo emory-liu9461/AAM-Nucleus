@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CtaBand, PageHero, Reviews, Section } from "@/components/Sections";
 import { WorkGallery } from "@/components/WorkGallery";
+import { BeforeAfterSection, TradeArt } from "@/components/Extras";
 import { getSite, photoUrl } from "@/lib/site";
 
 export const revalidate = 60;
@@ -28,15 +29,19 @@ export default async function OurWork({ params }: Props) {
   return (
     <>
       <PageHero eyebrow="Our work" title="Recent projects" intro={`A look at ${trade} work we've done for homeowners${s.content.primaryCity ? ` around ${s.content.primaryCity}` : ""}.`} />
+      <BeforeAfterSection site={s} limit={12} />
       {items.length ? (
         <Section title={`${items.length} photo${items.length === 1 ? "" : "s"} of our work`} intro="Tap any photo to see it full size.">
           <WorkGallery photos={items} services={s.content.services.map((x) => ({ slug: x.slug, name: x.name }))} />
         </Section>
       ) : (
         <Section title="Photos are on the way" intro={`We're adding photos of recent ${trade} projects here. In the meantime, ${s.content.reviews.length ? "here's what customers say about working with us, or " : ""}ask us for examples of work like yours when we visit.`}>
-          <div className="flex flex-wrap gap-3">
-            <Link href="/quote" className="btn-primary">Get a free quote</Link>
-            <Link href="/services" className="btn-outline">See our services</Link>
+          <div className="grid items-center gap-10 md:grid-cols-[1fr_320px]">
+            <div className="flex flex-wrap gap-3">
+              <Link href="/quote" className="btn-primary">Get a free quote</Link>
+              <Link href="/services" className="btn-outline">See our services</Link>
+            </div>
+            <TradeArt trade={s.business.trade} className="hidden w-full md:block" />
           </div>
         </Section>
       )}

@@ -6,6 +6,7 @@ import { QuoteForm } from "@/components/QuoteForm";
 import { ProjectGrid } from "@/components/Projects";
 import { CtaBand, PageHero, Reviews, endpointFor, trustPoints } from "@/components/Sections";
 import { getSite } from "@/lib/site";
+import { BeforeAfterSection, Faq } from "@/components/Extras";
 
 export const revalidate = 60;
 type Props = { params: Promise<{ site: string; service: string }> };
@@ -66,6 +67,8 @@ export default async function ServicePage({ params }: Props) {
           </aside>
         </div>
       </section>
+      <BeforeAfterSection site={s} service={svc.slug} />
+      <Faq site={s} />
       <CtaBand site={s} />
     </>
   );

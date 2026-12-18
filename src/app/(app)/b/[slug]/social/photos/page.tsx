@@ -11,12 +11,18 @@ export default async function PhotosPage({ params }: { params: Promise<{ slug: s
   const { business: b } = await requireBusinessPage(slug, "manage_business");
   const { content } = publicSite(b);
   const photos = await db
-    .select({ id: schema.projectPhotos.id, caption: schema.projectPhotos.caption, kind: schema.projectPhotos.kind, serviceSlug: schema.projectPhotos.serviceSlug, areaSlug: schema.projectPhotos.areaSlug, bytes: schema.projectPhotos.bytes })
+    .select({ id: schema.projectPhotos.id, caption: schema.projectPhotos.caption, kind: schema.projectPhotos.kind, serviceSlug: schema.projectPhotos.serviceSlug, areaSlug: schema.projectPhotos.areaSlug, bytes: schema.projectPhotos.bytes, pairId: schema.projectPhotos.pairId })
     .from(schema.projectPhotos)
     .where(eq(schema.projectPhotos.businessId, b.id))
     .orderBy(desc(schema.projectPhotos.sortOrder));
   const services = content.services.map((s) => ({ slug: s.slug, name: s.name }));
   const areas = content.serviceAreas;
+  // A short label for each photo, used in the "Pairs with" list.
+  const label = (id: string) => {
+    const i = photos.findIndex((x) => x.id === id);
+    const p = photos[i];
+    return `#${i + 1} ${p.kind === "before" ? "Before" : "After"}${p.caption ? `: ${p.caption.slice(0, 40)}` : ""}`;
+  };
 
   return (
     <div className="max-w-5xl space-y-5">
@@ -25,7 +31,7 @@ export default async function PhotosPage({ params }: { params: Promise<{ slug: s
         <h1 className="text-xl font-semibold">Project photos</h1>
         <p className="text-sm text-muted">
           Photos of your work, shown on your website: a &ldquo;Recent projects&rdquo; section on the home page, the &ldquo;Our work&rdquo; page in the website menu, and on the matching service page.
-          Real before-and-after photos win far more quotes than text.
+          Real before-and-after photos win far more quotes than text. Mark a photo Before or After, save, then pick its partner: the pair shows on your website as a slider visitors can drag.
         </p>
       </div>
       <PhotoUploader slug={b.slug} services={services} areas={areas} />
@@ -44,7 +50,17 @@ export default async function PhotosPage({ params }: { params: Promise<{ slug: s
                   <select className="input px-1" name="service" defaultValue={p.serviceSlug ?? ""}><option value="">Service</option>{services.map((s) => <option key={s.slug} value={s.slug}>{s.name}</option>)}</select>
                   <select className="input px-1" name="area" defaultValue={p.areaSlug ?? ""}><option value="">Area</option>{areas.map((a) => <option key={a.slug} value={a.slug}>{a.name}</option>)}</select>
                 </div>
+                {p.kind !== "photo" && (
+                  <label className="block text-xs text-muted">
+                    {p.kind === "before" ? "After photo of the same spot" : "Before photo of the same spot"} (shown as a slider on your website)
+                    <select className="input mt-1 px-1" name="pair" defaultValue={p.pairId ?? ""}>
+                      <option value="">Not paired</option>
+                      {photos.filter((o) => o.kind === (p.kind === "before" ? "after" : "before")).map((o) => <option key={o.id} value={o.id}>{label(o.id)}</option>)}
+                    </select>
+                  </label>
+                )}
                 <div className="flex items-center gap-2">
+                  <span className="text-xs text-muted">#{i + 1}</span>
                   <button className="btn-ghost py-1 text-xs">Save</button>
                   <span className="ml-auto text-xs text-muted">{Math.round(p.bytes / 1024)} KB</span>
                 </div>

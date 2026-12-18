@@ -4,9 +4,18 @@ import { CookieConsent } from "@/components/CookieConsent";
 import { Footer, MobileBar } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { ChatWidget } from "@/components/ChatWidget";
+import { Motion } from "@/components/Motion";
 import { getSite, logoSrc, nucleusUrl, schemaType, siteUrl, trackers } from "@/lib/site";
 
 type Props = { params: Promise<{ site: string }> };
+
+/** The font each theme's headings use, loaded early so the hero headline doesn't swap fonts. */
+const THEME_FONT: Record<string, string> = {
+  bold: "/fonts/barlow-condensed-700.woff2",
+  fresh: "/fonts/outfit-var.woff2",
+  elegant: "/fonts/dm-serif-display-400.woff2",
+  modern: "/fonts/montserrat-var.woff2",
+};
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const s = await getSite((await params).site);
@@ -40,6 +49,7 @@ export default async function SiteLayout({ children, params }: Props & { childre
   };
   return (
     <div style={{ ["--brand" as string]: s.business.color }} className={`site-theme theme-${s.content.theme ?? "classic"} flex min-h-screen flex-col`}>
+      {THEME_FONT[s.content.theme ?? ""] && <link rel="preload" href={THEME_FONT[s.content.theme ?? ""]} as="font" type="font/woff2" crossOrigin="" />}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />
       <a href="#main" className="sr-only z-[60] rounded-lg bg-white px-4 py-2 font-semibold text-ink shadow-lg focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to content</a>
       <Header site={s} />
@@ -49,6 +59,7 @@ export default async function SiteLayout({ children, params }: Props & { childre
       {s.business.assistant && s.business.formKey && (
         <ChatWidget endpoint={`${nucleusUrl()}/api/public/chat/${s.business.formKey}`} businessName={s.business.name} phone={s.business.phone} logo={s.business.logo ? logoSrc(s.business, "-mark") : null} />
       )}
+      <Motion />
       <TrackAttribution />
       {s.business.formKey && <TrackVisit endpoint={`${nucleusUrl()}/api/public/track/${s.business.formKey}`} />}
       <CookieConsent {...trackers(s)} ids={s.content.analytics ?? {}} businessName={s.business.name} />

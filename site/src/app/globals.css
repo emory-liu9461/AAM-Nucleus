@@ -139,3 +139,39 @@ body {
 .legal th, .legal td { text-align: left; vertical-align: top; padding: 0.5rem; border-bottom: 1px solid var(--line); }
 .legal th { color: var(--ink); }
 .legal td { color: var(--muted); }
+
+/* ---------- Motion (components/Motion.tsx). Off for visitors who prefer less motion. ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  .reveal { opacity: 0; transform: translateY(22px); transition: opacity 0.7s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1); }
+  .reveal.in { opacity: 1; transform: none; }
+  /* Cards in a revealed section follow one after another. */
+  .reveal :is(ul, ol) > li { opacity: 0; transform: translateY(12px); transition: opacity 0.5s ease, transform 0.5s ease; }
+  .reveal.in :is(ul, ol) > li { opacity: 1; transform: none; }
+  .reveal.in :is(ul, ol) > li:nth-child(2) { transition-delay: 0.08s; }
+  .reveal.in :is(ul, ol) > li:nth-child(3) { transition-delay: 0.16s; }
+  .reveal.in :is(ul, ol) > li:nth-child(4) { transition-delay: 0.24s; }
+  .reveal.in :is(ul, ol) > li:nth-child(5) { transition-delay: 0.32s; }
+  .reveal.in :is(ul, ol) > li:nth-child(n + 6) { transition-delay: 0.4s; }
+
+  .site-header, .site-header img, .site-header .header-row { transition: box-shadow 0.25s ease, height 0.25s ease, max-height 0.25s ease; }
+  [data-photo] img { transition: transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1), filter 0.3s ease; }
+  [data-photo]:hover img { filter: brightness(1.05); }
+}
+
+/* The sticky header tightens once the visitor scrolls. */
+.site-header .header-strip { max-height: 2.25rem; overflow: hidden; transition: max-height 0.25s ease; }
+html[data-scrolled] .site-header { box-shadow: 0 10px 30px -20px rgb(15 23 42 / 0.45); }
+html[data-scrolled] .site-header .header-strip { max-height: 0; }
+html[data-scrolled] .site-header .header-row { height: 3.5rem; }
+html[data-scrolled] .site-header a > img { height: 2.25rem; }
+
+/* FAQ accordion: hide the default marker in Safari. */
+.faq summary::-webkit-details-marker { display: none; }
+
+/* Trade illustrations (components/Extras.tsx). */
+.trade-art { color: var(--brand); }
+.trade-art .art-fill { fill: color-mix(in oklab, var(--brand) 12%, white); stroke: none; }
+.trade-art .art-pipe { stroke: color-mix(in oklab, var(--brand) 14%, white); }
+.trade-art-light { color: color-mix(in oklab, var(--brand) 45%, white); }
+.trade-art-light .art-fill { fill: rgb(255 255 255 / 0.06); }
+.trade-art-light .art-pipe { stroke: rgb(255 255 255 / 0.08); }

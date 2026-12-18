@@ -56,8 +56,8 @@ export function Header({ site }: { site: Site }) {
 function ClassicHeader({ site }: { site: Site }) {
   const b = site.business;
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-white/95 backdrop-blur">
-      <div className="wrap flex h-16 items-center gap-6">
+    <header className="site-header sticky top-0 z-40 border-b border-line bg-white/95 backdrop-blur">
+      <div className="header-row wrap flex h-16 items-center gap-6">
         <Logo site={site} className="flex-1 lg:flex-none" />
         <nav className="ml-auto hidden items-center gap-6 text-sm font-medium text-muted lg:flex">
           {navFor(site).map(([href, label]) => <Link key={href} href={href} className="hover:text-ink">{label}</Link>)}
@@ -76,14 +76,14 @@ function ClassicHeader({ site }: { site: Site }) {
 function BoldHeader({ site }: { site: Site }) {
   const { business: b, content: c } = site;
   return (
-    <header className="sticky top-0 z-40 bg-[#0f1115] text-white">
-      <div className="hidden bg-brand sm:block">
+    <header className="site-header sticky top-0 z-40 bg-[#0f1115] text-white">
+      <div className="header-strip hidden bg-brand sm:block">
         <div className="wrap flex h-9 items-center justify-between gap-4 text-xs font-semibold uppercase tracking-wider">
           <span className="flex items-center gap-1.5"><Icon name="pin" className="h-3.5 w-3.5" />{c.primaryCity ? `Serving ${c.primaryCity}${c.serviceAreas.length > 1 ? " & area" : ""}` : "Free estimates"}</span>
           {c.hours && <span className="flex items-center gap-1.5"><Icon name="clock" className="h-3.5 w-3.5" />{c.hours}</span>}
         </div>
       </div>
-      <div className="wrap flex h-16 items-center gap-6 border-b border-white/10">
+      <div className="header-row wrap flex h-16 items-center gap-6 border-b border-white/10">
         <Logo site={site} white className="flex-1 lg:flex-none" />
         <nav className="ml-auto hidden items-center gap-7 font-head text-lg font-semibold uppercase tracking-wide text-white/70 lg:flex">
           {navFor(site).map(([href, label]) => <Link key={href} href={href} className="hover:text-white">{label}</Link>)}
@@ -101,9 +101,9 @@ function BoldHeader({ site }: { site: Site }) {
 /** Fresh: a floating rounded bar with pill links. */
 function FreshHeader({ site }: { site: Site }) {
   return (
-    <header className="sticky top-0 z-40 bg-brand-soft pb-2 pt-3 lg:bg-transparent lg:pb-0">
+    <header className="site-header sticky top-0 z-40 bg-brand-soft pb-2 pt-3 lg:bg-transparent lg:pb-0">
       <div className="wrap">
-        <div className="flex h-16 items-center gap-3 rounded-full border border-line bg-white/95 pl-5 pr-2 shadow-lg shadow-slate-900/5 backdrop-blur">
+        <div className="header-row flex h-16 items-center gap-3 rounded-full border border-line bg-white/95 pl-5 pr-2 shadow-lg shadow-slate-900/5 backdrop-blur">
           <Logo site={site} className="flex-1 lg:flex-none [&_img]:h-10" />
           <nav className="mx-auto hidden items-center gap-1 text-sm font-medium text-muted lg:flex">
             {navFor(site).map(([href, label]) => <Link key={href} href={href} className="rounded-full px-3.5 py-2 hover:bg-brand-soft hover:text-brand">{label}</Link>)}
@@ -122,8 +122,8 @@ function FreshHeader({ site }: { site: Site }) {
 function ElegantHeader({ site }: { site: Site }) {
   const b = site.business;
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-white/95 backdrop-blur">
-      <div className="wrap grid h-20 grid-cols-[1fr_auto_1fr] items-center gap-4">
+    <header className="site-header sticky top-0 z-40 border-b border-line bg-white/95 backdrop-blur">
+      <div className="header-row wrap grid h-20 grid-cols-[1fr_auto_1fr] items-center gap-4">
         <div>{b.phone && <a href={telHref(b.phone)} className="hidden text-sm text-muted hover:text-brand md:inline">{b.phone}</a>}</div>
         <Logo site={site} className="justify-center" />
         <div className="flex justify-end"><Link href="/quote" className="btn-outline whitespace-nowrap px-3 py-2 text-sm sm:px-4">Book a consultation</Link></div>
@@ -143,8 +143,8 @@ function ElegantHeader({ site }: { site: Site }) {
 function ModernHeader({ site }: { site: Site }) {
   const b = site.business;
   return (
-    <header className="sticky top-0 z-40 border-b border-line/60 bg-white/80 backdrop-blur-xl">
-      <div className="wrap flex h-16 items-center gap-4">
+    <header className="site-header sticky top-0 z-40 border-b border-line/60 bg-white/80 backdrop-blur-xl">
+      <div className="header-row wrap flex h-16 items-center gap-4">
         <Logo site={site} className="flex-1 lg:flex-none" />
         <nav className="mx-auto hidden items-center gap-1 rounded-full bg-surface p-1 text-sm font-medium text-muted lg:flex">
           {navFor(site).map(([href, label]) => <Link key={href} href={href} className="rounded-full px-4 py-1.5 hover:bg-white hover:text-ink hover:shadow-sm">{label}</Link>)}

@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
   const [b] = await db.select().from(businesses).where(and(where, eq(businesses.archived, false)));
   if (!b) return NextResponse.json({ error: "No website for that domain" }, { status: 404 });
   const photos = await db
-    .select({ id: schema.projectPhotos.id, caption: schema.projectPhotos.caption, kind: schema.projectPhotos.kind, service: schema.projectPhotos.serviceSlug, area: schema.projectPhotos.areaSlug, width: schema.projectPhotos.width, height: schema.projectPhotos.height })
+    .select({ id: schema.projectPhotos.id, caption: schema.projectPhotos.caption, kind: schema.projectPhotos.kind, service: schema.projectPhotos.serviceSlug, area: schema.projectPhotos.areaSlug, width: schema.projectPhotos.width, height: schema.projectPhotos.height, pair: schema.projectPhotos.pairId })
     .from(schema.projectPhotos)
     .where(eq(schema.projectPhotos.businessId, b.id))
     .orderBy(desc(schema.projectPhotos.sortOrder))

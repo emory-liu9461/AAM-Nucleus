@@ -3,7 +3,7 @@
 import { nextInvoiceNumber, withTax } from "@/lib/invoice-new";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { dollarsToCents, slugify, channelsText } from "@/lib/format";
@@ -851,7 +851,28 @@ export async function updatePhoto(slug: string, id: string, form: FormData) {
     .update(schema.projectPhotos)
     .set({ caption: (str(form, "caption") ?? "").slice(0, 200) || null, serviceSlug: str(form, "service"), areaSlug: str(form, "area"), kind })
     .where(and(eq(schema.projectPhotos.id, id), eq(schema.projectPhotos.businessId, b.id)));
+  if (form.has("pair")) await pairPhoto(b.id, id, kind, str(form, "pair"));
   revalidatePath(`/b/${slug}/social/photos`);
+}
+
+/**
+ * Links a before photo with its after photo (both point at each other) so the website shows
+ * them as a drag slider. Only a before and an after of the same business can pair; anything
+ * else, or an empty choice, unlinks the photo. Each photo has at most one partner.
+ */
+async function pairPhoto(businessId: string, id: string, kind: "before" | "after" | "photo", partnerId: string | null) {
+  const p = schema.projectPhotos;
+  const mine = and(eq(p.businessId, businessId), or(eq(p.id, id), eq(p.pairId, id)));
+  let partner: { id: string } | undefined;
+  if (partnerId && partnerId !== id && kind !== "photo") {
+    [partner] = await db.select({ id: p.id }).from(p).where(and(eq(p.id, partnerId), eq(p.businessId, businessId), eq(p.kind, kind === "before" ? "after" : "before")));
+  }
+  // Clear old links on both sides before setting the new pair.
+  await db.update(p).set({ pairId: null }).where(mine);
+  if (!partner) return;
+  await db.update(p).set({ pairId: null }).where(and(eq(p.businessId, businessId), or(eq(p.id, partner.id), eq(p.pairId, partner.id))));
+  await db.update(p).set({ pairId: partner.id }).where(eq(p.id, id));
+  await db.update(p).set({ pairId: id }).where(eq(p.id, partner.id));
 }
 
 export async function movePhoto(slug: string, id: string, direction: "up" | "down") {

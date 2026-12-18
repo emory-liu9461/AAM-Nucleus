@@ -41,7 +41,7 @@ export const DEFAULT_PRIORITIES = [
 
 /** What the business puts first, in order (home and About pages). */
 export function Priorities({ site }: { site: Site }) {
-  const sec = section(site, "priorities", { eyebrow: "", title: "What we stand for", intro: `At ${site.business.name.replace(/\.+$/, "")}, we pride ourselves on these, in this order:` });
+  const sec = section(site, "priorities", { eyebrow: "", title: "What we stand for", intro: `At ${site.business.name.replace(/\.+$/, "")}, these come first, in this order:` });
   const list = site.content.priorities ?? DEFAULT_PRIORITIES;
   if (!sec.show || !list.length) return null;
   return (
