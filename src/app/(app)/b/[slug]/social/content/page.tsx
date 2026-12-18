@@ -138,8 +138,7 @@ export default async function SiteContentPage({ params }: { params: Promise<{ sl
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" name={`sec_${k}_show`} defaultChecked={sec.show} /> Show on the website</label>
                 {k !== "trust" && (
                   <div className="grid gap-2 sm:grid-cols-3">
-                    {!["priorities", "cta"].includes(k) && <label className="field">Small label above<input className="input" name={`sec_${k}_eyebrow`} defaultValue={sec.eyebrow} /></label>}
-                    <label className={`field ${["priorities", "cta"].includes(k) ? "sm:col-span-3" : "sm:col-span-2"}`}>Heading<input className="input" name={`sec_${k}_title`} defaultValue={sec.title} /></label>
+                    <label className="field sm:col-span-3">Heading<input className="input" name={`sec_${k}_title`} defaultValue={sec.title} /></label>
                     {k !== "about" && <label className="field sm:col-span-3">{k === "cta" ? "Text" : "Intro line"}<input className="input" name={`sec_${k}_intro`} defaultValue={sec.intro} /></label>}
                   </div>
                 )}

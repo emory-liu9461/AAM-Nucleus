@@ -30,7 +30,7 @@ export default async function AreaPage({ params }: Props) {
   const local = c.reviews.filter((r) => r.city && area.name.toLowerCase().startsWith(r.city.toLowerCase()));
   return (
     <>
-      <PageHero eyebrow={area.name} title={`${s.business.trade} in ${area.name}`} intro={`${s.business.name} helps homeowners in ${area.name} with ${c.services.slice(0, 3).map((x) => x.name.toLowerCase()).join(", ")} and more.`} />
+      <PageHero title={`${s.business.trade} in ${area.name}`} intro={`${s.business.name} helps homeowners in ${area.name} with ${c.services.slice(0, 3).map((x) => x.name.toLowerCase()).join(", ")} and more.`} />
       <section className="py-14">
         <div className="wrap grid gap-10 lg:grid-cols-[1fr_420px]">
           <div>
@@ -64,7 +64,7 @@ export default async function AreaPage({ params }: Props) {
               </>
             )}
           </div>
-          <aside className="h-fit rounded-2xl border border-line bg-white p-6 shadow-xl shadow-slate-900/5 lg:sticky lg:top-24">
+          <aside className="h-fit rounded-2xl border border-line bg-raised p-6 lg:sticky lg:top-24">
             <QuoteForm businessName={s.business.name} endpoint={endpointFor(s)} services={c.services.map((x) => x.name)} compact heading={`Free quote in ${area.name}`} />
           </aside>
         </div>

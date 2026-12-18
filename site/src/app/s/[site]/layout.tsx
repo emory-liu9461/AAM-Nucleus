@@ -48,10 +48,10 @@ export default async function SiteLayout({ children, params }: Props & { childre
     logo: s.business.logo && base ? `${base}${logoSrc(s.business)}` : undefined,
   };
   return (
-    <div style={{ ["--brand" as string]: s.business.color }} className={`site-theme theme-${s.content.theme ?? "classic"} flex min-h-screen flex-col`}>
+    <div style={{ ["--brand" as string]: s.business.color }} data-theme={s.content.theme ?? "classic"} className={`site-theme theme-${s.content.theme ?? "classic"} flex min-h-screen flex-col`}>
       {THEME_FONT[s.content.theme ?? ""] && <link rel="preload" href={THEME_FONT[s.content.theme ?? ""]} as="font" type="font/woff2" crossOrigin="" />}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />
-      <a href="#main" className="sr-only z-[60] rounded-lg bg-white px-4 py-2 font-semibold text-ink shadow-lg focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to content</a>
+      <a href="#main" className="sr-only z-[60] rounded-lg bg-raised px-4 py-2 font-semibold text-ink shadow-lg focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to content</a>
       <Header site={s} />
       <main id="main" tabIndex={-1} className="flex-1 outline-none">{children}</main>
       <Footer site={s} />

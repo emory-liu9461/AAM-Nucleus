@@ -16,7 +16,7 @@ export default async function About({ params }: Props) {
   const c = s.content;
   return (
     <>
-      <PageHero eyebrow="About us" title={`About ${s.business.name}`} />
+      <PageHero title={`About ${s.business.name}`} />
       <section className="py-14">
         <div className="wrap grid gap-10 lg:grid-cols-[1fr_380px]">
           <div className="space-y-8">

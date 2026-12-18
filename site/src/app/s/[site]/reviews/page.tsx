@@ -16,7 +16,7 @@ export default async function ReviewsPage({ params }: Props) {
   if (!s.content.reviews.length) notFound();
   return (
     <>
-      <PageHero eyebrow="Reviews" title="What our customers say" />
+      <PageHero title="What our customers say" />
       <Section title={`${s.content.reviews.length} customer review${s.content.reviews.length === 1 ? "" : "s"}`}
         action={s.content.social.google ? <a href={s.content.social.google} target="_blank" rel="noopener" className="btn-outline text-sm">Leave us a Google review</a> : undefined}>
         <Reviews site={s} />

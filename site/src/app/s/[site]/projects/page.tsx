@@ -28,7 +28,7 @@ export default async function OurWork({ params }: Props) {
   }));
   return (
     <>
-      <PageHero eyebrow="Our work" title="Recent projects" intro={`A look at ${trade} work we've done for homeowners${s.content.primaryCity ? ` around ${s.content.primaryCity}` : ""}.`} />
+      <PageHero title="Recent projects" intro={`A look at ${trade} work we've done for homeowners${s.content.primaryCity ? ` around ${s.content.primaryCity}` : ""}.`} />
       <BeforeAfterSection site={s} limit={12} />
       {items.length ? (
         <Section title={`${items.length} photo${items.length === 1 ? "" : "s"} of our work`} intro="Tap any photo to see it full size.">
@@ -46,7 +46,7 @@ export default async function OurWork({ params }: Props) {
         </Section>
       )}
       {!items.length && s.content.reviews.length > 0 && (
-        <Section eyebrow="Reviews" title="What customers say"><Reviews site={s} limit={6} /></Section>
+        <Section title="What customers say"><Reviews site={s} limit={6} /></Section>
       )}
       <CtaBand site={s} title={items.length ? "Want results like these?" : undefined} />
     </>

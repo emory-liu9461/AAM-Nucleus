@@ -61,7 +61,7 @@ export function CookieConsent({ analytics, ads, ids, businessName }: { analytics
     <>
       {(choice?.analytics || choice?.ads) && <Analytics ga4={choice.analytics ? ids.ga4 : undefined} googleAds={choice.ads ? ids.googleAds : undefined} metaPixel={choice.ads ? ids.metaPixel : undefined} />}
       {open && (
-        <div role="dialog" aria-modal="false" aria-labelledby="cookie-title" className="fixed inset-x-2 bottom-20 z-50 mx-auto max-w-2xl rounded-xl border border-line bg-white p-4 text-sm text-ink shadow-2xl sm:bottom-4 sm:p-5">
+        <div role="dialog" aria-modal="false" aria-labelledby="cookie-title" className="fixed inset-x-2 bottom-20 z-50 mx-auto max-w-2xl rounded-xl border border-line bg-raised p-4 text-sm text-ink shadow-2xl sm:bottom-4 sm:p-5">
           <h2 id="cookie-title" className="font-bold">Cookies on this site</h2>
           <p className="mt-1 text-muted">
             {businessName} uses essential storage to make the quote form and chat work. With your permission, we&apos;d also use

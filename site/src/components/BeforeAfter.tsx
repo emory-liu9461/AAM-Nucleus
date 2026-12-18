@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Icon } from "./Icon";
 
 type Img = { src: string; srcSet: string; sizes: string; width?: number; height?: number; alt: string };
 
@@ -17,11 +18,11 @@ export function BeforeAfter({ before, after, label, rounded = "rounded-xl" }: { 
       <img {...after} loading="lazy" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img {...before} loading="lazy" draggable={false} className="absolute inset-0 h-full w-full object-cover" style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }} />
-      <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-ink/80 px-2.5 py-0.5 text-xs font-semibold text-white">Before</span>
-      <span className="pointer-events-none absolute right-3 top-3 rounded-full bg-brand px-2.5 py-0.5 text-xs font-semibold text-white">After</span>
-      <div aria-hidden className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_8px_rgb(0_0_0/0.35)]" style={{ left: `${pos}%` }}>
-        <span className="absolute top-1/2 left-1/2 flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white text-ink shadow-lg ring-2 ring-transparent transition group-focus-within:ring-brand">
-          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="m9 6-6 6 6 6M15 6l6 6-6 6" /></svg>
+      <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-ink/80 px-2.5 py-0.5 text-xs font-semibold text-on-night">Before</span>
+      <span className="pointer-events-none absolute right-3 top-3 rounded-full bg-brand px-2.5 py-0.5 text-xs font-semibold text-on-night">After</span>
+      <div aria-hidden className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-raised shadow-[0_0_8px_color-mix(in_oklab,var(--ink)_35%,transparent)]" style={{ left: `${pos}%` }}>
+        <span className="absolute top-1/2 left-1/2 flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-raised text-ink shadow-lg ring-2 ring-transparent transition group-focus-within:ring-brand">
+          <Icon name="chevrons-h" className="h-5 w-5" />
         </span>
       </div>
       <input

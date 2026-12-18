@@ -40,7 +40,15 @@ export function IntakeForm({ endpoint, services, defaultService, businessName = 
   const next = () => {
     if (!stepValid()) return;
     setStep((s) => Math.min(s + 1, STEPS.length - 1));
-    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const el = formRef.current;
+    if (el) {
+      const before = window.scrollY;
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      // Embedded viewers (the Nucleus preview) may ignore a smooth scroll: jump if it did not move.
+      window.setTimeout(() => {
+        if (window.scrollY === before && Math.abs(el.getBoundingClientRect().top) > 4) el.scrollIntoView({ block: "start" });
+      }, 400);
+    }
   };
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -136,7 +144,7 @@ export function IntakeForm({ endpoint, services, defaultService, businessName = 
         </div>
       </fieldset>
 
-      {state.error && <p className="mt-4 text-sm font-medium text-red-700" role="alert">{state.error}</p>}
+      {state.error && <p className="mt-4 text-sm font-medium text-danger" role="alert">{state.error}</p>}
       <div className="mt-6 flex items-center gap-3">
         {step > 0 && <button type="button" className="btn-outline" onClick={() => setStep(step - 1)}>Back</button>}
         <button className="btn-primary flex-1 text-base" disabled={state.pending}>
@@ -155,9 +163,9 @@ function Choice({ name, label, options, required, hint }: { name: string; label:
       <legend className="mb-1">{label}{required ? " *" : ""}{hint && <span className="block text-xs font-normal text-muted">{hint}</span>}</legend>
       <div className="flex flex-wrap gap-2">
         {options.map((o, i) => (
-          <label key={o} className="cursor-pointer">
+          <label key={o} className="cursor-pointer rounded-full">
             <input type="radio" name={name} value={o} required={required && i === 0} className="peer sr-only" />
-            <span className="inline-block rounded-full border border-line bg-white px-3 py-1.5 text-sm font-normal text-ink transition peer-checked:border-brand peer-checked:bg-brand peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-brand/30">{o}</span>
+            <span className="inline-block rounded-full border border-line bg-raised px-3 py-1.5 text-sm font-normal text-ink transition peer-checked:border-brand peer-checked:bg-brand peer-checked:text-on-night">{o}</span>
           </label>
         ))}
       </div>

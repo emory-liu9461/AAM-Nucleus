@@ -36,6 +36,7 @@ export function Motion() {
       },
       { rootMargin: "0px 0px -10% 0px" },
     );
+    document.documentElement.classList.add("js");
     for (const el of els) { el.classList.add("reveal"); io.observe(el); }
     return () => io.disconnect();
   }, [path]);

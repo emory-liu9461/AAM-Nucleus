@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Icon } from "./Icon";
 
 export type ViewerPhoto = { id: string; src: string; alt: string; caption: string | null; meta?: string; kind: "before" | "after" | "photo" };
 
@@ -27,7 +28,7 @@ export function Lightbox({ items, index, onIndex, onClose }: { items: ViewerPhot
   const p = items[index];
   if (!p) return null;
   return (
-    <div className="fixed inset-0 z-[60] flex flex-col bg-black/90 p-4 text-white" role="dialog" aria-modal="true" aria-label={p.alt} onClick={onClose}
+    <div className="fixed inset-0 z-[60] flex flex-col bg-night/90 p-4 text-on-night" role="dialog" aria-modal="true" aria-label={p.alt} onClick={onClose}
       onTouchStart={(e) => (touch.current = e.touches[0].clientX)}
       onTouchEnd={(e) => {
         if (touch.current === null) return;
@@ -37,22 +38,22 @@ export function Lightbox({ items, index, onIndex, onClose }: { items: ViewerPhot
       }}>
       <div className="flex items-center justify-between text-sm">
         <span className="opacity-80">{index + 1} / {items.length}</span>
-        <button type="button" className="rounded-full px-3 py-1.5 text-2xl leading-none hover:bg-white/10" aria-label="Close" onClick={onClose}>×</button>
+        <button type="button" className="rounded-full px-3 py-1.5 text-2xl leading-none hover:bg-raised/10" aria-label="Close" onClick={onClose}>×</button>
       </div>
       <div className="relative flex min-h-0 flex-1 items-center justify-center" onClick={(e) => e.stopPropagation()}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={p.src} alt={p.alt} className="max-h-full max-w-full rounded-lg object-contain" />
         {items.length > 1 && (
           <>
-            <button type="button" onClick={() => step(-1)} aria-label="Previous photo" className="absolute left-0 top-1/2 -translate-y-1/2 rounded-full bg-black/50 px-3 py-2 text-2xl hover:bg-black/70">‹</button>
-            <button type="button" onClick={() => step(1)} aria-label="Next photo" className="absolute right-0 top-1/2 -translate-y-1/2 rounded-full bg-black/50 px-3 py-2 text-2xl hover:bg-black/70">›</button>
+            <button type="button" onClick={() => step(-1)} aria-label="Previous photo" className="absolute left-0 top-1/2 -translate-y-1/2 rounded-full bg-night/50 px-3 py-2 text-2xl hover:bg-night/70"><Icon name="chevron-left" className="h-6 w-6" /></button>
+            <button type="button" onClick={() => step(1)} aria-label="Next photo" className="absolute right-0 top-1/2 -translate-y-1/2 rounded-full bg-night/50 px-3 py-2 text-2xl hover:bg-night/70"><Icon name="chevron-right" className="h-6 w-6" /></button>
           </>
         )}
       </div>
       {(p.caption || p.meta || BADGE[p.kind]) && (
         <p className="mx-auto mt-3 max-w-2xl text-center text-sm" onClick={(e) => e.stopPropagation()}>
-          {BADGE[p.kind] && <b className="mr-2 uppercase">{BADGE[p.kind]}</b>}
-          {p.caption}{p.caption && p.meta ? " · " : ""}<span className="opacity-75">{p.meta}</span>
+          {BADGE[p.kind] && <b className="mr-2">{BADGE[p.kind]}</b>}
+          {p.caption}{p.caption && p.meta ? ", " : ""}<span className="opacity-75">{p.meta}</span>
         </p>
       )}
     </div>
@@ -136,7 +137,7 @@ export function PhotoStrip({ items, itemClassName, imgClassName, captionClassNam
     return () => clearInterval(t);
   }, [stopped, paused, open, items.length, move, intervalMs]);
 
-  const btn = "absolute top-1/2 z-10 hidden -translate-y-1/2 rounded-full bg-white/95 p-3 text-xl leading-none text-ink shadow-lg ring-1 ring-black/5 transition hover:scale-105 disabled:opacity-0 sm:block";
+  const btn = "absolute top-1/2 z-10 hidden -translate-y-1/2 rounded-full bg-raised/95 p-3 text-xl leading-none text-ink shadow-lg ring-1 ring-night/5 transition hover:scale-105 disabled:opacity-0 sm:block";
   return (
     <div className="relative" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocusCapture={() => setPaused(true)} onBlurCapture={() => setPaused(false)}>
       <ul ref={row} className="wrap flex snap-x snap-mandatory gap-4 overflow-x-auto pb-4 [scrollbar-width:none]" onTouchStart={() => setStopped(true)} onWheel={(e) => Math.abs(e.deltaX) > 4 && setStopped(true)} aria-label="Project photos">
@@ -152,8 +153,8 @@ export function PhotoStrip({ items, itemClassName, imgClassName, captionClassNam
       </ul>
       {items.length > 1 && (
         <>
-          <button type="button" className={`${btn} left-3`} aria-label="Previous photos" disabled={edge.start} onClick={() => { setStopped(true); move(-1); }}>‹</button>
-          <button type="button" className={`${btn} right-3`} aria-label="Next photos" disabled={edge.end} onClick={() => { setStopped(true); move(1); }}>›</button>
+          <button type="button" className={`${btn} left-3`} aria-label="Previous photos" disabled={edge.start} onClick={() => { setStopped(true); move(-1); }}><Icon name="chevron-left" className="h-6 w-6" /></button>
+          <button type="button" className={`${btn} right-3`} aria-label="Next photos" disabled={edge.end} onClick={() => { setStopped(true); move(1); }}><Icon name="chevron-right" className="h-6 w-6" /></button>
         </>
       )}
       {open !== null && <Lightbox items={items} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />}
