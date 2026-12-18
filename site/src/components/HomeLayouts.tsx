@@ -312,28 +312,37 @@ export function HomeBold({ site: s }: { site: Site }) {
 export function HomeFresh({ site: s }: { site: Site }) {
   const t = texts(s);
   const { business: b, content: c } = s;
-  const ph = photos(s);
+  const all = photos(s);
+  const heroPhoto = all[0];
+  // The hero shows the first photo; the project grid shows the rest (or all of them when there is only one).
+  const ph = all.length > 1 ? all.slice(1) : all;
   return (
     <>
-      {/* Centred hero, trust as pills, the form right under it */}
+      {/* Hero: the words beside the best project photo (centred words when there is none); the form sits further down */}
       <section className="relative overflow-hidden bg-brand-soft lg:-mt-[5.5rem] lg:pt-[5.5rem]">
         <div aria-hidden className="absolute -right-24 -top-10 h-96 w-96 rounded-full opacity-50" style={{ background: "color-mix(in oklab, var(--brand) 20%, white)" }} />
         <div aria-hidden className="absolute -left-28 top-1/3 h-80 w-80 rounded-full opacity-40" style={{ background: "color-mix(in oklab, var(--brand) 28%, white)" }} />
-        <div className="wrap relative pb-6 pt-12 text-center sm:pt-16">
-          {c.primaryCity && <span className="inline-flex items-center gap-1.5 rounded-full bg-raised px-4 py-1.5 text-sm font-semibold text-brand shadow-sm"><Icon name="pin" className="h-4 w-4" />Serving {c.primaryCity}</span>}
-          <h1 className="mx-auto mt-5 max-w-3xl text-4xl sm:text-5xl lg:text-6xl">{c.heroHeadline}</h1>
-          <p className="lead mx-auto mt-5 max-w-2xl">{c.heroSubheadline}</p>
-          {t.trust && (
-            <ul className="mt-7 flex flex-wrap justify-center gap-2">
-              {trustPoints(s).map((p) => (
-                <li key={p.label} className="inline-flex items-center gap-1.5 rounded-full bg-raised px-4 py-2 text-sm font-medium shadow-sm"><Icon name={p.icon} className="h-4 w-4 text-brand" />{p.label}</li>
-              ))}
-            </ul>
-          )}
-          <div id="quote" className="mx-auto mt-10 max-w-3xl scroll-mt-28 rounded-[2rem] bg-raised p-6 text-left shadow-xl shadow-ink/10 sm:p-8">
-            <Form site={s} heading="Get your free quote in a minute" />
+        <div className={`wrap relative grid items-center gap-10 pb-10 pt-12 sm:pt-16 ${heroPhoto ? "lg:grid-cols-[1.05fr_1fr] lg:gap-14" : "text-center"}`}>
+          <div>
+            {c.primaryCity && <span className="inline-flex items-center gap-1.5 rounded-full bg-raised px-4 py-1.5 text-sm font-semibold text-brand shadow-sm"><Icon name="pin" className="h-4 w-4" />Serving {c.primaryCity}</span>}
+            <h1 className={`mt-5 max-w-3xl text-4xl sm:text-5xl lg:text-6xl ${heroPhoto ? "" : "mx-auto"}`}>{c.heroHeadline}</h1>
+            <p className={`lead mt-5 max-w-2xl ${heroPhoto ? "" : "mx-auto"}`}>{c.heroSubheadline}</p>
+            <div className={`mt-8 flex flex-wrap gap-3 ${heroPhoto ? "" : "justify-center"}`}>
+              <a href="#quote" className="btn-primary text-base">Get a free quote</a>
+              {b.phone && <a href={telHref(b.phone)} className="btn-outline text-base"><Icon name="phone" className="h-4 w-4" />{b.phone}</a>}
+            </div>
+            {t.trust && (
+              <ul className={`mt-8 flex flex-wrap gap-2 ${heroPhoto ? "" : "justify-center"}`}>
+                {trustPoints(s).map((p) => (
+                  <li key={p.label} className="inline-flex items-center gap-1.5 rounded-full bg-raised px-4 py-2 text-sm font-medium shadow-sm"><Icon name={p.icon} className="h-4 w-4 text-brand" />{p.label}</li>
+                ))}
+              </ul>
+            )}
           </div>
-          {b.phone && <p className="mt-5 text-sm text-muted">Rather talk? Call <a href={telHref(b.phone)} className="font-semibold text-brand">{b.phone}</a></p>}
+          {heroPhoto && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img {...photoImg(heroPhoto, "(min-width: 1024px) 45vw, 100vw")} alt={photoAlt(s, heroPhoto)} fetchPriority="high" className="aspect-[4/3] w-full rounded-[2rem] object-cover" />
+          )}
         </div>
         <svg aria-hidden viewBox="0 0 1440 70" preserveAspectRatio="none" className="relative block h-12 w-full text-on-night sm:h-16"><path fill="currentColor" d="M0 40 C 320 90 760 -10 1100 30 C 1260 48 1360 50 1440 40 V70 H0Z" /></svg>
       </section>
@@ -376,12 +385,25 @@ export function HomeFresh({ site: s }: { site: Site }) {
         </section>
       )}
 
+      {/* The quote form */}
+      <section id="quote" className="scroll-mt-28 py-16 sm:py-20">
+        <div className="wrap grid items-start gap-10 lg:grid-cols-[1fr_1.4fr]">
+          <div>
+            <h2 className="h2">Get your free quote in a minute</h2>
+            {b.phone && <p className="lead mt-4">Rather talk? Call <a href={telHref(b.phone)} className="whitespace-nowrap font-semibold text-brand">{b.phone}</a>.</p>}
+          </div>
+          <div className="rounded-[2rem] bg-surface p-6 sm:p-8">
+            <Form site={s} heading="" />
+          </div>
+        </div>
+      </section>
+
       {t.projects.show && ph.length > 0 && (
         <section className="py-16 sm:py-20">
           <div className="wrap">
             <Head title={t.projects.title} intro={t.projects.intro || undefined} center />
             <PhotoViewer items={viewerItems(s, ph.slice(0, 6))}>
-            <ul className={`mt-10 grid gap-5 ${ph.length === 1 ? "mx-auto max-w-3xl" : "sm:grid-cols-2 lg:grid-cols-3"}`}>
+            <ul className={`mt-10 grid gap-5 ${ph.length === 1 ? "mx-auto max-w-3xl" : ph.length === 2 ? "mx-auto max-w-4xl sm:grid-cols-2" : "sm:grid-cols-2 lg:grid-cols-3"}`}>
               {ph.slice(0, 6).map((p, i) => (
                 <li key={p.id} {...zoom(i)} className="cursor-zoom-in text-center">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
