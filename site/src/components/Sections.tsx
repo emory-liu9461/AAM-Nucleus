@@ -177,10 +177,7 @@ export function Process({ site }: { site: Site }) {
         <ol className={`mt-10 grid gap-6 sm:grid-cols-2 ${steps.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-4"}`}>
           {steps.map((s, i) => (
             <li key={i} className="rounded-xl border border-line bg-raised p-6">
-              <div className="flex items-center gap-3">
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand text-sm font-bold text-on-night">{i + 1}</span>
-                <Icon name={STEP_ICONS[i % STEP_ICONS.length]} className="h-5 w-5 text-brand" />
-              </div>
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand text-sm font-bold text-on-night">{i + 1}</span>
               <h3 className="mt-4 font-bold">{s.title}</h3>
               {s.text && <p className="mt-1 text-sm text-muted">{s.text}</p>}
             </li>
