@@ -76,7 +76,7 @@ function WhoPick({ name, value, staff, jobCrew, compact = false }: { name: strin
           <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">{others.map(box)}</div>
         </details>
       )}
-      {!compact && <p className="text-xs font-normal text-muted">{jobCrew.length ? "Everyone on the job does every item: untick anyone who isn't part of this one." : "Book crew on the job and they're all ticked here by default."}</p>}
+      {!compact && <p className="text-xs font-normal text-muted">{jobCrew.length ? "Everyone on the job does every item: untick anyone who isn't part of this one." : "No crew picked on the job yet, so everyone is ticked: untick anyone who isn't part of this one."}</p>}
     </div>
   );
 }
@@ -290,7 +290,7 @@ export function JobChecklist({
                           <label className="field">Section
                             <select name="section" className="input" defaultValue={i.section}>{SECTIONS.map((x) => <option key={x}>{x}</option>)}</select>
                           </label>
-                          <div className="field sm:col-span-2">Who<WhoPick name="assigneeIds" value={crew} staff={staff} jobCrew={jobCrew} /></div>
+                          <div className="field sm:col-span-2">Who<WhoPick name="assigneeIds" value={crew.length || workCrew.length ? crew : staff.map((p) => p.id)} staff={staff} jobCrew={jobCrew} /></div>
                           <div className="field">From
                             <div className="flex gap-1"><input type="date" name="startDate" className="input" defaultValue={i.startDate ?? ""} aria-label="Start date" /><TimeSelect name="startTime" value={i.startTime} label="Start time" /></div>
                           </div>
@@ -333,6 +333,8 @@ export function ChecklistTable({ jobId, list, staff, jobCrew, workCrew, planning
   const rows = planOrder(list);
   const blank = planning && !list.length ? [0, 1, 2, 3, 4, 5] : [0, 1, 2];
   const gaps = planGaps(list, workCrew);
+  // No crew picked on the job yet: every task starts with everyone ticked, so you untick instead of ticking.
+  const defaultCrew = workCrew.length ? workCrew : staff.map((p) => p.id);
   const row = (p: string, i: Partial<ChecklistItem> | null, n: number | null) => (
     <tr key={p} className={`border-t border-line align-top ${planning && i?.id && gaps.missing.includes(i.id) ? "bg-amber-500/10" : ""}`} data-missing={planning && i?.id && gaps.missing.includes(i.id) ? "" : undefined}>
       <td className="px-1 py-1 pt-3 text-right font-mono text-muted">{n ?? "+"}</td>
@@ -342,7 +344,7 @@ export function ChecklistTable({ jobId, list, staff, jobCrew, workCrew, planning
       </td>
       <td className="px-1 py-1" data-plan-dates><div className="space-y-1"><input type="date" name={p + "startDate"} className="input w-full px-1.5 text-xs" defaultValue={i?.startDate ?? ""} aria-label="Start date" title="From" /><input type="date" name={p + "dueDate"} className="input w-full px-1.5 text-xs" defaultValue={i?.dueDate ?? ""} aria-label="End date" title="To" /></div></td>
       <td className="px-1 py-1" data-plan-times><div className="space-y-1"><TimeSelect name={p + "startTime"} value={i?.startTime ?? null} label="Start time" className="w-full px-1.5 text-xs" /><TimeSelect name={p + "endTime"} value={i?.endTime ?? null} label="End time" className="w-full px-1.5 text-xs" /></div></td>
-      <td className="px-1 py-1.5 [&_.flex-wrap]:flex-col [&_.flex-wrap]:gap-y-0.5"><WhoPick name={p + "assigneeIds"} value={i ? itemCrew(i as ChecklistItem, workCrew) : workCrew} staff={staff} jobCrew={jobCrew} compact /></td>
+      <td className="px-1 py-1.5 [&_.flex-wrap]:flex-col [&_.flex-wrap]:gap-y-0.5"><WhoPick name={p + "assigneeIds"} value={itemCrew((i ?? {}) as ChecklistItem, defaultCrew)} staff={staff} jobCrew={jobCrew} compact /></td>
       <td className="px-1 py-1"><textarea name={p + "detail"} className="input min-h-[3.25rem] w-full resize-y py-1.5 text-xs" rows={2} defaultValue={i?.detail ?? ""} maxLength={1000} placeholder="Notes for the crew" aria-label="Notes" /></td>
       <td className="px-1 py-1 text-center">{n ? <input type="checkbox" name={p + "remove"} aria-label="Remove" className="mt-2.5" /> : null}</td>
     </tr>
