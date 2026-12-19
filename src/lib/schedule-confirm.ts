@@ -1,4 +1,4 @@
-import { itemKind } from "./checklist-bookings";
+import { itemKind, withTravel } from "./checklist-bookings";
 import type { ChecklistItem, Job } from "@/db/schema";
 import { fmtYmd } from "@/lib/calendar";
 import { HALF_HOURS, hm12 } from "@/lib/checklist";
@@ -71,10 +71,10 @@ export function planSummary(list: Pick<ChecklistItem, "position" | "startDate" |
   const sorted = [...days].sort();
   // Daily hours on site: the prep and travel before arriving don't count.
   const onSite = dated.filter((i) => !offSite(i));
-  // When the crew shows up: on a day with a "Travel to site" row, nothing starts before they arrive
+  // When the crew shows up: on a day with a travel row (or "Prep and travel"), nothing starts before they arrive
   // (rows placed before the drive are done at the shop, whatever their section).
   const arrive = new Map<string, string>();
-  for (const i of dated) if (itemKind(i) === "travel" && i.endTime && i.startDate) {
+  for (const i of dated) if ((itemKind(i) === "travel" || withTravel(i)) && i.endTime && i.startDate) {
     const cur = arrive.get(i.startDate);
     if (!cur || i.endTime < cur) arrive.set(i.startDate, i.endTime);
   }

@@ -197,7 +197,7 @@ function VisitCard({ v, tz, replied, tasks, today, at, approved, picks }: { v: V
         at={at}
         canCheck={today && approved}
         waiting={today && !approved}
-        tasks={tasks.map((i) => ({ id: i.id, label: i.label, detail: i.detail, time: i.startTime ? `${hm12(i.startTime)}${i.endTime ? `–${hm12(i.endTime)}` : ""}` : null, done: i.doneAt ? doneAt(i.doneAt) : null }))}
+        tasks={tasks.map((i) => ({ id: i.id, label: i.label, detail: i.detail, steps: i.steps, time: i.startTime ? `${hm12(i.startTime)}${i.endTime ? `–${hm12(i.endTime)}` : ""}` : null, done: i.doneAt ? doneAt(i.doneAt) : null }))}
       />
     )}
     </div>

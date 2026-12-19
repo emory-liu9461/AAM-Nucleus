@@ -2,6 +2,7 @@ import type { ChecklistItem, StaffMember } from "@/db/schema";
 import { ActionForm } from "@/components/ActionForm";
 import { OpenSignOff } from "./OpenSignOff";
 import { SignOffForm } from "@/components/SignOffForm";
+import { StepChecks } from "@/components/StepChecks";
 import { fillHours, removeItem, saveList, sendBackItem, toggleItem, updateItem } from "@/app/checklist-actions";
 import { HALF_HOURS, SECTIONS, SECTION_COLORS, checklistProgress, hm12, itemCrew, planGaps, planOrder } from "@/lib/checklist";
 import { fmtYmd } from "@/lib/calendar";
@@ -236,6 +237,13 @@ export function JobChecklist({
                           {i.label}
                         </div>
                         {i.detail && <div className="mt-0.5 whitespace-pre-wrap rounded bg-amber-500/10 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-200">{i.detail}</div>}
+                        {(i.steps ?? []).length > 0 && (slug && !i.doneAt && !locked
+                          ? <StepChecks itemId={i.id} steps={i.steps} />
+                          : (
+                            <ul className="mt-1 space-y-0.5 text-xs text-muted" data-steps={i.id}>
+                              {i.steps.map((s, k) => <li key={k} className="flex items-start gap-1.5"><span className={i.doneAt ? "text-good" : ""}>{i.doneAt ? "✓" : "○"}</span><span>{s}</span></li>)}
+                            </ul>
+                          ))}
                         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">
                           <span className="font-semibold">🕘 {when || "Any time"}</span>
                           {crew.length ? (
@@ -287,6 +295,7 @@ export function JobChecklist({
                         <ActionForm action={updateItem.bind(null, jobId, i.id)} submit="Save" className="mt-2 grid gap-2 sm:grid-cols-2">
                           <label className="field sm:col-span-2">What<input name="label" className="input" defaultValue={i.label} maxLength={300} required /></label>
                           <label className="field sm:col-span-2">Specifics (colour, wall, product…)<textarea name="detail" className="input" rows={2} defaultValue={i.detail ?? ""} maxLength={1000} /></label>
+                          <label className="field sm:col-span-2">Steps (one per line: the crew ticks them all before checking this off)<textarea name="steps" className="input" rows={Math.min(8, Math.max(3, (i.steps ?? []).length + 1))} defaultValue={(i.steps ?? []).join("\n")} maxLength={8000} /></label>
                           <label className="field">Section
                             <select name="section" className="input" defaultValue={i.section}>{SECTIONS.map((x) => <option key={x}>{x}</option>)}</select>
                           </label>
@@ -322,7 +331,7 @@ export function JobChecklist({
 
 /** A short fingerprint of the saved list, so the table remounts with fresh values once it changes. */
 function listKey(list: ChecklistItem[]) {
-  const text = list.map((i) => [i.id, i.label, i.section, i.startDate, i.startTime, i.dueDate, i.endTime, i.detail, (i.assigneeIds ?? []).join(".")].join("|")).join("~");
+  const text = list.map((i) => [i.id, i.label, i.section, i.startDate, i.startTime, i.dueDate, i.endTime, i.detail, (i.steps ?? []).join("^"), (i.assigneeIds ?? []).join(".")].join("|")).join("~");
   let h = 5381;
   for (let k = 0; k < text.length; k++) h = ((h * 33) ^ text.charCodeAt(k)) >>> 0;
   return `${list.length}-${h.toString(36)}`;
@@ -345,7 +354,7 @@ export function ChecklistTable({ jobId, list, staff, jobCrew, workCrew, planning
       <td className="px-1 py-1" data-plan-dates><div className="space-y-1"><input type="date" name={p + "startDate"} className="input w-full px-1.5 text-xs" defaultValue={i?.startDate ?? ""} aria-label="Start date" title="From" /><input type="date" name={p + "dueDate"} className="input w-full px-1.5 text-xs" defaultValue={i?.dueDate ?? ""} aria-label="End date" title="To" /></div></td>
       <td className="px-1 py-1" data-plan-times><div className="space-y-1"><TimeSelect name={p + "startTime"} value={i?.startTime ?? null} label="Start time" className="w-full px-1.5 text-xs" /><TimeSelect name={p + "endTime"} value={i?.endTime ?? null} label="End time" className="w-full px-1.5 text-xs" /></div></td>
       <td className="px-1 py-1.5 [&_.flex-wrap]:flex-col [&_.flex-wrap]:gap-y-0.5"><WhoPick name={p + "assigneeIds"} value={itemCrew((i ?? {}) as ChecklistItem, defaultCrew)} staff={staff} jobCrew={jobCrew} compact /></td>
-      <td className="px-1 py-1"><textarea name={p + "detail"} className="input min-h-[3.25rem] w-full resize-y py-1.5 text-xs" rows={2} defaultValue={i?.detail ?? ""} maxLength={1000} placeholder="Notes for the crew" aria-label="Notes" /></td>
+      <td className="px-1 py-1"><div className="space-y-1"><textarea name={p + "detail"} className="input min-h-[3.25rem] w-full resize-y py-1.5 text-xs" rows={2} defaultValue={i?.detail ?? ""} maxLength={1000} placeholder="Notes for the crew" aria-label="Notes" /><textarea name={p + "steps"} className="input min-h-[3.25rem] w-full resize-y py-1.5 text-xs" rows={Math.min(6, Math.max(2, (i?.steps ?? []).length))} defaultValue={(i?.steps ?? []).join("\n")} maxLength={8000} placeholder="Steps, one per line" aria-label="Steps" /></div></td>
       <td className="px-1 py-1 text-center">{n ? <input type="checkbox" name={p + "remove"} aria-label="Remove" className="mt-2.5" /> : null}</td>
     </tr>
   );
@@ -364,7 +373,7 @@ export function ChecklistTable({ jobId, list, staff, jobCrew, workCrew, planning
           <table className="w-full min-w-[40rem] table-fixed text-xs lg:min-w-0" data-plan-table>
             <colgroup><col className="w-7" /><col /><col className="w-[6.75rem]" /><col className="w-32" /><col className="w-[6.75rem]" /><col className="w-28" /><col /><col className="w-14" /></colgroup>
             <thead className="text-left text-muted">
-              <tr><th className="px-1">#</th><th className="px-1">What</th><th className="px-1">Section</th><th className="px-1 leading-tight">Dates<span className="block font-normal">from / to</span></th><th className="px-1 leading-tight">Times<span className="block font-normal">start / end</span></th><th className="px-1">Who</th><th className="px-1">Notes</th><th className="px-1 text-center">Remove</th></tr>
+              <tr><th className="px-1">#</th><th className="px-1">What</th><th className="px-1">Section</th><th className="px-1 leading-tight">Dates<span className="block font-normal">from / to</span></th><th className="px-1 leading-tight">Times<span className="block font-normal">start / end</span></th><th className="px-1">Who</th><th className="px-1">Notes / steps</th><th className="px-1 text-center">Remove</th></tr>
             </thead>
             {/* Keyed by what's saved: after a save the rows come back in order of their start date and time
                 (a new item moves to its place) and the blank rows are empty again. */}
@@ -374,7 +383,7 @@ export function ChecklistTable({ jobId, list, staff, jobCrew, workCrew, planning
             </tbody>
           </table>
         </div>
-        <p className="text-xs text-muted">Times are in 30-minute steps. Leave a time blank for &ldquo;any time that day&rdquo;. Changed dates stop following the job&apos;s start date. Notes show to the crew under the item.</p>
+        <p className="text-xs text-muted">Times are in 30-minute steps. Leave a time blank for &ldquo;any time that day&rdquo;. Changed dates stop following the job&apos;s start date. Notes show to the crew under the item; steps are the list they tick through before checking it off.</p>
       </ActionForm>
     </details>
   );

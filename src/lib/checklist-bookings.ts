@@ -27,6 +27,9 @@ export function itemKind(i: Pick<ChecklistItem, "label" | "section">): Kind {
   return "job_work";
 }
 
+/** A prep item that also covers the drive ("Prep and travel"): it runs until the crew arrives. */
+export const withTravel = (i: Pick<ChecklistItem, "label" | "section">) => itemKind(i) === "prep" && /\btravel\b/i.test(i.label);
+
 const mins = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3);
 const hm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 

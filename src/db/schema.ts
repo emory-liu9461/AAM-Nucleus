@@ -402,6 +402,8 @@ export const jobChecklistItems = pgTable(
     section: text("section").notNull().default("Work"),
     label: text("label").notNull(),
     detail: text("detail"), // the specifics: "Benjamin Moore Hale Navy HC-154, eggshell", "north wall of the living room only"
+    // The steps under the item (level 3): a list the crew goes through; all of them ticked before the item is checked off.
+    steps: text("steps").array().notNull().default(sql`'{}'::text[]`),
     position: integer("position").notNull().default(0),
     doneAt: timestamp("done_at", { withTimezone: true }),
     doneById: uuid("done_by_id").references(() => users.id, { onDelete: "set null" }),
@@ -454,7 +456,7 @@ export const jobCosts = pgTable(
 export type JobCost = typeof jobCosts.$inferSelect;
 
 export type ChecklistItem = typeof jobChecklistItems.$inferSelect;
-export type ChecklistTemplate = { section: string; label: string; detail?: string }[];
+export type ChecklistTemplate = { section: string; label: string; detail?: string; steps?: string[] }[];
 
 export const invoices = pgTable(
   "invoices",

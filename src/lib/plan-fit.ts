@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { addDays, businessTz, localDay } from "./calendar";
 import { dayToDate, jobQuote, planStart, workCrewIds } from "./checklist";
-import { itemKind, syncChecklistBookings } from "./checklist-bookings";
+import { itemKind, syncChecklistBookings, withTravel } from "./checklist-bookings";
 import { ON_SITE, kindOf, quoteDays } from "./quote-math";
 import { quoteSettings } from "./quotes";
 import type { Business, Job, Quote } from "@/db/schema";
@@ -70,7 +70,7 @@ export async function fitPlanToQuote(jobId: string, opts: { userId?: string | nu
     const kind = itemKind(i);
     let slot: { startDay: number; endDay: number; from: number | null; to: number | null };
     if (kind === "materials") slot = { startDay: 0, endDay: 0, from: pickup ? 15 * 60 : null, to: pickup ? clampDay(15 * 60 + pickup) : null };
-    else if (kind === "prep") slot = { startDay: 1, endDay: 1, from: prep ? clampDay(S - travel - prep) : null, to: prep ? clampDay(S - travel) : null };
+    else if (kind === "prep") slot = { startDay: 1, endDay: 1, from: prep ? clampDay(S - travel - prep) : null, to: prep ? clampDay(withTravel(i) ? S : S - travel) : null };
     else if (kind === "travel") slot = { startDay: 1, endDay: 1, from: travel ? clampDay(S - travel) : null, to: travel ? S : null };
     else if (i.section === "Prep" || i.section === "Materials") slot = { startDay: 1, endDay: 1, from: S, to: Math.min(E, S + 60) };
     else if (i.section === "Finish") slot = { startDay: D, endDay: D, from: Math.max(S, E - 90), to: E };
@@ -156,7 +156,7 @@ export async function fillMissingTimes(jobId: string) {
     const k = itemKind(i);
     let from: number, to: number;
     if (k === "travel") [from, to] = [S - travel, S];
-    else if (k === "prep") [from, to] = [S - travel - prep, S - travel];
+    else if (k === "prep") [from, to] = [S - travel - prep, withTravel(i) ? S : S - travel];
     else if (hasWork(d)) [from, to] = [S - travel - prep - pickup, S - travel - prep];
     else [from, to] = [15 * 60, 15 * 60 + pickup];
     await db.update(items).set({ startTime: hm(clampDay(from)), endTime: hm(clampDay(to)) }).where(eq(items.id, i.id));

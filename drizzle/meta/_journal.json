@@ -449,6 +449,13 @@
       "when": 1798472762526,
       "tag": "0063_third_party_role",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1798559162526,
+      "tag": "0064_checklist_steps",
+      "breakpoints": true
     }
   ]
 }

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { signOffItem } from "@/app/checklist-actions";
 import { uploadJobPhotos } from "./upload-photos";
 import { PhotoPicker } from "./PhotoPicker";
+import { clearSteps, stepsLeft } from "./StepChecks";
 
 /**
  * Check off one checklist item in three steps: a picture of the finished work (the phone's camera or
@@ -20,12 +21,19 @@ export function SignOffForm({ slug, jobId, itemId, label, at, done }: { slug: st
     const form = e.currentTarget;
     const data = new FormData(form);
     const files = photos.slice(0, 10);
+    // The item's steps (shown above it) all ticked first.
+    const steps = stepsLeft(itemId);
+    if (!done && steps.left.length) {
+      steps.left[0].focus();
+      return setState({ busy: false, error: `Tick the ${steps.left.length} step${steps.left.length === 1 ? "" : "s"} left on the list first.` });
+    }
     try {
       const ids = await uploadJobPhotos(slug, jobId, files, "signoff", (msg) => setState({ busy: true, msg }));
       setState({ busy: true, msg: "Signing off…" });
-      const r = await signOffItem(jobId, itemId, { finishedAt: String(data.get("finishedAt") ?? ""), photoIds: ids, note: String(data.get("note") ?? "") });
+      const r = await signOffItem(jobId, itemId, { finishedAt: String(data.get("finishedAt") ?? ""), photoIds: ids, note: String(data.get("note") ?? ""), stepsTicked: steps.ticked });
       if (r?.error) return setState({ busy: false, error: r.error });
       form.reset();
+      clearSteps(itemId);
       setPhotos([]);
       setState({ busy: false, ok: r?.ok });
       router.refresh();

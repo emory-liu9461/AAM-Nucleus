@@ -27,56 +27,76 @@ export const SECTION_COLORS: Record<string, string> = {
   Finish: "bg-emerald-500",
 };
 
-// Short titles; the how-to goes in the notes (the crew sees both).
-const PAINTING: ChecklistTemplate = [
-  { section: "Prep", label: "Confirm the scope", detail: "With the customer: exactly which walls, ceilings and trim are being painted" },
-  { section: "Prep", label: "Move furniture", detail: "To the middle of the room or out; take down art, curtains and wall plates" },
-  { section: "Prep", label: "Lay tarps", detail: "Drop cloths over every floor in the work area, edges taped down, no gaps or trip hazards" },
-  { section: "Prep", label: "Cover furniture", detail: "Furniture and fixtures covered with plastic" },
-  { section: "Prep", label: "Mask edges", detail: "Trim, windows, outlets and edges masked with tape" },
-  { section: "Materials", label: "Check the paint", detail: "Every can against the spec before opening: brand, colour name and code, sheen. Colour and sheen: (fill in, e.g. Benjamin Moore Hale Navy HC-154, eggshell)" },
-  { section: "Materials", label: "Box the paint", detail: "Mix cans of the same colour together so the colour is even" },
-  { section: "Scope", label: "Patch and sand", detail: "Fill holes and cracks, sand, clean, spot-prime patches" },
-  { section: "Scope", label: "Paint ceilings", detail: "Cut in the edges, then roll. Colour and sheen: (fill in)" },
-  { section: "Scope", label: "Walls: first coat", detail: "Cut in at ceiling, corners and trim, then roll" },
-  { section: "Scope", label: "Walls: second coat", detail: "Once the first is dry; check coverage" },
-  { section: "Scope", label: "Paint trim and doors", detail: "Light sand, then paint trim, doors and baseboards" },
-  { section: "Finish", label: "Touch up", detail: "Pull tape, touch up, check every wall in good light (no holidays, drips or lap marks)" },
-  { section: "Finish", label: "Put things back", detail: "Wall plates, hardware, art and furniture" },
-  { section: "Finish", label: "Clean up", detail: "Tarps and plastic removed, no paint on floors, brushes cleaned off-site" },
-  { section: "Finish", label: "After photos" },
-  { section: "Finish", label: "Final walkthrough", detail: "Walk the customer through the finished work; leave leftover paint labelled" },
-];
+/*
+ * Three levels: the section (Materials, Prep, Scope, Finish), one or two items in each that the crew
+ * checks off (a handful a day at most), and under each item its steps: a list they go through, every
+ * step ticked, before they can check the item off.
+ */
+type Steps = Record<(typeof SECTIONS)[number], string[]>;
 
-const CLEANING: ChecklistTemplate = [
-  { section: "Prep", label: "Confirm the areas", detail: "Rooms and areas included and any special requests, with the customer" },
-  { section: "Prep", label: "Note fragile items", detail: "Anything fragile, valuable or off-limits, before starting" },
-  { section: "Prep", label: "Check products", detail: "Right products for each surface (stone, wood, stainless); test in a hidden spot first" },
-  { section: "Scope", label: "Kitchen", detail: "Counters, sink, appliance fronts, stovetop, cabinet fronts, floor" },
-  { section: "Scope", label: "Bathrooms", detail: "Toilet, tub/shower, sink, mirrors, floor" },
-  { section: "Scope", label: "Living areas and bedrooms", detail: "Dust, vacuum, mop, make beds if asked" },
-  { section: "Finish", label: "Final check", detail: "Walk every room against this list; empty bins" },
-  { section: "Finish", label: "After photos" },
-  { section: "Finish", label: "Lock up", detail: "Lights off, doors locked, alarm set as instructed" },
-];
+const PAINTING: Steps = {
+  Materials: ["Check every can against the spec: brand, colour name and code, sheen", "Box cans of the same colour so the colour is even"],
+  Prep: ["Confirm the exact walls, ceilings and trim with the customer", "Move furniture to the middle or out; take down art, curtains and wall plates", "Drop cloths over every floor in the work area, edges taped", "Cover furniture and fixtures with plastic", "Mask trim, windows, outlets and edges"],
+  Scope: ["Patch, sand and spot-prime", "Ceilings: cut in, then roll", "Walls: first coat", "Walls: second coat, check coverage", "Trim, doors and baseboards"],
+  Finish: ["Pull tape and touch up; check every wall in good light (no holidays, drips or lap marks)", "Wall plates, hardware, art and furniture back", "Tarps and plastic out, no paint on floors", "After photos", "Walk the customer through; leave leftover paint labelled"],
+};
 
-const GENERAL: ChecklistTemplate = [
-  { section: "Prep", label: "Confirm the scope", detail: "Walk the job with the customer and confirm the exact scope" },
-  { section: "Prep", label: "Safety check", detail: "PPE, ladders checked, power or water off where needed" },
-  { section: "Prep", label: "Protect the area", detail: "Floors and furniture in the work area protected (tarps, runners, plastic)" },
-  { section: "Materials", label: "Check materials", detail: "Materials on site match the spec (model, size, colour, finish)" },
-  { section: "Finish", label: "Check the work", detail: "Against the scope and the customer's photos or drawings" },
-  { section: "Finish", label: "Clean up", detail: "Debris removed, area swept or vacuumed" },
-  { section: "Finish", label: "After photos" },
-  { section: "Finish", label: "Final walkthrough", detail: "Walk the customer through the finished work" },
-];
+const CLEANING: Steps = {
+  Materials: ["Right products for each surface (stone, wood, stainless)", "Supplies and equipment loaded"],
+  Prep: ["Confirm the rooms and any special requests with the customer", "Note anything fragile, valuable or off-limits", "Test products in a hidden spot first"],
+  Scope: ["Kitchen: counters, sink, appliance fronts, stovetop, cabinet fronts, floor", "Bathrooms: toilet, tub/shower, sink, mirrors, floor", "Living areas and bedrooms: dust, vacuum, mop"],
+  Finish: ["Walk every room against the list; empty bins", "After photos", "Lights off, doors locked, alarm set as instructed"],
+};
 
-/** The checklist a new job starts with: the business's own, or the default for its trade. */
+const GENERAL: Steps = {
+  Materials: ["Materials match the spec (model, size, colour, finish)", "Nothing missing for the first day"],
+  Prep: ["Walk the job with the customer and confirm the exact scope", "Safety: PPE, ladders checked, power or water off where needed", "Floors and furniture in the work area protected"],
+  Scope: ["Do the work as quoted", "Check it against the customer's photos or drawings"],
+  Finish: ["Debris removed, area swept or vacuumed", "After photos", "Walk the customer through the finished work"],
+};
+
+/** The item each section's steps go under, on a new job. */
+export const SECTION_ITEM: Record<(typeof SECTIONS)[number], string> = {
+  Materials: "Pick up materials",
+  Prep: "Prep and travel",
+  Scope: "Do the work",
+  Finish: "Finish and walkthrough",
+};
+
+/** The first steps of every "Prep and travel": getting there. */
+const TRAVEL_STEPS = ["Load the truck: materials, tools, drop cloths", "Travel to site and unload"];
+/** "Prep and travel" on the later days of a job. */
+export const DAY_PREP_STEPS = [...TRAVEL_STEPS, "Set up and protect the work area"];
+
+const asTemplate = (t: Steps): ChecklistTemplate => SECTIONS.map((s) => ({ section: s, label: SECTION_ITEM[s], steps: t[s] }));
+
+/**
+ * The checklist a new job starts with: the business's own, or the default for its trade. An older
+ * template with many small items per section is folded into one item per section, its items as steps.
+ */
 export function templateFor(b: Pick<Business, "trade" | "checklistTemplate">): ChecklistTemplate {
-  if (b.checklistTemplate?.length) return b.checklistTemplate.map((i) => ({ ...i, section: normSection(i.section) }));
-  if (/paint/i.test(b.trade)) return PAINTING;
-  if (/clean|maid|janitor/i.test(b.trade)) return CLEANING;
-  return GENERAL;
+  if (b.checklistTemplate?.length) return condense(b.checklistTemplate.map((i) => ({ ...i, section: normSection(i.section) })));
+  if (/paint/i.test(b.trade)) return asTemplate(PAINTING);
+  if (/clean|maid|janitor/i.test(b.trade)) return asTemplate(CLEANING);
+  return asTemplate(GENERAL);
+}
+
+/** One item per section for rows without steps (their labels become its steps); rows with steps stay. */
+export function condense(tpl: ChecklistTemplate): ChecklistTemplate {
+  const out: ChecklistTemplate = [];
+  for (const s of SECTIONS) {
+    const rows = tpl.filter((r) => r.section === s);
+    const own = rows.filter((r) => r.steps?.length);
+    const loose = rows.filter((r) => !r.steps?.length).map((r) => (r.detail ? `${r.label}: ${r.detail}` : r.label).slice(0, 300));
+    if (own.length) { out.push(...own.map((r) => ({ ...r }))); if (loose.length) out[out.length - own.length].steps = [...own[0].steps!, ...loose]; }
+    else if (loose.length) out.push({ section: s, label: SECTION_ITEM[s], steps: loose });
+  }
+  return out;
+}
+
+/** Steps from a free-text box: one per line, bullets and numbers dropped. */
+export function parseSteps(text: string) {
+  return text.split(/\r?\n/).map((l) => l.replace(/^\s*([-*•·☐✓]|\d+[.)])\s*/, "").trim().slice(0, 300)).filter(Boolean).slice(0, 25);
 }
 
 /**
@@ -93,7 +113,7 @@ export const isBroadTask = (label: string) => BROAD_TASK.test(label.trim());
  */
 export function suggestedScope(b: Pick<Business, "trade" | "checklistTemplate">, items: { labour?: { description?: string | null; kind?: string | null }[] } | null) {
   const own = (items?.labour ?? []).filter((l) => ON_SITE.includes(kindOf(l as never))).map((l) => l.description?.trim() ?? "").filter((d) => d && !isBroadTask(d));
-  const lines = own.length ? own : templateFor(b).filter((t) => t.section === "Scope").map((t) => t.label);
+  const lines = own.length ? own : templateFor(b).filter((t) => t.section === "Scope").flatMap((t) => t.steps?.length ? t.steps : [t.label]);
   return [...new Set(lines)].map((l) => `- ${l}`).join("\n");
 }
 
@@ -178,19 +198,19 @@ export async function suggestedTimeline(job: Pick<Job, "id" | "leadId" | "name">
   const estimate = told ? Math.min(30, told) : personHours ? Math.min(30, Math.max(1, Math.ceil(personHours / (crew * 8)))) : 1;
   // The job's booked dates win; the quote's labour is only the estimate for a job not booked yet.
   const days = jobSpan({ startDate: job.startDate ?? null, endDate: job.endDate ?? null }) ?? estimate;
-  const mats = (q?.items.materials ?? []).filter((m) => m.name).slice(0, 10).map((m) => `${m.qty ? `${m.qty} ${m.unit ?? ""} ` : ""}${m.name}`.replace(/\s+/g, " ").trim());
+  const mats = (q?.items.materials ?? []).filter((m) => m.name).slice(0, 15).map((m) => `${m.qty ? `${m.qty} ${m.unit ?? ""} ` : ""}${m.name}`.replace(/\s+/g, " ").trim());
   const what = job.name.split(" – ")[0];
+  // One item per section, each with its steps (the template's and the job's own are added when the list is made).
   const rows: (ChecklistTemplate[number] & Slot)[] = [
-    { section: "Materials", label: "Pick up materials", detail: mats.length ? mats.join(", ") : undefined, startDay: 0, endDay: 0, startTime: "15:00", endTime: "16:00" },
-    { section: "Prep", label: "Load the truck", detail: "Materials, tools, drop cloths", startDay: 1, endDay: 1, startTime: "07:30", endTime: "08:00" },
-    { section: "Prep", label: "Travel to site", detail: "Drive to the job and unload", startDay: 1, endDay: 1, startTime: "08:00", endTime: "08:30" },
+    { section: "Materials", label: SECTION_ITEM.Materials, steps: mats, startDay: 0, endDay: 0, startTime: "15:00", endTime: "16:00" },
+    { section: "Prep", label: SECTION_ITEM.Prep, steps: [...TRAVEL_STEPS], startDay: 1, endDay: 1, startTime: "07:30", endTime: "08:30" },
     {
       section: "Scope",
       label: `Work: ${what}`,
       detail: personHours ? `${Math.round(personHours * 2) / 2} crew hours of work: about ${estimate} day${estimate === 1 ? "" : "s"} for a crew of ${crew}` : undefined,
       ...slotFor("Scope", days),
     },
-    { section: "Finish", label: "Final walkthrough", detail: "Touch-ups, clean up and walk the customer through the work", ...slotFor("Finish", days) },
+    { section: "Finish", label: SECTION_ITEM.Finish, ...slotFor("Finish", days) },
   ];
   return rows;
 }
@@ -404,7 +424,7 @@ export async function addSuggestedTimeline(job: Pick<Job, "id" | "leadId" | "nam
   const [{ top }] = await db.select({ top: sql<number>`coalesce(max(${items.position}), 0)::int` }).from(items).where(eq(items.jobId, job.id));
   return db
     .insert(items)
-    .values(rows.map((r, i) => ({ jobId: job.id, section: r.section, label: r.label, detail: r.detail ?? null, startDay: r.startDay, endDay: r.endDay, startTime: r.startTime, endTime: r.endTime, startDate: dayToDate(start, r.startDay), dueDate: dayToDate(start, r.endDay), position: top + 5 + i })))
+    .values(rows.map((r, i) => ({ jobId: job.id, section: r.section, label: r.label, detail: r.detail ?? null, steps: r.steps ?? [], startDay: r.startDay, endDay: r.endDay, startTime: r.startTime, endTime: r.endTime, startDate: dayToDate(start, r.startDay), dueDate: dayToDate(start, r.endDay), position: top + 5 + i })))
     .returning();
 }
 
@@ -427,15 +447,8 @@ export async function checklistFor(job: Pick<Job, "id" | "leadId" | "businessId"
   const [b] = await db.select().from(schema.businesses).where(eq(schema.businesses.id, job.businessId));
   if (!b) return [];
   const tpl = templateFor(b);
-  const scope = await scopeLines(job);
+  const scope = (await scopeLines(job)).map((l) => l.label);
   const [full] = await db.select().from(schema.jobs).where(eq(schema.jobs.id, job.id));
-  const rows: ChecklistTemplate = [];
-  for (const s of SECTIONS) {
-    rows.push(...tpl.filter((t) => t.section === s));
-    if (s === "Scope") rows.push(...scope.map((x) => ({ section: "Scope", ...x })));
-  }
-  rows.push(...tpl.filter((t) => !(SECTIONS as readonly string[]).includes(t.section)));
-  if (!rows.length) return [];
   // Two requests opening a new job at once: only the first one's insert should stick.
   let fresh = false;
   const made = await db.transaction(async (tx) => {
@@ -443,19 +456,25 @@ export async function checklistFor(job: Pick<Job, "id" | "leadId" | "businessId"
     const again = await tx.select().from(items).where(eq(items.jobId, job.id));
     if (again.length) return planOrder(again);
     fresh = true;
-    // The suggested timeline goes first in each section (it's what happens when).
     const start = planStart(full, localDay(new Date(), businessTz(b)));
-    // "Work: <job>" is only a placeholder for when there's nothing more specific to do.
-    const hasScope = rows.some((r) => r.section === "Scope");
-    const timeline = (await suggestedTimeline(full)).filter((r) => !(hasScope && r.section === "Scope" && r.label.startsWith("Work: ")));
-    const order = (sec: string) => (SECTIONS as readonly string[]).indexOf(sec) * 1000;
+    // The timeline's item in each section takes that section's steps: the template's, and for the
+    // work, the exact scope from the quote and change orders (else the template's work steps).
+    const timeline = await suggestedTimeline(full);
     const days = planDays(timeline);
     const at = (r: Slot) => ({ ...r, startDate: dayToDate(start, r.startDay), dueDate: dayToDate(start, r.endDay) });
-    // Every item goes on the timeline (Prep the first morning, Finish the last afternoon…), so the list and the Gantt chart match.
+    const order = (sec: string) => (SECTIONS as readonly string[]).indexOf(sec) * 1000;
+    const rows: (ChecklistTemplate[number] & Slot)[] = [];
+    for (const s of SECTIONS) {
+      const own = tpl.filter((t) => t.section === s);
+      const steps = s === "Scope" && scope.length ? scope : own[0]?.steps ?? [];
+      const base = timeline.filter((r) => r.section === s);
+      if (base.length) base[0].steps = [...new Set([...(base[0].steps ?? []), ...steps])].slice(0, 25);
+      else if (own[0]) rows.push({ ...own[0], steps, ...slotFor(s, days) });
+      rows.push(...base, ...own.slice(1).map((t) => ({ ...t, ...slotFor(s, days) })));
+    }
     const all = [
       ...(full.crewInstructions?.trim() ? [{ jobId: job.id, section: "Prep", label: "Instructions from the office", detail: full.crewInstructions.trim(), position: -1000 }] : []),
-      ...timeline.map((r, i) => ({ jobId: job.id, section: r.section, label: r.label, detail: r.detail ?? null, ...at(r), position: order(r.section) + i })),
-      ...rows.map((r, i) => ({ jobId: job.id, section: r.section, label: r.label, detail: r.detail ?? null, ...at(slotFor(r.section, days)), position: order(r.section) + 100 + i * 10 })),
+      ...rows.map((r, i) => ({ jobId: job.id, section: r.section, label: r.label, detail: r.detail ?? null, steps: r.steps ?? [], ...at(r), position: order(r.section) + i })),
     ];
     const made = await tx.insert(items).values(all).returning();
     // The checklist is the crew's instructions now.
