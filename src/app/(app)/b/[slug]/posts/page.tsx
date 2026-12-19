@@ -7,6 +7,10 @@ import { requireBusinessPage } from "@/lib/session";
 import { businessTz } from "@/lib/calendar";
 import { metaSettings } from "@/lib/meta";
 import { connectedNetworks, networkLabel, postIdeas, postsFor, thumbUrl } from "@/lib/social-posts";
+import { bufferChannels, bufferSettings } from "@/lib/buffer";
+import { plannerAvailable } from "@/lib/post-agent";
+import { planPostsNow } from "@/app/buffer-actions";
+import { ActionForm } from "@/components/ActionForm";
 import { fmtDate } from "@/lib/format";
 import { logoFor } from "@/lib/site-defaults";
 
@@ -40,6 +44,7 @@ export default async function PostsPage({ params, searchParams }: { params: Prom
             <span className={`pill ${nets.facebook ? "bg-good/15 text-good" : "bg-bg text-muted"}`}>Facebook{nets.facebook ? `: ${ms.pageName}` : ": not connected"}</span>
             <span className={`pill ${nets.instagram ? "bg-good/15 text-good" : "bg-bg text-muted"}`}>Instagram{nets.instagram ? `: @${ms.igUsername ?? "linked"}` : ": not connected"}</span>
             <span className="pill bg-bg text-muted">Google Business: copy and paste</span>
+            <span className={`pill ${nets.buffer ? "bg-good/15 text-good" : "bg-bg text-muted"}`}>Buffer{nets.buffer ? `: ${bufferChannels(b).map((c) => c.name).join(", ")}` : ": not connected"}</span>
           </div>
           {!nets.facebook && <p className="mt-2 text-xs text-muted">{user.role === "owner" ? <>Connect Facebook and Instagram in <Link className="text-accent hover:underline" href={`/b/${b.slug}/settings#meta`}>Settings → Facebook &amp; Instagram</Link>. Until then, every post can be copied and shared by hand.</> : "An owner can connect Facebook and Instagram in Settings. Until then, every post can be copied and shared by hand."}</p>}
         </div>
@@ -48,6 +53,17 @@ export default async function PostsPage({ params, searchParams }: { params: Prom
           <form action={newPost.bind(null, b.slug, null)}><button className="btn">+ New post</button></form>
         </div>
       </section>
+
+      {nets.buffer && plannerAvailable() && (
+        <section className="card flex flex-wrap items-start justify-between gap-3" data-planner>
+          <div className="min-w-0 flex-1 text-sm">
+            <h2 className="font-semibold">Weekly post planner</h2>
+            <p className="text-muted">Claude drafts posts from finished jobs (approve them below) and saves short-video ideas to Buffer&apos;s Ideas board.{bufferSettings(b).weekly ? " Runs every week." : " Turn on weekly runs in Settings → Buffer."}</p>
+            {bufferSettings(b).lastSummary && <p className="mt-2 whitespace-pre-line rounded-lg bg-bg p-2 text-xs">{bufferSettings(b).lastSummary}</p>}
+          </div>
+          <ActionForm action={planPostsNow.bind(null, b.slug)} submit="Plan posts now" pendingText="Claude is planning…" buttonClassName="btn-ghost">{null}</ActionForm>
+        </section>
+      )}
 
       {ideas.length > 0 && (
         <section className="card space-y-3">

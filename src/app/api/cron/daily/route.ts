@@ -7,6 +7,7 @@ import { sendReminders, sendStartedMessages } from "@/lib/workflow";
 import { advanceStartedJobs } from "@/lib/jobs";
 import { publishDuePosts } from "@/lib/social-posts";
 import { runMarketingAll } from "@/lib/marketing";
+import { planWeeksDue } from "@/lib/post-agent";
 import { appBase } from "@/lib/twilio";
 import { photoCleanupDaily } from "@/lib/photo-archive";
 import { localDay } from "@/lib/calendar";
@@ -29,7 +30,9 @@ export async function GET(req: Request) {
   const socialPosts = await publishDuePosts(appBase(req.headers));
   // Marketing autopilot: post drafts, reviews, referral reminders, quote follow-ups, win-backs, monthly summary.
   const marketing = await runMarketingAll(appBase(req.headers)).catch((e) => ({ error: String(e) }));
+  // Weekly post planner (Claude + Buffer) for businesses that switched it on.
+  const planner = await planWeeksDue().catch((e) => ({ error: String(e) }));
   // Old photos: reminders 30 and 7 days before the yearly clean-up, and the clean-up on its day.
   const photos = await photoCleanupDaily(localDay(new Date(), "America/Toronto")).catch((e) => ({ error: String(e) }));
-  return Response.json({ ok: true, social, reviews, customerReminders, jobsStarted, startedMessages, socialPosts, marketing, photos });
+  return Response.json({ ok: true, social, reviews, customerReminders, jobsStarted, startedMessages, socialPosts, marketing, planner, photos });
 }

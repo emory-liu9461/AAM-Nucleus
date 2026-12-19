@@ -40,7 +40,7 @@ export async function postAction(slug: string, id: string, form: FormData) {
   const locked = post.status === "published" || post.status === "publishing" || (post.status === "scheduled" && act !== "draft");
 
   if (act === "delete") {
-    if (post.status === "published" || Object.values(post.results).some((r) => r?.id)) redirect(back(slug, id, { err: "This post is already on Facebook/Instagram. Delete it there; it stays here as a record." }));
+    if (post.status === "published" || Object.values(post.results).some((r) => r?.id)) redirect(back(slug, id, { err: "This post has already gone out (or is in Buffer's queue). Delete it there; it stays here as a record." }));
     await db.delete(socialPosts).where(eq(socialPosts.id, post.id));
     revalidatePath(`/b/${slug}/posts`);
     redirect(`/b/${slug}/posts?msg=${encodeURIComponent("Post deleted.")}`);
@@ -52,7 +52,7 @@ export async function postAction(slug: string, id: string, form: FormData) {
     caption = String(form.get("caption") ?? "").replace(/\r\n/g, "\n").trim().slice(0, 2200);
     photos = form.getAll("photo").map(String).filter((v) => /^(job|site):[0-9a-f-]{36}$/.test(v)).slice(0, 10)
       .map((v) => ({ source: v.slice(0, v.indexOf(":")) as SocialPhoto["source"], id: v.slice(v.indexOf(":") + 1) }));
-    networks = form.getAll("network").map(String).filter((n): n is SocialNetwork => n === "facebook" || n === "instagram" || n === "google");
+    networks = form.getAll("network").map(String).filter((n): n is SocialNetwork => n === "facebook" || n === "instagram" || n === "google" || n === "buffer");
     const when = String(form.get("when") ?? "");
     scheduledAt = null;
     if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(when)) {
@@ -81,6 +81,7 @@ export async function postAction(slug: string, id: string, form: FormData) {
     const nets = connectedNetworks(b);
     if (networks.includes("facebook") && !nets.facebook) return "Facebook isn't connected (Settings → Facebook & Instagram). Untick it, or copy the post and share it yourself.";
     if (networks.includes("instagram") && !nets.instagram) return "No Instagram account is linked to the Facebook Page. Untick it, or copy the post and share it yourself.";
+    if (networks.includes("buffer") && !nets.buffer) return "Buffer isn't connected, or no channel is chosen (Settings → Buffer).";
     return null;
   };
 

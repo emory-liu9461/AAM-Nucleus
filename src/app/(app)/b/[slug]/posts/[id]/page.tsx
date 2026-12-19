@@ -12,6 +12,7 @@ import { requireBusinessPage } from "@/lib/session";
 import { businessTz } from "@/lib/calendar";
 import { metaSettings } from "@/lib/meta";
 import { NETWORKS, connectedNetworks, postPhotoUrl, thumbUrl } from "@/lib/social-posts";
+import { bufferChannels } from "@/lib/buffer";
 import { appBase } from "@/lib/twilio";
 import { logoUrl } from "@/lib/site-defaults";
 
@@ -74,7 +75,7 @@ export default async function PostEditor({ params, searchParams }: { params: Pro
           {Object.entries(p.results).map(([n, r]) => r && (
             <div key={n}>
               <strong>{NETWORKS.find((x) => x.key === n)?.label ?? n}:</strong>{" "}
-              {r.error ? <span className="text-bad">{r.error}</span> : r.scheduled ? <span>scheduled with Facebook for {p.scheduledAt ? nice(p.scheduledAt) : "later"}</span> : r.url ? <a className="text-accent hover:underline" href={r.url} target="_blank" rel="noreferrer">view the post ↗</a> : "posted"}
+              {r.error ? <span className="text-bad">{r.error}</span> : r.note ? <span>{r.note}. <a className="text-accent hover:underline" href={r.url} target="_blank" rel="noreferrer">open Buffer ↗</a></span> : r.scheduled ? <span>scheduled with Facebook for {p.scheduledAt ? nice(p.scheduledAt) : "later"}</span> : r.url ? <a className="text-accent hover:underline" href={r.url} target="_blank" rel="noreferrer">view the post ↗</a> : "posted"}
             </div>
           ))}
         </section>
@@ -130,6 +131,7 @@ export default async function PostEditor({ params, searchParams }: { params: Pro
                     <span className="block text-xs text-muted">
                       {n.key === "facebook" ? (nets.facebook ? `Posts to ${ms.pageName}` : "Not connected (Settings → Facebook & Instagram)")
                         : n.key === "instagram" ? (nets.instagram ? `Posts to @${ms.igUsername ?? "your account"}` : "Link an Instagram professional account to the Facebook Page")
+                        : n.key === "buffer" ? (nets.buffer ? `Queues it on ${bufferChannels(b).map((c) => c.name).join(", ")} (at the time below, or Buffer's next slot)` : "Not connected (Settings → Buffer)")
                         : "Copy and paste below (Google doesn't allow automatic posting without approval)"}
                     </span>
                   </span>

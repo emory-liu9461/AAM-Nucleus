@@ -192,6 +192,8 @@ export const businesses = pgTable("businesses", {
   paymentSettings: jsonb("payment_settings").$type<PaymentSettings>(),
   // Marketing autopilot: which automations run, and their messages.
   marketingSettings: jsonb("marketing_settings").$type<MarketingSettings>(),
+  // Buffer (social scheduling) account this business sends posts to, and the weekly Claude post planner.
+  bufferSettings: jsonb("buffer_settings").$type<BufferSettings>(),
   // Sales tax added to invoices (e.g. "HST", "13").
   taxLabel: text("tax_label"),
   taxRate: text("tax_rate"),
@@ -1190,9 +1192,23 @@ export type MetaSettings = {
   connectedAt?: string;
 };
 
-export type SocialNetwork = "facebook" | "instagram" | "google";
+export type BufferSettings = {
+  apiKey?: string; // sealed (src/lib/secret-box.ts)
+  organizationId?: string;
+  organizationName?: string;
+  timezone?: string;
+  channels?: { id: string; service: string; name: string }[]; // every channel in the Buffer organization
+  channelIds?: string[]; // the ones Nucleus sends posts to
+  weekly?: boolean; // Claude plans posts once a week
+  perWeek?: number; // posts to plan each week (1–7)
+  lastRunAt?: string; // ISO
+  lastSummary?: string;
+  connectedAt?: string;
+};
+
+export type SocialNetwork = "facebook" | "instagram" | "google" | "buffer";
 export type SocialPhoto = { source: "job" | "site"; id: string };
-export type SocialResult = { id?: string; url?: string; error?: string; at?: string; scheduled?: boolean };
+export type SocialResult = { id?: string; url?: string; error?: string; at?: string; scheduled?: boolean; note?: string };
 
 /** A social media post: drafted in Nucleus, approved, then published to Facebook/Instagram or copied to Google. */
 export const socialPosts = pgTable(

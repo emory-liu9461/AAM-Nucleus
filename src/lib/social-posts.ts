@@ -6,6 +6,7 @@ import { MetaError, metaConnected, metaSettings, publishFacebook, publishInstagr
 import { publicSite } from "@/lib/site-defaults";
 import { aiProvider } from "@/lib/ai-provider";
 import { deepseekTurn } from "@/lib/deepseek";
+import { bufferReady, sendToBuffer } from "@/lib/buffer";
 
 /*
  * Social posts: drafted in Nucleus (photos from jobs or the website gallery, caption written by AI and
@@ -18,6 +19,7 @@ export const NETWORKS: { key: SocialNetwork; label: string; auto: boolean }[] = 
   { key: "facebook", label: "Facebook", auto: true },
   { key: "instagram", label: "Instagram", auto: true },
   { key: "google", label: "Google Business Profile", auto: false },
+  { key: "buffer", label: "Buffer queue", auto: true },
 ];
 export const networkLabel = (n: string) => NETWORKS.find((x) => x.key === n)?.label ?? n;
 
@@ -38,7 +40,7 @@ export async function loadPhoto(businessId: string, p: SocialPhoto) {
 /** Which networks this business can publish to automatically. */
 export function connectedNetworks(b: Business) {
   const s = metaSettings(b);
-  return { facebook: metaConnected(b), instagram: metaConnected(b) && Boolean(s.igUserId), google: false };
+  return { facebook: metaConnected(b), instagram: metaConnected(b) && Boolean(s.igUserId), google: false, buffer: bufferReady(b) };
 }
 
 /* ---------------- AI caption ---------------- */
@@ -131,6 +133,9 @@ export async function publishPost(post: SocialPost, b: Business, base: string, o
         if (!due) continue; // goes out when it's due
         const r = await publishInstagram(b, caption, urls);
         results.instagram = { id: r.id, url: r.url, at };
+      } else if (net === "buffer") {
+        // Buffer keeps its own queue and schedule: hand it over once, with the chosen time if there is one.
+        results.buffer = await sendToBuffer(b, { ...post, caption }, urls);
       }
     } catch (e) {
       results[net] = { error: e instanceof MetaError || e instanceof Error ? e.message : "Couldn't publish.", at };
@@ -205,7 +210,10 @@ export async function draftJobPost(b: Business, jobId: string, opts: { userId?: 
   const photos: SocialPhoto[] = ids.map((id) => ({ source: "job" as const, id }));
   const caption = opts.caption ?? (await draftCaption(b, { jobName: m.job.name, notes: m.notes, city: null, photoCount: photos.length }));
   const nets = connectedNetworks(b);
-  const networks: SocialNetwork[] = [...(nets.facebook ? ["facebook" as const] : []), ...(nets.instagram && photos.length ? ["instagram" as const] : []), "google"];
+  // With Buffer connected, posts go through its queue (which covers Facebook and Instagram there too).
+  const networks: SocialNetwork[] = nets.buffer
+    ? ["buffer"]
+    : [...(nets.facebook ? ["facebook" as const] : []), ...(nets.instagram && photos.length ? ["instagram" as const] : []), "google"];
   const [p] = await db
     .insert(socialPosts)
     .values({ businessId: b.id, jobId: m.job.id, caption, photos, networks, token: randomBytes(16).toString("hex"), createdById: opts.userId ?? null, origin: opts.origin ?? null })

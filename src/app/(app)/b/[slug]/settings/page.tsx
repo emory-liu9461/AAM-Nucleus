@@ -18,6 +18,9 @@ import { PAYMENT_PRESETS } from "@/lib/quote-math";
 import { quoteSettings } from "@/lib/quotes";
 import { connectMetaPage, disconnectMeta, forgetMetaToken, saveMetaToken } from "@/app/meta-actions";
 import { listPages, metaSettings, metaUserToken, type PageOption } from "@/lib/meta";
+import { connectBuffer, disconnectBuffer, planPostsNow, saveBufferSettings } from "@/app/buffer-actions";
+import { bufferKey, bufferSettings, serviceLabel } from "@/lib/buffer";
+import { plannerAvailable } from "@/lib/post-agent";
 
 // Common sales tax on contractor services by province (combined rate). Confirm with your accountant.
 const TAX_PRESETS: [string, string][] = [
@@ -57,6 +60,8 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
     }
   }
   const metaHook = `${appBase(await headers())}/api/meta/webhook`;
+  const bs = bufferSettings(b);
+  const bufferOn = Boolean(bufferKey(b) && bs.organizationId);
 
   return (
     <div className="max-w-2xl space-y-6">
@@ -248,6 +253,55 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
                 <form action={forgetMetaToken.bind(null, b.slug)}><button className="text-xs hover:text-bad">Remove the saved token (to paste a new one)</button></form>
               </div>
             </details>
+          </>
+        )}
+      </section>
+
+      <section className="card space-y-3" id="buffer">
+        <div>
+          <div className="card-title mb-1">Buffer and the weekly post planner</div>
+          <p className="text-sm text-muted">Send approved posts to your <a className="text-accent hover:underline" href="https://buffer.com" target="_blank" rel="noreferrer">Buffer</a> queue (Facebook, Instagram, TikTok, Google Business and more, at Buffer&apos;s best times). Once a week Claude plans posts: it drafts posts from finished jobs for you to approve here, and saves short-video ideas (shot list, caption, sound) to Buffer&apos;s Ideas board for the crew to film. Nothing is published until you approve it.</p>
+        </div>
+        {!bufferOn ? (
+          <ActionForm action={connectBuffer.bind(null, b.slug)} submit="Connect Buffer" pendingText="Checking…" className="space-y-3">
+            <ol className="list-decimal space-y-1 pl-5 text-sm text-muted">
+              <li>In Buffer, connect this business&apos;s Facebook Page, Instagram, TikTok or Google Business Profile.</li>
+              <li>Open <a className="text-accent hover:underline" href="https://publish.buffer.com/settings/api" target="_blank" rel="noreferrer">publish.buffer.com/settings/api</a> and press <strong>+ Generate API Key</strong>.</li>
+              <li>Paste it here. It&apos;s stored encrypted and only used for this business.</li>
+            </ol>
+            <label className="field">Buffer API key<input className="input font-mono" name="apiKey" type="password" autoComplete="off" /></label>
+          </ActionForm>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-good/10 p-3 text-sm">
+              <span>✓ Connected to Buffer: <strong>{bs.organizationName}</strong></span>
+              <form action={disconnectBuffer.bind(null, b.slug)}><button className="text-xs text-muted hover:text-bad">Disconnect</button></form>
+            </div>
+            <ActionForm action={saveBufferSettings.bind(null, b.slug)} submit="Save Buffer settings" className="space-y-3">
+              <fieldset className="space-y-1.5 text-sm">
+                <legend className="mb-1 font-medium">Send approved posts to</legend>
+                {(bs.channels ?? []).length === 0 && <p className="text-muted">No channels in Buffer yet. Connect one there, then press Save to refresh.</p>}
+                {(bs.channels ?? []).map((c) => (
+                  <label key={c.id} className="flex items-center gap-2" data-buffer-channel={c.service}>
+                    <input type="checkbox" name="channel" value={c.id} defaultChecked={bs.channelIds?.includes(c.id)} />
+                    <span>{c.name} <span className="text-muted">· {serviceLabel(c.service)}</span></span>
+                  </label>
+                ))}
+              </fieldset>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="weekly" defaultChecked={Boolean(bs.weekly)} disabled={!plannerAvailable()} /> Plan posts with Claude every week</label>
+              <label className="field max-w-48">Posts to plan each week<input className="input" name="perWeek" type="number" min={1} max={7} defaultValue={bs.perWeek ?? 3} /></label>
+              {!plannerAvailable() && <p className="text-xs text-muted">The planner needs Claude: set ANTHROPIC_API_KEY in Vercel.</p>}
+            </ActionForm>
+            {plannerAvailable() && (
+              <ActionForm action={planPostsNow.bind(null, b.slug)} submit="Plan this week's posts now" pendingText="Claude is planning… (about a minute)" buttonClassName="btn-ghost" className="space-y-2">
+                {bs.lastRunAt && (
+                  <div className="rounded-lg bg-bg p-3 text-sm" data-last-plan>
+                    <div className="text-xs text-muted">Last plan: {new Date(bs.lastRunAt).toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short" })}</div>
+                    <p className="whitespace-pre-line">{bs.lastSummary}</p>
+                  </div>
+                )}
+              </ActionForm>
+            )}
           </>
         )}
       </section>
