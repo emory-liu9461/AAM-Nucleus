@@ -28,6 +28,10 @@ export function ReviewForm({ token, color, name, business, done }: { token: stri
         ))}
       </div>
       <textarea name="comment" className="input min-h-28 w-full" maxLength={2000} placeholder="What went well? Anything we could do better?" />
+      <label className="flex items-start gap-2 text-sm text-muted">
+        <input type="checkbox" name="share" defaultChecked className="mt-0.5 h-4 w-4 shrink-0" data-review-share />
+        <span>{business} may share my review on its website and social media (first name and last initial only).</span>
+      </label>
       {state?.error && <p className="text-sm text-bad">{state.error}</p>}
       <button className="btn w-full" style={{ background: color }} disabled={pending}>{pending ? "Sending…" : "Send my review"}</button>
     </form>

@@ -789,7 +789,7 @@ export async function updateAlertSettings(slug: string, _: { error?: string; ok?
   const alertSettings: AlertSettings = {
     phones: phones as string[], emails,
     newLead: form.get("newLead") === "on", booking: form.get("booking") === "on",
-    voicemail: form.get("voicemail") === "on", needsReply: form.get("needsReply") === "on",
+    voicemail: form.get("voicemail") === "on", needsReply: form.get("needsReply") === "on", marketing: form.get("marketing") === "on",
   };
   await db.update(businesses).set({ alertSettings }).where(eq(businesses.id, b.id));
   revalidatePath(`/b/${slug}/settings`);

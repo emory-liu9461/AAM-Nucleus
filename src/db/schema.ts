@@ -190,6 +190,8 @@ export const businesses = pgTable("businesses", {
   metaSettings: jsonb("meta_settings").$type<MetaSettings>(),
   // Online payments: Stripe keys (encrypted) and e-Transfer instructions.
   paymentSettings: jsonb("payment_settings").$type<PaymentSettings>(),
+  // Marketing autopilot: which automations run, and their messages.
+  marketingSettings: jsonb("marketing_settings").$type<MarketingSettings>(),
   // Sales tax added to invoices (e.g. "HST", "13").
   taxLabel: text("tax_label"),
   taxRate: text("tax_rate"),
@@ -317,6 +319,8 @@ export const jobs = pgTable(
     paidById: uuid("paid_by_id").references(() => users.id, { onDelete: "set null" }),
     paidManually: boolean("paid_manually").notNull().default(false),
     closedAt: timestamp("closed_at", { withTimezone: true }),
+    referralNudgedAt: timestamp("referral_nudged_at", { withTimezone: true }), // marketing: referral reminder sent
+    winbackSentAt: timestamp("winback_sent_at", { withTimezone: true }), // marketing: "time for the next one?" offer sent
     contractValue: integer("contract_value").notNull().default(0),
     estimatedCost: integer("estimated_cost").notNull().default(0),
     actualCost: integer("actual_cost").notNull().default(0),
@@ -783,6 +787,8 @@ export const quotes = pgTable(
     viewedAt: timestamp("viewed_at", { withTimezone: true }),
     acceptedAt: timestamp("accepted_at", { withTimezone: true }),
     declinedAt: timestamp("declined_at", { withTimezone: true }),
+    followUps: integer("follow_ups").notNull().default(0), // marketing: follow-ups sent (day 3, 10, 30)
+    followUpAt: timestamp("follow_up_at", { withTimezone: true }),
     jobId: uuid("job_id").references(() => jobs.id, { onDelete: "set null" }),
     // A new price for a job that's already booked: the job's contract changes only once a
     // manager approves it and the customer accepts it.
@@ -993,6 +999,8 @@ export const reviewRequests = pgTable(
     rating: integer("rating"),
     comment: text("comment"),
     ratedAt: timestamp("rated_at", { withTimezone: true }),
+    shareOk: boolean("share_ok").notNull().default(false), // the customer agreed we can share it (first name only)
+    reusedAt: timestamp("reused_at", { withTimezone: true }), // added to the website and drafted as a post
   },
   (t) => [index("review_requests_business_idx").on(t.businessId, t.sentAt), uniqueIndex("review_requests_job").on(t.jobId)],
 );
@@ -1105,6 +1113,7 @@ export type AlertSettings = {
   booking?: boolean;
   voicemail?: boolean;
   needsReply?: boolean; // a text/email the AI isn't answering (paused, off or handed off)
+  marketing?: boolean; // the marketing autopilot: a post ready to approve, a poor review
 };
 
 export type ReferralSettings = {
@@ -1112,6 +1121,20 @@ export type ReferralSettings = {
   kind?: "percent" | "amount";
   value?: number; // percent, or dollars
   message?: string; // the thank-you sent when a referral becomes a job: {name} {business} {referred} {reward}
+};
+
+export type MarketingSettings = {
+  posts?: boolean; // finished job with photos → a post drafted for approval
+  reviews?: boolean; // shareable 4–5 star review → website + post draft; 1–3 stars → alert
+  referral?: boolean; // 30 days after a job → referral reminder text
+  followUps?: boolean; // sent quote with no answer → text day 3, email day 10, text day 30
+  winback?: boolean; // ~11 months after a job → offer text
+  summary?: boolean; // monthly marketing summary email to the alert list
+  referralMessage?: string;
+  winbackMessage?: string;
+  followUpMessages?: [string?, string?, string?];
+  since?: string; // ISO: when the autopilot was first turned on (nothing older is followed up)
+  summaryMonth?: string; // "2026-11": the last month summarised
 };
 
 export type ReviewSettings = {
@@ -1191,6 +1214,7 @@ export const socialPosts = pgTable(
     createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
     approvedById: uuid("approved_by_id").references(() => users.id, { onDelete: "set null" }),
     approvedAt: timestamp("approved_at", { withTimezone: true }),
+    origin: text("origin"), // made by the marketing autopilot: "job" | "review"
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

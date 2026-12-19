@@ -22,7 +22,7 @@ export async function submitReview(token: string, _: ReviewState, form: FormData
     .where(eq(schema.reviewRequests.token, token));
   if (!row) return { error: "This review link has expired." };
   if (row.req.ratedAt) return { ok: true }; // already left one
-  await db.update(schema.reviewRequests).set({ rating, comment, ratedAt: new Date(), clickedAt: row.req.clickedAt ?? new Date() }).where(eq(schema.reviewRequests.id, row.req.id));
+  await db.update(schema.reviewRequests).set({ rating, comment, shareOk: form.get("share") === "on", ratedAt: new Date(), clickedAt: row.req.clickedAt ?? new Date() }).where(eq(schema.reviewRequests.id, row.req.id));
   const who = `${row.first} ${row.last}`.trim() || "A customer";
   const line = `⭐ ${who} left a ${rating}-star review${row.job ? ` for ${row.job}` : ""}${comment ? `: “${comment}”` : "."}`;
   if (row.req.jobId) await postTeamNote(row.b.id, { jobId: row.req.jobId, leadId: row.leadId ?? null }, line).catch(() => {});

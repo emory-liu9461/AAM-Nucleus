@@ -193,6 +193,26 @@ export async function postsFor(businessId: string) {
   return db.select().from(socialPosts).where(eq(socialPosts.businessId, businessId)).orderBy(desc(socialPosts.updatedAt)).limit(200);
 }
 
+/**
+ * A draft post from a finished job: up to 4 of its photos (the first, before, and the latest, after,
+ * and a couple in between) and an AI caption that never names the customer. Not published until approved.
+ */
+export async function draftJobPost(b: Business, jobId: string, opts: { userId?: string | null; origin?: string | null; caption?: string } = {}) {
+  const { randomBytes } = await import("node:crypto");
+  const m = await jobMaterial(b.id, jobId);
+  if (!m) return null;
+  const ids = m.photos.length <= 4 ? m.photos : [m.photos[0], m.photos[Math.floor(m.photos.length / 3)], m.photos[Math.floor((2 * m.photos.length) / 3)], m.photos[m.photos.length - 1]];
+  const photos: SocialPhoto[] = ids.map((id) => ({ source: "job" as const, id }));
+  const caption = opts.caption ?? (await draftCaption(b, { jobName: m.job.name, notes: m.notes, city: null, photoCount: photos.length }));
+  const nets = connectedNetworks(b);
+  const networks: SocialNetwork[] = [...(nets.facebook ? ["facebook" as const] : []), ...(nets.instagram && photos.length ? ["instagram" as const] : []), "google"];
+  const [p] = await db
+    .insert(socialPosts)
+    .values({ businessId: b.id, jobId: m.job.id, caption, photos, networks, token: randomBytes(16).toString("hex"), createdById: opts.userId ?? null, origin: opts.origin ?? null })
+    .returning();
+  return p;
+}
+
 /** The job's photos (oldest first, so "before" shots come first) and its crew notes, for a new post. */
 export async function jobMaterial(businessId: string, jobId: string) {
   const [job] = await db.select().from(jobs).where(and(eq(jobs.id, jobId), eq(jobs.businessId, businessId)));

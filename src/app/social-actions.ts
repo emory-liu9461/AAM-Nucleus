@@ -11,7 +11,7 @@ import { requireBusiness } from "@/lib/session";
 import { appBase } from "@/lib/twilio";
 import { businessTz } from "@/lib/calendar";
 import { zonedToUtc } from "@/lib/availability";
-import { connectedNetworks, draftCaption, jobMaterial, publishPost } from "@/lib/social-posts";
+import { connectedNetworks, draftCaption, draftJobPost, jobMaterial, publishPost } from "@/lib/social-posts";
 
 const { socialPosts } = schema;
 const back = (slug: string, id: string, q: Record<string, string>) => `/b/${slug}/posts/${id}?${new URLSearchParams(q)}`;
@@ -19,25 +19,12 @@ const back = (slug: string, id: string, q: Record<string, string>) => `/b/${slug
 /** Start a post: blank, or from a finished job (its photos and an AI-written caption). */
 export async function newPost(slug: string, jobId: string | null) {
   const { business: b, user } = await requireBusiness(slug, "manage_social");
-  let photos: SocialPhoto[] = [];
-  let caption = "";
-  let job: string | null = null;
-  if (jobId) {
-    const m = await jobMaterial(b.id, jobId);
-    if (m) {
-      job = m.job.id;
-      // Up to 4: the first (before) and the latest (after) shots, and a couple in between.
-      const ids = m.photos.length <= 4 ? m.photos : [m.photos[0], m.photos[Math.floor(m.photos.length / 3)], m.photos[Math.floor((2 * m.photos.length) / 3)], m.photos[m.photos.length - 1]];
-      photos = ids.map((id) => ({ source: "job" as const, id }));
-      caption = await draftCaption(b, { jobName: m.job.name, notes: m.notes, city: null, photoCount: photos.length });
-    }
-  }
+  const fromJob = jobId ? await draftJobPost(b, jobId, { userId: user.id }) : null;
   const nets = connectedNetworks(b);
-  const networks: SocialNetwork[] = [...(nets.facebook ? ["facebook" as const] : []), ...(nets.instagram && photos.length ? ["instagram" as const] : []), "google"];
-  const [p] = await db
+  const p = fromJob ?? (await db
     .insert(socialPosts)
-    .values({ businessId: b.id, jobId: job, caption, photos, networks, token: randomBytes(16).toString("hex"), createdById: user.id })
-    .returning({ id: socialPosts.id });
+    .values({ businessId: b.id, caption: "", photos: [], networks: [...(nets.facebook ? ["facebook" as const] : []), "google"], token: randomBytes(16).toString("hex"), createdById: user.id })
+    .returning({ id: socialPosts.id }))[0];
   redirect(`/b/${slug}/posts/${p.id}`);
 }
 
