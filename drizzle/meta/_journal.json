@@ -470,6 +470,13 @@
       "when": 1798731962526,
       "tag": "0066_buffer",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1798818362526,
+      "tag": "0067_job_scope",
+      "breakpoints": true
     }
   ]
 }

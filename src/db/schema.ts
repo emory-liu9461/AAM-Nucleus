@@ -26,6 +26,35 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () =>
  */
 
 /** The pre-quote job walk with the customer. `skipped` = quoted without one, with the reason. */
+/**
+ * The job description a worker builds before quoting: what the customer wants, area by area, with
+ * quantities, plus finishes, site conditions and what's not included. New quotes start from it.
+ */
+export type JobScope = {
+  summary?: string; // what the customer wants, in a sentence or two
+  areas: {
+    name: string;
+    // Answers to the business's walkthrough questions for this area (snapshotted labels), e.g. Wall area: 420 sq ft.
+    measures?: { key: string; label: string; value: string; qty?: number | null; unit?: string; quote?: boolean }[];
+    tasks: { task: string; qty?: number | null; unit?: string; notes?: string }[];
+  }[];
+  finishes?: string; // materials, products, colours the customer chose
+  conditions?: string; // access, parking, power, repairs found, risks
+  exclusions?: string; // what's not included
+  ready?: boolean; // the worker marked it ready for the quote
+  updatedAt: string;
+  byId: string;
+  byName: string;
+};
+
+/**
+ * The walkthrough the owner sets up: what to ask and measure in each area of a job, so the job description
+ * fits the trade (for painting: which walls, wall area in sq ft, ceiling, trim, colours). `quote` fields with
+ * a number become a labour line on new quotes.
+ */
+export type WalkField = { key: string; label: string; kind: "number" | "text" | "choice" | "multi" | "yes"; unit?: string; options?: string[]; quote?: boolean; hint?: string };
+export type WalkSetup = { fields: WalkField[]; tasks: string[]; areaHint?: string; updatedAt?: string };
+
 export type JobWalk = { at: string; byId: string; byName: string; covered: string[]; notes?: string; skipped?: string };
 
 /**
@@ -167,6 +196,8 @@ export const businesses = pgTable("businesses", {
   allowedDomains: text("allowed_domains"), // comma/space separated; empty = any
   // The crew checklist every new job starts with (null = the default for the trade).
   checklistTemplate: jsonb("checklist_template").$type<ChecklistTemplate>(),
+  // What to ask and measure on the walkthrough, per area (null = the default for the trade).
+  walkSetup: jsonb("walk_setup").$type<WalkSetup>(),
   // Public website (site/ app). domain is the bare hostname, e.g. "roofingco.com".
   domain: text("domain").unique(),
   site: jsonb("site").$type<SiteContent>(),
@@ -262,6 +293,8 @@ export const leads = pgTable(
     attribution: jsonb("attribution").$type<Attribution>(),
     // Walking the job with the customer before quoting: who, when, what was covered (or why it was skipped).
     jobWalk: jsonb("job_walk").$type<JobWalk>(),
+    // The job description (scope by area, quantities, finishes) built before quoting.
+    scope: jsonb("scope").$type<JobScope>(),
     // Answers from the website intake form (timeline, budget, property, contact preferences…).
     intake: jsonb("intake").$type<Intake>(),
     createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),

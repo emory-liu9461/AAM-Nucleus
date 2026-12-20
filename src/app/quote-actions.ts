@@ -13,6 +13,7 @@ import { db, schema } from "@/db";
 import type { FormState } from "@/app/auth-actions";
 import type { QuoteSettings } from "@/db/schema";
 import { requireBusiness } from "@/lib/session";
+import { scopeFilled, scopeLabour, scopeText } from "@/lib/job-scope";
 import { PAYMENT_PRESETS, cleanItems, cleanPaymentPlan, paymentSchedule, quoteTotals } from "@/lib/quote-math";
 import { acceptQuote, canApproveRevision, nextQuoteNumber, quoteSettings, revisionNumber, repairAcceptedQuote, splitQuoteJob } from "@/lib/quotes";
 import { appBase, toE164, twilioConfigured } from "@/lib/twilio";
@@ -37,7 +38,10 @@ export async function createQuote(slug: string, leadId: string) {
   const [lead] = await db.select().from(leads).where(and(eq(leads.id, leadId), eq(leads.businessId, b.id)));
   if (!lead) throw new Error("Lead not found");
   const s = quoteSettings(b);
-  const items: QuoteItems = { labour: [{ description: "Labour", workers: 2, hours: 8, rate: s.hourlyCost }], materials: [], other: [] };
+  // The job description (if one was built on the walkthrough) gives the scope and a labour line per measured item or task.
+  const js = lead.scope && scopeFilled(lead.scope) ? lead.scope : null;
+  const fromScope = js ? scopeLabour(js, s.hourlyCost) : [];
+  const items: QuoteItems = { labour: fromScope.length ? fromScope : [{ description: "Labour", workers: 2, hours: 8, rate: s.hourlyCost }], materials: [], other: [] };
   // The customer gave the job address (website form or on file): the travel starts out measured from it.
   const place = await projectPlace({ leadId: lead.id, contactId: lead.contactId });
   if (place) items.travel = await travelFor(b, items, place);
@@ -50,7 +54,7 @@ export async function createQuote(slug: string, leadId: string) {
     .insert(quotes)
     .values({
       businessId: b.id, leadId: lead.id, contactId: lead.contactId, number: await nextQuoteNumber(b), title: lead.title,
-      scope: lead.notes, items, paymentPlan: s.paymentPlan, marginType: "percent", marginValue: String(s.marginPercent), ...discount,
+      scope: js ? scopeText(js) : lead.notes, items, paymentPlan: s.paymentPlan, marginType: "percent", marginValue: String(s.marginPercent), ...discount,
       cost: t.cost, listPrice: t.listPrice, price: t.price, discount: t.discount, taxLabel: b.taxRate ? `${b.taxLabel || "Tax"} ${Number(b.taxRate)}%` : null, taxAmount: t.tax, total: t.total,
       validUntil: valid, createdById: user.id,
     })

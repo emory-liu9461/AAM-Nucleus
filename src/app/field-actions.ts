@@ -15,7 +15,8 @@ import { headers } from "next/headers";
 import { allow } from "@/lib/rate-limit";
 import { isCrew, requireSession } from "@/lib/session";
 import { WALK_ITEMS, walkItemLabel } from "@/lib/job-walk";
-import type { JobWalk } from "@/db/schema";
+import type { JobScope, JobWalk } from "@/db/schema";
+import { parseAreas, scopeFilled, taskCount, walkSetup } from "@/lib/job-scope";
 import { visualFor } from "@/lib/visuals";
 
 /**
@@ -190,4 +191,36 @@ export async function clearJobWalkNow(id: string) {
   await db.update(schema.leads).set({ jobWalk: null }).where(and(eq(schema.leads.id, lead.id), eq(schema.leads.businessId, b.id)));
   revalidatePath(`/field/${id}`);
   revalidatePath(`/b/${b.slug}`, "layout");
+}
+
+/**
+ * Save the job description (scope by area, quantities, finishes) a worker builds before quoting, from the
+ * request page or the Field app. Marking it ready tells the office in the team chat.
+ */
+export async function saveJobScope(id: string, _: FormState, form: FormData): Promise<FormState> {
+  const { business: b, user, lead } = await fieldWork(id);
+  if (!lead) return { error: "This isn't a request, so there's no job description to build." };
+  const txt = (k: string, n: number) => String(form.get(k) ?? "").replace(/\r\n/g, "\n").trim().slice(0, n) || undefined;
+  const scope: JobScope = {
+    summary: txt("summary", 1000),
+    areas: parseAreas(String(form.get("areas") ?? ""), walkSetup(b).fields),
+    finishes: txt("finishes", 2000),
+    conditions: txt("conditions", 2000),
+    exclusions: txt("exclusions", 1000),
+    ready: form.get("ready") === "on",
+    updatedAt: new Date().toISOString(),
+    byId: user.id,
+    byName: user.name,
+  };
+  if (scope.ready && !taskCount(scope)) return { error: "Fill in at least one area (a measurement or a task) before marking it ready for the quote." };
+  if (!scopeFilled(scope) && !scope.finishes && !scope.conditions) return { error: "Add what the customer wants: a summary or an area with tasks." };
+  const wasReady = Boolean(lead.scope?.ready);
+  await db.update(schema.leads).set({ scope }).where(and(eq(schema.leads.id, lead.id), eq(schema.leads.businessId, b.id)));
+  if (scope.ready && !wasReady) {
+    const n = taskCount(scope);
+    await postTeamNote(b.id, { jobId: null, leadId: lead.id }, `📝 ${user.name} finished the job description: ${scope.areas.length} area${scope.areas.length === 1 ? "" : "s"}, ${n} item${n === 1 ? "" : "s"}. Ready to quote.`);
+  }
+  revalidatePath(`/field/${id}`);
+  revalidatePath(`/b/${b.slug}`, "layout");
+  return { ok: scope.ready ? "Saved and marked ready for the quote." : "Saved. Tick \u201cReady for the quote\u201d when it's complete." };
 }

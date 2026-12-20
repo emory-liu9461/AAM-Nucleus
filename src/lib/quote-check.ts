@@ -11,6 +11,7 @@ import type { Quote } from "@/db/schema";
 import { onSiteDates, outsideHours, planSummary, type Prefs } from "./schedule-confirm";
 import { fmtYmd } from "./calendar";
 import { walkStatus } from "./job-walk";
+import { taskCount } from "./job-scope";
 import { projectPlace } from "./place";
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -215,6 +216,18 @@ export async function quoteSendChecks(b: Business, q: Quote, place?: string | nu
   // Walking the job with the customer before quoting: measurements, access, scope agreed in person.
   const walk = await walkStatus(q.leadId, businessTz(b));
   out.push({ key: "walk", ok: walk.state === "done" || walk.state === "skipped", label: "Job walk with the customer", detail: walk.detail });
+  // The job description built on the walkthrough (areas, measurements, tasks) that the quote is priced from.
+  if (q.leadId) {
+    const [l] = await db.select({ scope: schema.leads.scope }).from(schema.leads).where(eq(schema.leads.id, q.leadId));
+    const js = l?.scope ?? null;
+    const n = taskCount(js);
+    out.push({
+      key: "scope_built",
+      ok: Boolean(js?.ready),
+      label: "Job description",
+      detail: js?.ready ? `Ready: ${js.areas.length} area${js.areas.length === 1 ? "" : "s"}, ${n} item${n === 1 ? "" : "s"} (${js.byName})` : n ? `In progress (${js!.byName}), not marked ready for the quote` : "Not built yet: measure each area on the walkthrough, on the request page or in the Field app",
+    });
+  }
   const days = quoteDays(q);
   out.push({ key: "days", ok: Boolean(days), label: "Time to complete", detail: days ? `About ${days} working day${days === 1 ? "" : "s"}` : "Not set: add the labour, or type the days" });
   return out;

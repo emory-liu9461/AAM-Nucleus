@@ -28,6 +28,8 @@ import { fullName, isPlaceholderTitle, needsName, realName } from "@/lib/names";
 import { pastMatches, searchCustomers } from "@/lib/contact-match";
 import { fillInBasics, linkToCustomer } from "@/app/actions";
 import { JobWalkBox } from "@/components/JobWalkBox";
+import { JobScopeBox } from "@/components/JobScopeBox";
+import { walkSetup } from "@/lib/job-scope";
 import { walkStatus } from "@/lib/job-walk";
 
 const { leads, contacts, users, jobs } = schema;
@@ -210,32 +212,6 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
           )}
         </section>
 
-        {canQuote && (
-          <section className="card space-y-3 text-sm lg:col-span-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="card-title mb-0">Quotes</div>
-              <form action={createQuote.bind(null, b.slug, lead.id)}><button className="btn">+ New quote</button></form>
-            </div>
-            {leadQuotes.length === 0 ? (
-              <p className="text-muted">No quote yet. Build one from labour and materials; an owner or manager approves it before it goes to the customer.</p>
-            ) : (
-              <ul className="divide-y divide-line">
-                {leadQuotes.map((q) => (
-                  <li key={q.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                    <Link className="font-medium hover:underline" href={`/b/${b.slug}/quotes/${q.id}`}>{q.number} · {q.title}</Link>
-                    <span className="flex items-center gap-3 text-xs text-muted">
-                      <span>Cost {money(q.cost)} · profit <span className={q.price - q.cost < 0 ? "text-bad" : "text-good"}>{money(q.price - q.cost)}</span></span>
-                      <span className="font-semibold text-ink">{moneyExact(q.total)}{q.taxAmount ? " incl. tax" : ""}</span>
-                      <Badge value={q.status} />
-                      {quoteJobs.has(q.id) && <QuoteJobLink slug={b.slug} job={quoteJobs.get(q.id)!} className="" />}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )}
-
         <section className="card flex flex-col p-0 text-sm lg:col-span-3" id="messages">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line p-3">
             <div className="card-title mb-0">Messages about this job{job ? ` (${job.name})` : ""}</div>
@@ -286,7 +262,7 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
 
       <section className="card text-sm" id="site-visit">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="card-title mb-0">Site visit and team</div>
+          <div className="card-title mb-0"><span className="text-muted">1 · </span>Walkthrough and who walks it</div>
           {visits.some((v) => (visitCrew.get(v.id) ?? []).length) && (
             <Link className="text-xs text-accent hover:underline" href={`/chat?t=lead:${lead.id}`}>Team chat for this job →</Link>
           )}
@@ -342,6 +318,38 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
           </details>
         )}
       </section>
+
+      <section className="card space-y-2 text-sm" id="describe">
+        <div className="card-title mb-0"><span className="text-muted">2 · </span>Describe the job</div>
+        <JobScopeBox id={lead.id} scope={lead.scope ?? null} setup={walkSetup(b)} tz={tz} startOpen={walk.state === "done" || visits.some((v) => v.endsAt < new Date())} />
+      </section>
+
+      {canQuote && (
+        <section className="card space-y-3 text-sm" id="quotes">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="card-title mb-0"><span className="text-muted">3 · </span>Quote</div>
+            <form action={createQuote.bind(null, b.slug, lead.id)}><button className="btn">+ New quote</button></form>
+          </div>
+          {leadQuotes.length === 0 ? (
+            <p className="text-muted">{lead.scope?.ready ? "The job description is ready: a new quote starts from it (the scope for the customer and a labour line per measured item and task)." : "Walk the job and build the job description first, so the quote starts from real measurements. An owner or manager approves every quote before it goes to the customer."}</p>
+          ) : (
+            <ul className="divide-y divide-line">
+              {leadQuotes.map((q) => (
+                <li key={q.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <Link className="font-medium hover:underline" href={`/b/${b.slug}/quotes/${q.id}`}>{q.number} · {q.title}</Link>
+                  <span className="flex items-center gap-3 text-xs text-muted">
+                    <span>Cost {money(q.cost)} · profit <span className={q.price - q.cost < 0 ? "text-bad" : "text-good"}>{money(q.price - q.cost)}</span></span>
+                    <span className="font-semibold text-ink">{moneyExact(q.total)}{q.taxAmount ? " incl. tax" : ""}</span>
+                    <Badge value={q.status} />
+                    {quoteJobs.has(q.id) && <QuoteJobLink slug={b.slug} job={quoteJobs.get(q.id)!} className="" />}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
 
       {job && (
         <section className="card text-sm" id="change-orders">

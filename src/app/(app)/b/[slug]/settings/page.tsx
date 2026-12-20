@@ -14,6 +14,9 @@ import { disconnectStripe, savePaymentSettings } from "@/app/payment-actions";
 import { CopyField } from "@/components/CopyField";
 import { stripeKey, stripeWebhookSecret } from "@/lib/stripe";
 import { saveQuoteSettings } from "@/app/quote-actions";
+import { saveWalkSetup } from "@/app/walk-actions";
+import { WalkSetupEditor } from "@/components/WalkSetupEditor";
+import { WALK_KINDS, walkSetup } from "@/lib/job-scope";
 import { PAYMENT_PRESETS } from "@/lib/quote-math";
 import { quoteSettings } from "@/lib/quotes";
 import { connectMetaPage, disconnectMeta, forgetMetaToken, saveMetaToken } from "@/app/meta-actions";
@@ -38,6 +41,7 @@ const TAX_PRESETS: [string, string][] = [
 export default async function SettingsPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const { business: b } = await requireBusinessPage(slug, "manage_business");
+  const walk = walkSetup(b);
   const alerts = await alertSettings(b);
   const reviews = reviewSettings(b);
   const referrals = referralSettings(b);
@@ -174,6 +178,19 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
               <p className="text-xs text-muted">Leave a message as it is to keep the default ({DEFAULT_REFERRAL_NUDGE.length} characters is about one text). Keep &ldquo;Reply STOP to opt out&rdquo; on offers.</p>
             </div>
           </details>
+        </ActionForm>
+      </section>
+
+      <section className="card space-y-3" id="walkthrough">
+        <div>
+          <div className="card-title mb-1">Walkthrough and job description</div>
+          <p className="text-sm text-muted">What whoever walks the job (you, a worker or a third-party provider) asks and measures in each area, before quoting. Measurements marked &ldquo;Quote line&rdquo; become a labour line on the new quote, so you price from real numbers.{!b.walkSetup && <> Starting from the {b.trade.toLowerCase()} questions.</>}</p>
+        </div>
+        <ActionForm action={saveWalkSetup.bind(null, b.slug)} submit="Save walkthrough" className="grid gap-3">
+          <div className="field"><span>Questions for each area</span><WalkSetupEditor initial={walk.fields} kinds={WALK_KINDS} /></div>
+          <label className="field">What an area is called<input className="input" name="areaHint" maxLength={120} defaultValue={walk.areaHint} placeholder="Area, e.g. Living room, Front of house, Whole job" /><span className="font-normal">The placeholder in the area name box, e.g. &ldquo;Room, e.g. Kitchen, Main bedroom&rdquo;.</span></label>
+          <label className="field">Quick-pick tasks, one per line<textarea className="input font-normal" name="tasks" rows={5} defaultValue={walk.tasks.join("\n")} /><span className="font-normal">Offered when the worker adds another task to an area.</span></label>
+          {b.walkSetup && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="reset" /> Go back to the {b.trade.toLowerCase()} defaults</label>}
         </ActionForm>
       </section>
 

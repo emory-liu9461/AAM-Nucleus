@@ -28,6 +28,8 @@ import { prettyPhone } from "@/lib/twilio";
 import { can, isCrew } from "@/lib/session";
 import { ActionForm } from "@/components/ActionForm";
 import { JobWalkBox } from "@/components/JobWalkBox";
+import { JobScopeBox } from "@/components/JobScopeBox";
+import { walkSetup } from "@/lib/job-scope";
 import { walkStatus } from "@/lib/job-walk";
 import { workflowSettings } from "@/lib/workflow";
 import { ProgressForm } from "@/components/ProgressForm";
@@ -204,6 +206,7 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
       )}
 
       {walk && lead && <section className="card">{<JobWalkBox id={lead.id} status={walk} tz={businessTz(b)} canSkip={!isCrew(user)} compact />}</section>}
+      {walk && lead && <section className="card" id="describe"><JobScopeBox id={lead.id} scope={lead.scope ?? null} setup={walkSetup(b)} tz={businessTz(b)} startOpen /></section>}
 
       <section className="card space-y-2 text-sm">
         <div className="card-title mb-0">Schedule</div>
