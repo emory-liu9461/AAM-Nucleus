@@ -55,6 +55,23 @@ export type JobScope = {
 export type WalkField = { key: string; label: string; kind: "number" | "text" | "choice" | "multi" | "yes"; unit?: string; options?: string[]; quote?: boolean; hint?: string };
 export type WalkSetup = { fields: WalkField[]; tasks: string[]; areaHint?: string; updatedAt?: string };
 
+/**
+ * Walkthrough times offered to the customer (/v/<token>): they pick one, and it's booked as a site visit
+ * with the team (staff or a third-party provider's crew card) chosen when the times were sent.
+ */
+export type WalkOffer = {
+  token: string;
+  slots: { start: string; end: string }[];
+  team: string[]; // staff member ids who'll walk it
+  notes?: string;
+  sentAt: string;
+  sentById: string;
+  sentByName: string;
+  via: string[]; // "text", "email", "link"
+  picked?: { at: string; slot: number; eventId: string };
+  noneWork?: { at: string; note?: string };
+};
+
 export type JobWalk = { at: string; byId: string; byName: string; covered: string[]; notes?: string; skipped?: string };
 
 /**
@@ -295,6 +312,8 @@ export const leads = pgTable(
     jobWalk: jsonb("job_walk").$type<JobWalk>(),
     // The job description (scope by area, quantities, finishes) built before quoting.
     scope: jsonb("scope").$type<JobScope>(),
+    // Walkthrough times sent to the customer to pick from.
+    walkOffer: jsonb("walk_offer").$type<WalkOffer>(),
     // Answers from the website intake form (timeline, budget, property, contact preferences…).
     intake: jsonb("intake").$type<Intake>(),
     createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),

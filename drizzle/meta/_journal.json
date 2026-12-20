@@ -477,6 +477,13 @@
       "when": 1798818362526,
       "tag": "0067_job_scope",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1798904762526,
+      "tag": "0068_walk_offer",
+      "breakpoints": true
     }
   ]
 }

@@ -14,7 +14,9 @@ import { can, isCrew, requireBusinessPage } from "@/lib/session";
 import { transcript } from "@/lib/assistant";
 import { Transcript } from "@/components/Transcript";
 import { ContactActions } from "@/components/ContactActions";
-import { prettyPhone } from "@/lib/twilio";
+import { appBase, prettyPhone } from "@/lib/twilio";
+import { headers } from "next/headers";
+import { CopyField } from "@/components/CopyField";
 import { ActionForm } from "@/components/ActionForm";
 import { replyToContact } from "@/app/messages-actions";
 import { bookSiteVisit, setVisitTeam } from "@/app/staff-actions";
@@ -30,6 +32,8 @@ import { fillInBasics, linkToCustomer } from "@/app/actions";
 import { JobWalkBox } from "@/components/JobWalkBox";
 import { JobScopeBox } from "@/components/JobScopeBox";
 import { walkSetup } from "@/lib/job-scope";
+import { slotLabel } from "@/lib/walk-offer";
+import { cancelWalkOffer, offerWalkTimes } from "@/app/walk-actions";
 import { walkStatus } from "@/lib/job-walk";
 
 const { leads, contacts, users, jobs } = schema;
@@ -92,9 +96,28 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
     .where(and(eq(schema.scheduleEvents.businessId, b.id), job ? sql`(${schema.scheduleEvents.leadId} = ${lead.id} or ${schema.scheduleEvents.jobId} = ${job.id})` : eq(schema.scheduleEvents.leadId, lead.id)))
     .orderBy(schema.scheduleEvents.startsAt);
   const visitCrew = await crewFor(visits.map((v) => v.id));
-  const staff = await db.select({ id: schema.staffMembers.id, name: schema.staffMembers.name, title: schema.staffMembers.title }).from(schema.staffMembers).where(and(eq(schema.staffMembers.businessId, b.id), eq(schema.staffMembers.active, true))).orderBy(schema.staffMembers.name);
+  const staff = await db
+    .select({ id: schema.staffMembers.id, name: schema.staffMembers.name, title: schema.staffMembers.title, company: schema.workProviders.company })
+    .from(schema.staffMembers)
+    .leftJoin(schema.workProviders, eq(schema.workProviders.id, schema.staffMembers.providerId))
+    .where(and(eq(schema.staffMembers.businessId, b.id), eq(schema.staffMembers.active, true)))
+    .orderBy(schema.staffMembers.name);
+  const who = (m: (typeof staff)[number]) => (m.company ? `${m.name} (third party: ${m.company})` : m.name);
   const tz = businessTz(b);
   const walk = await walkStatus(lead.id, tz);
+  // The path from request to quote: 1 walkthrough booked, 2 job described, 3 quote.
+  const offer = lead.walkOffer;
+  const base = appBase(await headers());
+  const booked = visits.some((v) => v.type === "site_visit") || Boolean(offer?.picked) || walk.state === "done" || walk.state === "skipped";
+  const described = Boolean(lead.scope?.ready);
+  const quoted = leadQuotes.length > 0;
+  const steps: [string, string, boolean, string][] = [
+    ["Walkthrough booked", offer?.picked ? "Customer picked a time" : offer && !booked ? (offer.noneWork ? "Customer needs other times" : "Times sent, waiting for the customer") : booked ? "On the schedule" : "Send times or book it", booked, "#site-visit"],
+    ["Job described", described ? `${lead.scope!.byName}` : lead.scope ? "In progress" : "Fill in on the walkthrough", described, "#describe"],
+    ["Quote", quoted ? `${leadQuotes.length} quote${leadQuotes.length === 1 ? "" : "s"}` : "Start from the description", quoted, "#quotes"],
+  ];
+  const current = steps.findIndex((x) => !x[2]);
+  const nextDays = [1, 2, 3, 4, 5, 6, 7].map((n) => new Date(Date.now() + n * 864e5)).filter((d) => ![0, 6].includes(new Date(`${localDay(d, tz)}T12:00:00Z`).getUTCDay())).slice(0, 3).map((d) => localDay(d, tz));
   const visuals = await visualsFor({ leadId: lead.id, jobId: job?.id });
   const [chat] = await db
     .select()
@@ -201,6 +224,17 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
         </section>
       )}
 
+      {lead.stage !== "won" && lead.stage !== "lost" && !job && (
+        <nav className="card grid gap-2 p-3 text-sm sm:grid-cols-3" aria-label="Request to quote" data-lead-steps={current}>
+          {steps.map(([t, d, done, href], i) => (
+            <a key={t} href={href} className={`rounded-lg border px-3 py-2 ${done ? "border-good/40 bg-good/5" : i === current ? "border-accent bg-accent/10" : "border-line opacity-70"}`} data-step={i + 1}>
+              <div className="font-semibold">{done ? "✓" : `${i + 1}.`} {t}</div>
+              <div className="text-xs text-muted">{i === current ? <b className="text-accent">Next: </b> : null}{d}</div>
+            </a>
+          ))}
+        </nav>
+      )}
+
       <div className="grid gap-4 lg:grid-cols-3">
         <section className="card space-y-2 text-sm">
           <div className="flex items-center justify-between"><div className="card-title mb-0">Contact</div><Link className="text-xs text-accent hover:underline" href={`/b/${b.slug}/contacts/${c.id}`}>Full profile →</Link></div>
@@ -283,7 +317,7 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
                     <ActionForm action={setVisitTeam.bind(null, b.slug, v.id)} submit="Save team" pendingText="Saving…" className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
                       <span className="text-xs text-muted">Team:</span>
                       {staff.map((m) => (
-                        <label key={m.id} className="flex items-center gap-1.5"><input type="checkbox" name="team" value={m.id} defaultChecked={crew.some((r) => r.staffId === m.id)} />{m.name}</label>
+                        <label key={m.id} className="flex items-center gap-1.5"><input type="checkbox" name="team" value={m.id} defaultChecked={crew.some((r) => r.staffId === m.id)} />{who(m)}</label>
                       ))}
                     </ActionForm>
                   ) : (
@@ -294,12 +328,51 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
             })}
           </ul>
         )}
+        {offer && !offer.picked && (
+          <div className={`mb-3 space-y-2 rounded-lg border p-3 ${offer.noneWork ? "border-warn/50 bg-warn/5" : "border-accent/40 bg-accent/5"}`} data-walk-offer={offer.noneWork ? "none-work" : "waiting"}>
+            <div className="font-semibold">{offer.noneWork ? "📅 None of the times work for the customer" : "📅 Waiting for the customer to pick a time"}</div>
+            {offer.noneWork?.note && <p className="italic">&ldquo;{offer.noneWork.note}&rdquo;</p>}
+            <p className="text-xs text-muted">Offered by {offer.sentByName} {offer.via.includes("link") ? "(link to send yourself)" : `by ${offer.via.join(" and ")}`}: {offer.slots.map((x) => slotLabel(x, tz)).join(" · ")}. Walking it: {staff.filter((m) => offer.team.includes(m.id)).map(who).join(", ") || "nobody"}.</p>
+            <CopyField value={`${base}/v/${offer.token}`} />
+            <form action={cancelWalkOffer.bind(null, b.slug, lead.id)}><button className="text-xs text-muted hover:text-bad">Take these times back</button></form>
+          </div>
+        )}
+        {offer?.picked && <p className="mb-3 text-xs text-good" data-walk-offer="picked">✅ The customer picked {slotLabel(offer.slots[offer.picked.slot], tz)} from the times offered.</p>}
         <div className="mb-3"><JobWalkBox id={lead.id} status={walk} tz={tz} canSkip={!isCrew(user)} /></div>
         {staff.length === 0 ? (
-          <p className="text-muted">Add your team on <Link className="text-accent hover:underline" href={`/b/${b.slug}/staff`}>Crew</Link> first, then assign them here.</p>
+          <p className="text-muted">Add your team (or a third-party provider) on <Link className="text-accent hover:underline" href={`/b/${b.slug}/staff`}>Crew</Link> first, then assign them here.</p>
         ) : (
-          <details open={visits.length === 0}>
-            <summary className="cursor-pointer font-medium text-accent">{visits.length ? "Book another site visit" : "Book a site visit"}</summary>
+          <>
+          {!offer?.picked && (
+            <details open={!booked && !offer} className="mb-2" data-offer-form>
+              <summary className="cursor-pointer font-medium text-accent">{offer ? "Send different times" : "Send the customer times to pick from"}</summary>
+              <ActionForm action={offerWalkTimes.bind(null, b.slug, lead.id)} submit="Send times" pendingText="Sending…" className="mt-2 grid gap-2">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="grid grid-cols-3 gap-2" data-offer-slot={i}>
+                    <label className="field">Time {i + 1}{i ? " (optional)" : ""}<input className="input" type="date" name={`date${i}`} required={i === 0} defaultValue={nextDays[i]} /></label>
+                    <label className="field">From<input className="input" type="time" name={`start${i}`} defaultValue={i === 1 ? "13:00" : "10:00"} /></label>
+                    <label className="field">To<input className="input" type="time" name={`end${i}`} defaultValue={i === 1 ? "14:00" : "11:00"} /></label>
+                  </div>
+                ))}
+                <fieldset className="field">
+                  <legend className="mb-1">Who walks it and describes the job</legend>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1">
+                    {staff.map((m) => (
+                      <label key={m.id} className="flex items-center gap-1.5 font-normal text-ink"><input type="checkbox" name="team" value={m.id} defaultChecked={offer?.team.includes(m.id)} />{who(m)}</label>
+                    ))}
+                  </div>
+                </fieldset>
+                <label className="field">Notes for whoever walks it<textarea className="input" name="notes" rows={2} defaultValue={offer?.notes} placeholder="e.g. Customer wants a colour consult; measure the hallway too." /></label>
+                <div className="flex flex-wrap gap-4">
+                  <label className="flex items-center gap-1.5"><input type="checkbox" name="sms" defaultChecked={Boolean(c.phone)} disabled={!c.phone} /> Text it</label>
+                  <label className="flex items-center gap-1.5"><input type="checkbox" name="email" defaultChecked={!c.phone && Boolean(c.email)} disabled={!c.email} /> Email it</label>
+                </div>
+                <p className="text-xs text-muted">The customer picks one on a page with your name; it&apos;s booked as a site visit with the people you ticked, who see it in their Field app (third-party providers too). Clear a time&apos;s date to offer fewer.</p>
+              </ActionForm>
+            </details>
+          )}
+          <details open={false}>
+            <summary className="cursor-pointer font-medium text-accent">{visits.length ? "Book another visit directly" : "Book it directly (time already agreed)"}</summary>
             <ActionForm action={bookSiteVisit.bind(null, b.slug, lead.id)} submit="Book visit and assign team" pendingText="Booking…" className="mt-2 grid gap-2 sm:grid-cols-3" resetOnSuccess>
               <label className="field">Date<input className="input" type="date" name="date" required defaultValue={localDay(new Date(Date.now() + 864e5), tz)} /></label>
               <label className="field">From<input className="input" type="time" name="start" defaultValue="09:00" required /></label>
@@ -308,7 +381,7 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
                 <legend className="mb-1">Who&apos;s going</legend>
                 <div className="flex flex-wrap gap-x-4 gap-y-1">
                   {staff.map((m) => (
-                    <label key={m.id} className="flex items-center gap-1.5 font-normal text-ink"><input type="checkbox" name="team" value={m.id} />{m.name}{m.title && <span className="text-xs text-muted">({m.title})</span>}</label>
+                    <label key={m.id} className="flex items-center gap-1.5 font-normal text-ink"><input type="checkbox" name="team" value={m.id} />{who(m)}{m.title && <span className="text-xs text-muted">({m.title})</span>}</label>
                   ))}
                 </div>
               </fieldset>
@@ -316,6 +389,7 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
               <p className="text-xs text-muted sm:col-span-3">Each person gets a calendar invite and sees the visit in their Field app. Assigning people opens this job&apos;s team chat.</p>
             </ActionForm>
           </details>
+          </>
         )}
       </section>
 
