@@ -9,7 +9,7 @@ import type { AssistantSettings, Business } from "@/db/schema";
  * earliest is a couple of hours after the next opening, so the crew has time to plan the morning.
  */
 
-export const DEFAULT_BOOKING: Required<Omit<AssistantSettings, "instructions" | "enabled" | "walkTimes" | "name">> = {
+export const DEFAULT_BOOKING: Required<Omit<AssistantSettings, "instructions" | "enabled" | "walkTimes">> = {
   timezone: "America/Chicago",
   days: [1, 2, 3, 4, 5], // Mon–Fri
   start: "09:00",

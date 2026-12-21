@@ -271,7 +271,6 @@ export function publicSite(b: Business) {
       logoVersion: logoVersion(b.name, logoAccent(b)),
       // Show the AI chat on the website only when it's switched on and an API key is set.
       assistant: Boolean(b.assistant?.enabled && b.formEnabled && aiProvider()),
-      assistantName: b.assistant?.name || null,
     },
     content: {
       tagline: c.tagline || `${b.trade}${primaryCity ? ` in ${primaryCity}` : ""}`,

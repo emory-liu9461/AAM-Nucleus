@@ -133,10 +133,7 @@ export async function sendBusinessEmail(
   const s = emailSettings(b);
   if (!s.fromAddress) return { error: "Set the business email address first (Inbox → Settings)." } as const;
   if (!postmarkConfigured()) return { error: "Email isn't connected (add POSTMARK_SERVER_TOKEN)." } as const;
-  // AI replies and automated emails come from the assistant's name ("<name> · <business>"), if one is set.
-  const persona = opts.author !== "staff" ? b.assistant?.name?.trim() : "";
-  const text = `${body.trim()}\n\n${persona ? `${persona}\n` : ""}${s.signature}`.slice(0, 20000);
-  const fromName = persona ? `${persona} · ${s.fromName}` : s.fromName;
+  const text = `${body.trim()}\n\n${s.signature}`.slice(0, 20000);
   const headers = [
     ...(opts.inReplyTo ? [{ Name: "In-Reply-To", Value: opts.inReplyTo }, { Name: "References", Value: opts.inReplyTo }] : []),
     ...(opts.automated ? [{ Name: "Auto-Submitted", Value: "auto-replied" }] : []),
@@ -145,7 +142,7 @@ export async function sendBusinessEmail(
   let status = "sent";
   let error: string | undefined;
   try {
-    externalId = await postmarkSend({ from: `"${fromName.replace(/"/g, "")}" <${s.fromAddress}>`, to, replyTo: s.inboundAddress ?? s.fromAddress, subject, text, headers });
+    externalId = await postmarkSend({ from: `"${s.fromName.replace(/"/g, "")}" <${s.fromAddress}>`, to, replyTo: s.inboundAddress ?? s.fromAddress, subject, text, headers });
   } catch (e) {
     status = "failed";
     error = e instanceof Error ? e.message : "send failed";

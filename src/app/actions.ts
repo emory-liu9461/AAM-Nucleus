@@ -544,7 +544,6 @@ export async function updateAssistantSettings(slug: string, _: { error?: string;
     daysAhead: num("daysAhead", 14, 1, 60),
     offerCalls: form.get("offerCalls") === "on",
     teamPicksWalkTimes: form.get("teamPicksWalkTimes") === "on",
-    name: (str(form, "assistantName") ?? "").replace(/[^\p{L}\p{N} .'-]/gu, "").trim().slice(0, 40) || undefined,
     walkTimes: b.assistant?.walkTimes,
     instructions: (str(form, "instructions") ?? "").slice(0, 4000) || undefined,
   };
