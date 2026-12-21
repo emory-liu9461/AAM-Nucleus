@@ -28,7 +28,8 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
   const today = localDay(new Date(), tz);
   const from = atLocal(today, "00:00", tz);
   const to = atLocal(addDays(today, 15), "00:00", tz);
-  const visits = await fieldVisits(s, { mine: view === "mine", from, to });
+  // Crew (and the owner previewing the crew role) only see work someone is assigned to.
+  const visits = (await fieldVisits(s, { mine: view === "mine", from, to })).filter((v) => !crew || v.crew.length > 0);
   const waiting = await customerWaiting(s.user, s.businesses);
   const todays = visits.filter((v) => v.day === today);
   const later = visits.filter((v) => v.day > today);
@@ -74,7 +75,7 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
     <VisitCard key={v.eventId + v.day} v={v} tz={businessTz(v.business)} replied={waiting.has(v.work.id) || waiting.has(v.leadId ?? "")} tasks={cardTasks.get(visitKey(v)) ?? []} today={v.day === today} approved={approved.has(v.work.id)} picks={v.type === "materials" ? pickCounts.get(v.work.id) ?? null : null} at={`${localDay(now, businessTz(v.business))}T${localTime(now, businessTz(v.business))}`} />
   );
   // Walkthroughs before quoting: to write up, coming up, ready to quote (and, for the office, requests not booked yet).
-  const { walks, unbooked } = await fieldWalks(s, { mine: view === "mine" });
+  const { walks, unbooked } = await fieldWalks(s, { mine: view === "mine", crew });
   const walkOrder = { write_up: 0, todo: 1, walked: 2, ready: 3 } as const;
   walks.sort((a, b) => walkOrder[a.state] - walkOrder[b.state] || a.start.getTime() - b.start.getTime());
   const byDay = new Map<string, Visit[]>();

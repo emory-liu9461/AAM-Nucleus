@@ -26,7 +26,11 @@ export type FieldWalk = {
   check: ContactCheck | null;
 };
 
-export async function fieldWalks(s: { user: User; businesses: Business[] }, opts: { mine: boolean }) {
+/**
+ * mine: only visits this person is booked on. crew: a crew member (or the owner previewing the crew
+ * role) sees only visits someone is assigned to, never unassigned requests.
+ */
+export async function fieldWalks(s: { user: User; businesses: Business[] }, opts: { mine: boolean; crew: boolean }) {
   const biz = s.businesses;
   if (!biz.length) return { walks: [] as FieldWalk[], unbooked: [] };
   const ids = opts.mine ? await myStaffIds(s.user, biz) : [];
@@ -45,7 +49,11 @@ export async function fieldWalks(s: { user: User; businesses: Business[] }, opts
         inArray(leads.stage, [...EARLY]),
         gte(scheduleEvents.startsAt, new Date(now - 14 * 864e5)),
         lt(scheduleEvents.startsAt, new Date(now + 15 * 864e5)),
-        opts.mine ? inArray(scheduleEvents.id, db.select({ id: eventStaff.eventId }).from(eventStaff).where(inArray(eventStaff.staffId, ids))) : undefined,
+        opts.mine
+          ? inArray(scheduleEvents.id, db.select({ id: eventStaff.eventId }).from(eventStaff).where(inArray(eventStaff.staffId, ids)))
+          : opts.crew
+            ? inArray(scheduleEvents.id, db.select({ id: eventStaff.eventId }).from(eventStaff))
+            : undefined,
       ),
     )
     .orderBy(scheduleEvents.startsAt);
@@ -64,7 +72,7 @@ export async function fieldWalks(s: { user: User; businesses: Business[] }, opts
   const walks = [...byLead.values()];
 
   // New requests with no visit, no walkthrough and no scope ready (the office books these).
-  const unbooked = opts.mine
+  const unbooked = opts.mine || opts.crew
     ? []
     : await db
         .select({ id: leads.id, number: leads.number, title: leads.title, createdAt: leads.createdAt, businessId: leads.businessId, first: contacts.firstName, last: contacts.lastName, check: leads.contactCheck, scope: leads.scope })
