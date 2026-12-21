@@ -120,8 +120,8 @@ export default async function AssistantPage({ params }: { params: Promise<{ slug
             <span className="font-normal">When a customer books in the evening, overnight or on a day off, the first time offered is at least this long after you open next (e.g. 8 am opening + 2 = 10 am), so the crew isn&apos;t sent out first thing with no notice.</span>
           </label>
           <label className="field max-w-xl">Assistant&apos;s name (optional)
-            <input className="input w-60" name="assistantName" maxLength={40} defaultValue={b.assistant?.name ?? ""} placeholder="e.g. Lauren" />
-            <span className="font-normal">Used when the AI introduces itself in the chat, texts and emails. AI replies and automated emails are signed with it and sent from &ldquo;{b.assistant?.name || "Lauren"} · {b.name}&rdquo;. If a customer asks whether they&apos;re talking to a person, it still says it&apos;s an automated assistant.</span>
+            <input className="input w-60" name="assistantName" maxLength={40} defaultValue={b.assistant?.name ?? ""} placeholder="Leave blank for no name" />
+            <span className="font-normal">Used when the AI introduces itself in the chat, texts and emails. If set, AI replies and automated emails are signed with it and sent from &ldquo;[name] · {b.name}&rdquo;. Blank: they come from {b.name} as before. If a customer asks whether they&apos;re talking to a person, it still says it&apos;s an automated assistant.</span>
           </label>
           <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" name="teamPicksWalkTimes" defaultChecked={s.teamPicksWalkTimes} /> <span>Walkthroughs: only offer times the team has ticked on the <Link className="text-accent hover:underline" href={`/b/${b.slug}/schedule#walk-times`}>Schedule</Link> page <span className="text-muted">(recommended; otherwise any free time in the hours above can be booked)</span></span></label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="offerCalls" defaultChecked={s.offerCalls} /> Also let customers book a phone call</label>

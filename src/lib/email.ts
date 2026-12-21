@@ -133,7 +133,7 @@ export async function sendBusinessEmail(
   const s = emailSettings(b);
   if (!s.fromAddress) return { error: "Set the business email address first (Inbox → Settings)." } as const;
   if (!postmarkConfigured()) return { error: "Email isn't connected (add POSTMARK_SERVER_TOKEN)." } as const;
-  // AI replies and automated emails come from the assistant's name ("Lauren · Arcus Painting"), if one is set.
+  // AI replies and automated emails come from the assistant's name ("<name> · <business>"), if one is set.
   const persona = opts.author !== "staff" ? b.assistant?.name?.trim() : "";
   const text = `${body.trim()}\n\n${persona ? `${persona}\n` : ""}${s.signature}`.slice(0, 20000);
   const fromName = persona ? `${persona} · ${s.fromName}` : s.fromName;
