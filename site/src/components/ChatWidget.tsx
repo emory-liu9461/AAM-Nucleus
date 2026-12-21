@@ -16,7 +16,7 @@ export function ChatWidget({ endpoint, businessName, phone, logo }: { endpoint: 
   const storageKey = `nucleus_chat:${endpoint}`;
   const greeting: Line = {
     role: "assistant",
-    text: `Hi! I'm the ${businessName} AI assistant. Ask me anything about our services, or I can book a free site visit for you.`,
+    text: `Hi! This is ${businessName} automated assistance. Ask me anything about our services, or I can book a free site visit for you.`,
   };
   const [open, setOpen] = useState(false);
   const [teaser, setTeaser] = useState(false);
@@ -132,7 +132,7 @@ export function ChatWidget({ endpoint, businessName, phone, logo }: { endpoint: 
             {logo && <img src={logo} alt="" className="h-9 w-9 shrink-0 rounded-full bg-raised object-cover" />}
             <div className="min-w-0 flex-1">
               <div className="truncate font-semibold">{businessName}</div>
-              <div className="text-xs text-on-night/80">AI assistant · usually replies in seconds</div>
+              <div className="text-xs text-on-night/80">Usually replies in seconds</div>
             </div>
             {saved.lines.length > 0 && <button onClick={restart} className="rounded px-2 py-1 text-xs text-on-night/85 hover:bg-raised/10">New chat</button>}
             <button onClick={() => setOpen(false)} aria-label="Close chat" className="rounded p-1 hover:bg-raised/10">
