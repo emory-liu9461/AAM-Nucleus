@@ -233,7 +233,7 @@ export function CtaBand({ site, title }: { site: Site; title?: string }) {
         </div>
         <div className="flex flex-wrap gap-3">
           <Link href="/quote" className="inline-flex items-center gap-2 rounded-lg bg-raised px-5 py-3 font-semibold text-brand-dark hover:bg-raised/90">Get a free quote</Link>
-          {b.phone && <a href={telHref(b.phone)} className="inline-flex items-center gap-2 rounded-lg border border-on-night/40 px-5 py-3 font-semibold text-on-night hover:bg-raised/10"><Icon name="phone" className="h-4 w-4" />{b.phone}</a>}
+          {b.phone && <a href={telHref(b.phone)} className="inline-flex items-center gap-2 rounded-lg border border-on-night/40 px-5 py-3 font-semibold text-on-night hover:bg-raised/10"><Icon name="phone" className="h-4 w-4" />{b.phone}</a>} {textNumber(b) && <a href={smsHref(textNumber(b))} data-text-us className="inline-flex items-center gap-2 rounded-lg border border-on-night/40 px-5 py-3 font-semibold text-on-night hover:bg-raised/10"><Icon name="chat" className="h-4 w-4" />Text us</a>}
         </div>
       </div>
     </section>

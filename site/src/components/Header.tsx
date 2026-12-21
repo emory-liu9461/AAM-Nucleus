@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Site } from "@/lib/site";
-import { logoSrc, telHref } from "@/lib/site";
+import { logoSrc, smsHref, telHref, textNumber } from "@/lib/site";
 import { Icon } from "./Icon";
 
 const NAV = [
@@ -43,6 +43,15 @@ function MobileNav({ site, className }: { site: Site; className: string }) {
 
 /* Each theme has its own header so the sites differ from the first glance. */
 export function Header({ site }: { site: Site }) {
+  return (
+    <>
+      <ContactBar site={site} />
+      <ThemeHeader site={site} />
+    </>
+  );
+}
+
+function ThemeHeader({ site }: { site: Site }) {
   switch (site.content.theme) {
     case "bold": return <BoldHeader site={site} />;
     case "fresh": return <FreshHeader site={site} />;
@@ -50,6 +59,31 @@ export function Header({ site }: { site: Site }) {
     case "modern": return <ModernHeader site={site} />;
     default: return <ClassicHeader site={site} />;
   }
+}
+
+/** Slim bar at the very top of every page (phones too): call or text the business. */
+function ContactBar({ site }: { site: Site }) {
+  const b = site.business;
+  const text = textNumber(b);
+  if (!b.phone && !text) return null;
+  const link = "font-semibold underline-offset-4 hover:underline";
+  return (
+    <div className="bg-brand text-on-night" data-contact-bar>
+      <div className="wrap flex flex-wrap items-center justify-center gap-x-4 gap-y-0.5 py-1.5 text-center text-sm">
+        {b.phone && text === b.phone ? (
+          <span>
+            <Icon name="chat" className="mr-1.5 inline h-4 w-4 align-[-3px]" />
+            Questions? <a href={smsHref(text)} className={link}>Text</a> or <a href={telHref(b.phone)} className={link}>call</a> us at <a href={telHref(b.phone)} className={`${link} whitespace-nowrap`}>{b.phone}</a>
+          </span>
+        ) : (
+          <>
+            {b.phone && <span><Icon name="phone" className="mr-1.5 inline h-4 w-4 align-[-3px]" />Call <a href={telHref(b.phone)} className={`${link} whitespace-nowrap`}>{b.phone}</a></span>}
+            {text && <span><Icon name="chat" className="mr-1.5 inline h-4 w-4 align-[-3px]" />Text <a href={smsHref(text)} className={`${link} whitespace-nowrap`}>{text}</a></span>}
+          </>
+        )}
+      </div>
+    </div>
+  );
 }
 
 /** Classic: logo left, links right, phone and button. */
@@ -64,6 +98,7 @@ function ClassicHeader({ site }: { site: Site }) {
         </nav>
         <div className="ml-auto flex items-center gap-3 lg:ml-0">
           {b.phone && <a href={telHref(b.phone)} className="hidden items-center gap-1.5 font-semibold text-ink hover:text-brand sm:flex"><Icon name="phone" className="h-4 w-4 text-brand" /> {b.phone}</a>}
+          {textNumber(b) && <a href={smsHref(textNumber(b))} className="hidden items-center gap-1.5 text-sm font-semibold text-muted hover:text-brand md:flex" data-text-us><Icon name="chat" className="h-4 w-4 text-brand" /> Text</a>}
           <Link href="/quote" className="btn-primary shrink-0 whitespace-nowrap px-4 py-2 text-sm">Free quote</Link>
         </div>
       </div>
@@ -90,6 +125,7 @@ function BoldHeader({ site }: { site: Site }) {
         </nav>
         <div className="ml-auto flex items-center gap-4 lg:ml-0">
           {b.phone && <a href={telHref(b.phone)} className="hidden font-head text-xl font-bold hover:text-brand md:block">{b.phone}</a>}
+          {textNumber(b) && <a href={smsHref(textNumber(b))} className="hidden font-head text-lg font-semibold uppercase tracking-wide text-on-night/70 hover:text-brand md:block" data-text-us>Text</a>}
           <Link href="/quote" className="btn-primary shrink-0 whitespace-nowrap px-4 py-2 text-sm">Free quote</Link>
         </div>
       </div>
@@ -124,7 +160,7 @@ function ElegantHeader({ site }: { site: Site }) {
   return (
     <header className="site-header sticky top-0 z-40 border-b border-line bg-raised/95 backdrop-blur">
       <div className="header-row wrap grid h-20 grid-cols-[1fr_auto_1fr] items-center gap-4">
-        <div>{b.phone && <a href={telHref(b.phone)} className="hidden text-sm text-muted hover:text-brand md:inline">{b.phone}</a>}</div>
+        <div>{b.phone && <a href={telHref(b.phone)} className="hidden text-sm text-muted hover:text-brand md:inline">{b.phone}</a>}{textNumber(b) && <a href={smsHref(textNumber(b))} className="ml-3 hidden text-sm text-muted hover:text-brand md:inline" data-text-us>Text us</a>}</div>
         <Logo site={site} className="justify-center" />
         <div className="flex justify-end"><Link href="/quote" className="btn-outline whitespace-nowrap px-3 py-2 text-sm sm:px-4">Book a consultation</Link></div>
       </div>
@@ -151,6 +187,7 @@ function ModernHeader({ site }: { site: Site }) {
         </nav>
         <div className="flex items-center gap-2">
           {b.phone && <a href={telHref(b.phone)} aria-label={`Call ${b.phone}`} className="hidden h-10 w-10 items-center justify-center rounded-full border border-line text-brand hover:border-brand sm:flex"><Icon name="phone" className="h-4 w-4" /></a>}
+          {textNumber(b) && <a href={smsHref(textNumber(b))} aria-label={`Text ${textNumber(b)}`} className="hidden h-10 w-10 items-center justify-center rounded-full border border-line text-brand hover:border-brand sm:flex" data-text-us><Icon name="chat" className="h-4 w-4" /></a>}
           <Link href="/quote" className="btn-primary shrink-0 whitespace-nowrap !rounded-full px-5 py-2 text-sm">Free quote</Link>
         </div>
       </div>

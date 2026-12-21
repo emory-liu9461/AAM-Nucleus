@@ -23,6 +23,12 @@ export default async function SocialPage({ params }: { params: Promise<{ slug: s
   const formUrl = `${appUrl}/f/${b.formKey}`;
   // The live domain if one is connected, otherwise the website project's preview address.
   const previewBase = await websiteBaseUrl();
+  // The shared link must be the project's own (vercel.app) address, not one business's domain:
+  // otherwise every other business's link runs through that business's website.
+  const baseHost = previewBase ? (() => { try { return new URL(previewBase).hostname.replace(/^www\./, ""); } catch { return ""; } })() : "";
+  const [domainOwner] = baseHost
+    ? await db.select({ name: schema.businesses.name }).from(schema.businesses).where(sql`lower(regexp_replace(${schema.businesses.domain}, '^www\.', '')) = ${baseHost}`).limit(1)
+    : [];
   const siteLink = b.domain ? `https://${b.domain}` : previewBase ? `${previewBase}/?site=${b.slug}` : null;
   const apiUrl = `${appUrl}/api/public/leads/${b.formKey}`;
   const embed = `<script src="${appUrl}/embed.js" data-key="${b.formKey}" async></script>`;
@@ -126,6 +132,13 @@ export default async function SocialPage({ params }: { params: Promise<{ slug: s
         <ActionForm action={setWebsiteUrl} submit="Save link" className="flex flex-wrap items-start gap-2">
           <input className="input min-w-0 flex-1" name="websiteUrl" defaultValue={previewBase ?? ""} placeholder="https://aam-nucleus-site.vercel.app" />
         </ActionForm>
+        {(domainOwner || (baseHost && !baseHost.endsWith(".vercel.app"))) && (
+          <p className="rounded-lg border border-amber-400/50 bg-amber-500/5 p-3 text-sm" data-shared-link-warning>
+            <strong>This should be the project&apos;s own Vercel address</strong> (ending in <code>.vercel.app</code>), not {domainOwner ? <>{domainOwner.name}&apos;s domain</> : "a business's domain"}.
+            Right now every business without its own domain shows up at {baseHost}. Copy the <code>.vercel.app</code> address from the website project in Vercel, paste it here and save.
+            Then give each business its own domain under <a className="text-accent hover:underline" href={`/b/${b.slug}/social/content`}>Website content</a>, and add each domain to the same website project in Vercel (Settings → Domains).
+          </p>
+        )}
         {previewBase && (
           <ActionForm action={testWebsiteLink.bind(null, b.slug)} submit="Test link" pendingText="Testing…" className="flex flex-wrap items-center gap-2">
             <span className="text-sm text-muted">Check that the website shows {b.name} and sends quote requests here:</span>
