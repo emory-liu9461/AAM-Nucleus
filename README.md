@@ -209,7 +209,7 @@ Every invoice has a private payment page (`/pay/<token>`): the invoice with tax,
 
 ## AI provider (DeepSeek or Claude)
 
-AI replies (website chat, texts, WhatsApp, email, Facebook/Instagram messages and social captions) run on **DeepSeek** when `DEEPSEEK_API_KEY` is set in the Nucleus Vercel project (model `deepseek-chat`, change with `DEEPSEEK_MODEL`), otherwise on Claude with `ANTHROPIC_API_KEY`. `AI_PROVIDER=anthropic` or `deepseek` chooses when both keys are set. Conversations are stored in one format, so switching keeps history; the booking tools (open times, book a visit, hand off to the team) work the same on both. The website privacy policy names the provider in use (DeepSeek processes messages in China). Inbox → Phone & email settings shows which one is active.
+AI replies (website chat, texts, WhatsApp, email, Facebook/Instagram messages and social captions) run on **DeepSeek** when `DEEPSEEK_API_KEY` is set in the Nucleus Vercel project (model `deepseek-chat`, change with `DEEPSEEK_MODEL`), otherwise on Claude with `ANTHROPIC_API_KEY`. `AI_PROVIDER=anthropic` or `deepseek` chooses when both keys are set. Conversations are stored in one format, so switching keeps history; the booking tools (open times, book a visit, hand off to the team) work the same on both. The website privacy policy names the provider in use (DeepSeek processes messages in China). Social → Phone & email shows which one is active.
 
 ## Logo set download
 

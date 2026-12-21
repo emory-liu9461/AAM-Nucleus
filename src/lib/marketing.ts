@@ -118,7 +118,7 @@ async function jobPosts(b: Business, since: Date) {
     .limit(POSTS_PER_DAY);
   for (const j of done) {
     const p = await draftJobPost(b, j.id, { origin: "job" });
-    if (p) await notify(b, "marketing", { title: `Post ready to approve: ${workOf(j.name, b.trade)}`, detail: p.caption, path: `/b/${b.slug}/posts/${p.id}` });
+    if (p) await notify(b, "marketing", { title: `Post ready to approve: ${workOf(j.name, b.trade)}`, detail: p.caption, path: `/b/${b.slug}/social/posts/${p.id}` });
   }
   return done.length;
 }
@@ -153,7 +153,7 @@ async function reuseReviews(b: Business, since: Date) {
     }
     const caption = `“${r.comment.trim()}”\n— ${name}${city ? `, ${city}` : ""} ⭐⭐⭐⭐⭐\n\nThank you for trusting ${b.name} with your project! Thinking about your own? Message us${b.phone ? ` or call ${b.phone}` : ""} for a free quote.\n\n#CustomerReview #${b.trade.replace(/\W+/g, "")}`;
     const p = r.jobId ? await draftJobPost(b, r.jobId, { origin: "review", caption }) : null;
-    if (p) await notify(b, "marketing", { title: `5-star review added to your website; post ready to approve`, detail: r.comment, path: `/b/${b.slug}/posts/${p.id}` });
+    if (p) await notify(b, "marketing", { title: `5-star review added to your website; post ready to approve`, detail: r.comment, path: `/b/${b.slug}/social/posts/${p.id}` });
     reused++;
   }
   return { reused, alerted };

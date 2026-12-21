@@ -50,7 +50,6 @@ export default async function AssistantPage({ params }: { params: Promise<{ slug
     <div className="max-w-4xl space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <Link href={`/b/${b.slug}/social`} className="text-sm text-muted hover:text-ink">← Social</Link>
           <h1 className="text-xl font-semibold">AI assistant</h1>
           <p className="text-sm text-muted">A chat on your website that answers questions and books site visits{s.offerCalls ? " and calls" : ""} into your Schedule.</p>
         </div>

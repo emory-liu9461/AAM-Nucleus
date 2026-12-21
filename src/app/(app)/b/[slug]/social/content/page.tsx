@@ -19,7 +19,6 @@ export default async function SiteContentPage({ params }: { params: Promise<{ sl
     <div className="max-w-4xl space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <Link href={`/b/${b.slug}/social`} className="text-sm text-muted hover:text-ink">← Social</Link>
           <h1 className="text-xl font-semibold">Website content</h1>
           <p className="text-sm text-muted">Anything left blank uses the grey example text, which comes from the business&apos;s trade.</p>
         </div>

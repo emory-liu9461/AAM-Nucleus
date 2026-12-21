@@ -576,6 +576,7 @@ export async function sendInboxReply(slug: string, conversationId: string, _: { 
   // A person has taken over: the AI stops replying in this conversation.
   await db.update(chatConversations).set({ aiPaused: true }).where(eq(chatConversations.id, conv.id));
   revalidatePath(`/b/${slug}/inbox`, "layout");
+  revalidatePath(`/b/${slug}/social/phone`);
   return "error" in result && result.error ? { error: result.error } : { ok: "Sent. The AI is paused for this conversation." };
 }
 
@@ -583,6 +584,7 @@ export async function setConversationAi(slug: string, conversationId: string, pa
   const { conv } = await inboxConversation(slug, conversationId);
   await db.update(chatConversations).set({ aiPaused: paused }).where(eq(chatConversations.id, conv.id));
   revalidatePath(`/b/${slug}/inbox`, "layout");
+  revalidatePath(`/b/${slug}/social/phone`);
 }
 
 export async function updatePhoneSettings(slug: string, _: { error?: string; ok?: string } | null, form: FormData) {
@@ -622,6 +624,7 @@ export async function updatePhoneSettings(slug: string, _: { error?: string; ok?
   if (phoneSettings.whatsapp && !number && !phoneSettings.whatsappNumber) return { error: "Add the Twilio number (or a WhatsApp number) before turning on WhatsApp" };
   await db.update(businesses).set({ phoneSettings }).where(eq(businesses.id, b.id));
   revalidatePath(`/b/${slug}/inbox`, "layout");
+  revalidatePath(`/b/${slug}/social/phone`);
   return { ok: "Phone settings saved" };
 }
 
@@ -644,6 +647,7 @@ export async function updateEmailSettings(slug: string, _: { error?: string; ok?
   };
   await db.update(businesses).set({ emailSettings }).where(eq(businesses.id, b.id));
   revalidatePath(`/b/${slug}/inbox`, "layout");
+  revalidatePath(`/b/${slug}/social/phone`);
   return { ok: "Email settings saved" };
 }
 

@@ -214,7 +214,7 @@ export async function planWeek(b: Business, opts: { userId?: string | null; now?
     await notify(b, "marketing", {
       title: `This week's posts: ${drafts} to approve${ideas ? `, ${ideas} video idea${ideas === 1 ? "" : "s"} in Buffer` : ""}`,
       detail: summary.slice(0, 600),
-      path: `/b/${b.slug}/posts`,
+      path: `/b/${b.slug}/social/posts`,
     });
   }
   return { ok: true, drafts, ideas, summary };

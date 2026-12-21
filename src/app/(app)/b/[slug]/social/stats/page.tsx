@@ -37,7 +37,6 @@ export default async function SocialStatsPage({ params, searchParams }: { params
     <div className="max-w-5xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <Link href={`/b/${b.slug}/social`} className="text-sm text-muted hover:text-ink">← Social</Link>
           <h1 className="text-xl font-semibold">Social stats</h1>
           <p className="text-sm text-muted">Reviews, followers, views, likes and comments across your channels. Connected accounts update every morning.</p>
         </div>

@@ -10,7 +10,7 @@ export default async function InboxLayout({ children, params }: { children: Reac
       <nav className="flex gap-1 text-sm">
         <NavLink href={base} exact>Messages</NavLink>
         <NavLink href={`${base}/calls`}>Calls</NavLink>
-        {can(user, "manage_business") && <NavLink href={`${base}/settings`}>Phone &amp; email settings</NavLink>}
+        {can(user, "manage_business") && <NavLink href={`/b/${b.slug}/social/phone`}>Phone &amp; email settings →</NavLink>}
       </nav>
       {children}
     </div>

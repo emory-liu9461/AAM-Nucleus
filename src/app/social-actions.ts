@@ -14,7 +14,7 @@ import { zonedToUtc } from "@/lib/availability";
 import { connectedNetworks, draftCaption, draftJobPost, jobMaterial, publishPost } from "@/lib/social-posts";
 
 const { socialPosts } = schema;
-const back = (slug: string, id: string, q: Record<string, string>) => `/b/${slug}/posts/${id}?${new URLSearchParams(q)}`;
+const back = (slug: string, id: string, q: Record<string, string>) => `/b/${slug}/social/posts/${id}?${new URLSearchParams(q)}`;
 
 /** Start a post: blank, or from a finished job (its photos and an AI-written caption). */
 export async function newPost(slug: string, jobId: string | null) {
@@ -25,7 +25,7 @@ export async function newPost(slug: string, jobId: string | null) {
     .insert(socialPosts)
     .values({ businessId: b.id, caption: "", photos: [], networks: [...(nets.facebook ? ["facebook" as const] : []), "google"], token: randomBytes(16).toString("hex"), createdById: user.id })
     .returning({ id: socialPosts.id }))[0];
-  redirect(`/b/${slug}/posts/${p.id}`);
+  redirect(`/b/${slug}/social/posts/${p.id}`);
 }
 
 /**
@@ -35,15 +35,15 @@ export async function newPost(slug: string, jobId: string | null) {
 export async function postAction(slug: string, id: string, form: FormData) {
   const { business: b, user } = await requireBusiness(slug, "manage_social");
   const [post] = await db.select().from(socialPosts).where(and(eq(socialPosts.id, id), eq(socialPosts.businessId, b.id)));
-  if (!post) redirect(`/b/${slug}/posts`);
+  if (!post) redirect(`/b/${slug}/social/posts`);
   const act = String(form.get("do") ?? "save");
   const locked = post.status === "published" || post.status === "publishing" || (post.status === "scheduled" && act !== "draft");
 
   if (act === "delete") {
     if (post.status === "published" || Object.values(post.results).some((r) => r?.id)) redirect(back(slug, id, { err: "This post has already gone out (or is in Buffer's queue). Delete it there; it stays here as a record." }));
     await db.delete(socialPosts).where(eq(socialPosts.id, post.id));
-    revalidatePath(`/b/${slug}/posts`);
-    redirect(`/b/${slug}/posts?msg=${encodeURIComponent("Post deleted.")}`);
+    revalidatePath(`/b/${slug}/social/posts`);
+    redirect(`/b/${slug}/social/posts?msg=${encodeURIComponent("Post deleted.")}`);
   }
 
   // Save the edits (not once it's out or queued).
@@ -85,7 +85,7 @@ export async function postAction(slug: string, id: string, form: FormData) {
     return null;
   };
 
-  revalidatePath(`/b/${slug}/posts`);
+  revalidatePath(`/b/${slug}/social/posts`);
   switch (act) {
     case "rewrite": {
       if (locked) redirect(back(slug, id, { err: "This post has already gone out." }));

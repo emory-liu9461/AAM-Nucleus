@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { advanceStartedJobs } from "@/lib/jobs";
 import { sendStartedMessages } from "@/lib/workflow";
 
-const TABS: [string, string, Permission | null][] = [
+const TABS: [string, string, Permission | Permission[] | null][] = [
   ["", "Dashboard", "view_financials"],
   ["/leads", "Leads", null],
   ["/inbox", "Inbox", null],
@@ -16,8 +16,7 @@ const TABS: [string, string, Permission | null][] = [
   ["/schedule", "Schedule", null],
   ["/staff", "Staff", null],
   ["/workflow", "Customer workflow", null],
-  ["/posts", "Social posts", "manage_social"],
-  ["/social", "Social", "manage_business"],
+  ["/social", "Social", ["manage_business", "manage_social"]], // website, posts, stats, AI assistant, phone & email
   ["/settings", "Settings", "manage_business"],
 ];
 
@@ -57,8 +56,9 @@ export default async function BusinessLayout({ children, params }: { children: R
         {b.archived && <span className="pill bg-gray-500/15">Archived</span>}
       </div>
       <nav className="-mx-1 flex gap-1 overflow-x-auto border-b border-line pb-2">
-        {TABS.filter(([, , perm]) => !perm || can(user, perm)).map(([path, name]) => (
-          <NavLink key={name} href={base + path} exact={path === ""} className="shrink-0">
+        {TABS.filter(([, , perm]) => !perm || [perm].flat().some((p) => can(user, p))).map(([path, name]) => (
+          // Social opens on Posts for someone who only manages posts.
+          <NavLink key={name} href={base + (path === "/social" && !can(user, "manage_business") ? "/social/posts" : path)} exact={path === ""} className="shrink-0">
             {name}
             {name === "Inbox" && inboxWaiting > 0 && (
               <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold leading-5 text-white" title={`${inboxWaiting} waiting for a reply`}>{inboxWaiting}</span>

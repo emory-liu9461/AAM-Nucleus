@@ -27,7 +27,6 @@ export default async function PhotosPage({ params }: { params: Promise<{ slug: s
   return (
     <div className="max-w-5xl space-y-5">
       <div>
-        <Link href={`/b/${b.slug}/social`} className="text-sm text-muted hover:text-ink">← Social</Link>
         <h1 className="text-xl font-semibold">Project photos</h1>
         <p className="text-sm text-muted">
           Photos of your work, shown on your website: a &ldquo;Recent projects&rdquo; section on the home page, the &ldquo;Our work&rdquo; page in the website menu, and on the matching service page.

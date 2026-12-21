@@ -68,7 +68,7 @@ export async function planPostsNow(slug: string, _: FormState, _form: FormData):
   const { business: b, user } = await requireBusiness(slug, "manage_social");
   if (!plannerAvailable()) return { error: "The post planner needs Claude: set ANTHROPIC_API_KEY." };
   const r = await planWeek(b, { userId: user.id });
-  revalidatePath(`/b/${slug}/posts`);
+  revalidatePath(`/b/${slug}/social/posts`);
   revalidatePath(`/b/${slug}/settings`);
   if (!r.ok) return { error: r.error ?? "The planner stopped." };
   return { ok: `${r.drafts} post${r.drafts === 1 ? "" : "s"} drafted for approval, ${r.ideas} video idea${r.ideas === 1 ? "" : "s"} saved in Buffer.` };
