@@ -56,7 +56,6 @@ export function normalize(raw: Record<string, unknown>) {
     honeypot: get("company_website", "_gotcha", "hp"),
     referralCode: get("referral_code").slice(0, 20),
     // Answers to the owner's walkthrough questions asked on the form: job_<key> (several ticks joined with "|").
-    jobKind: get("jobkind").slice(0, 40),
     jobAnswers: Object.fromEntries(Object.entries(raw).filter(([k, v]) => /^job_[a-z0-9_]{1,40}$/.test(k) && (typeof v === "string" || typeof v === "number") && String(v).trim()).slice(0, 30).map(([k, v]) => [k.slice(4), String(v).slice(0, 300)])) as Record<string, string>,
     intake: {
       timeline: get("timeline", "when").slice(0, 100) || undefined,
@@ -217,7 +216,7 @@ export async function createWebsiteLead(
     })
     .returning({ id: leads.id });
   // Job intake: their answers to the walkthrough questions, and what they wrote, start the job description.
-  if (Object.keys(data.jobAnswers).length) await applyCustomerAnswers(business, lead.id, data.jobAnswers, { source: meta.channel === "chat" ? "website chat" : "website form", template: data.jobKind || undefined });
+  if (Object.keys(data.jobAnswers).length) await applyCustomerAnswers(business, lead.id, data.jobAnswers, { source: meta.channel === "chat" ? "website chat" : "website form" });
   if (data.message && meta.channel !== "chat") readLater(business, lead.id);
   // Chat leads get a booking or handoff alert instead (sent by the assistant).
   if (meta.channel !== "chat") {

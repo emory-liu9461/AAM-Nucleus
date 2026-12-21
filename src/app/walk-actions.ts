@@ -14,9 +14,9 @@ import { readIntoScope } from "@/lib/intake-scope";
 import { db, schema } from "@/db";
 import type { FormState } from "@/app/auth-actions";
 import { requireBusiness } from "@/lib/session";
-import { parseWalkTemplates } from "@/lib/job-scope";
+import { parseWalkthrough } from "@/lib/job-scope";
 
-/** The owner's walkthroughs: one per kind of job, with the questions, rates and adjusters for each area. */
+/** The owner's walkthrough (one per business): the questions, rates and adjusters for each area. */
 export async function saveWalkSetup(slug: string, _: FormState, form: FormData): Promise<FormState> {
   const { business: b } = await requireBusiness(slug, "manage_business");
   if (form.get("reset") === "on") {
@@ -24,12 +24,11 @@ export async function saveWalkSetup(slug: string, _: FormState, form: FormData):
     revalidatePath(`/b/${slug}`, "layout");
     return { ok: `Back to the ${b.trade.toLowerCase()} presets.` };
   }
-  const templates = parseWalkTemplates(String(form.get("templates") ?? ""));
-  if (!templates.length) return { error: "Add at least one walkthrough with a name and a question, or tick “Go back to the presets”." };
-  await db.update(schema.businesses).set({ walkSetup: { templates, updatedAt: new Date().toISOString() } }).where(eq(schema.businesses.id, b.id));
+  const walk = parseWalkthrough(String(form.get("walkthrough") ?? ""));
+  if (!walk) return { error: "Add at least one question, or tick “Go back to the presets”." };
+  await db.update(schema.businesses).set({ walkSetup: { templates: [walk], updatedAt: new Date().toISOString() } }).where(eq(schema.businesses.id, b.id));
   revalidatePath(`/b/${slug}`, "layout");
-  const qs = templates.reduce((n, t) => n + t.fields.length, 0);
-  return { ok: `Saved ${templates.length} walkthrough${templates.length === 1 ? "" : "s"} (${qs} question${qs === 1 ? "" : "s"}).` };
+  return { ok: `Walkthrough saved: ${walk.fields.length} question${walk.fields.length === 1 ? "" : "s"} per area.` };
 }
 
 /**

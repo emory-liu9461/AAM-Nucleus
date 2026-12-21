@@ -31,7 +31,7 @@ import { pastMatches, searchCustomers } from "@/lib/contact-match";
 import { fillInBasics, linkToCustomer } from "@/app/actions";
 import { JobWalkBox } from "@/components/JobWalkBox";
 import { JobScopeBox } from "@/components/JobScopeBox";
-import { canQuote as scopeQuotable, mainMeasure, templateFor, walkTemplates } from "@/lib/job-scope";
+import { canQuote as scopeQuotable, mainMeasure, walkthrough } from "@/lib/job-scope";
 import { slotLabel } from "@/lib/walk-offer";
 import { cancelWalkOffer, offerWalkTimes, readIntakeNow } from "@/app/walk-actions";
 import { customerDraft } from "@/lib/intake-scope";
@@ -114,8 +114,7 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
   // Quoting waits for a defined job: marked ready after the walkthrough, or a standard job the customer's answers cover.
   const described = scopeQuotable(lead.scope);
   const standard = described && !lead.scope?.ready;
-  const templates = walkTemplates(b);
-  const template = templateFor(b, { scope: lead.scope, text: `${lead.title} ${lead.notes ?? ""}` });
+  const template = walkthrough(b);
   const quoted = leadQuotes.length > 0;
   const steps: [string, string, boolean, string][] = [
     ["Walkthrough booked", standard && !booked ? "Not needed: standard job" : offer?.picked ? "Customer picked a time" : offer && !booked ? (offer.noneWork ? "Customer needs other times" : "Times sent, waiting for the customer") : booked ? "On the schedule" : "Send times or book it", booked || standard, "#site-visit"],
@@ -301,7 +300,7 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
       )}
 
       <section className="card text-sm" id="site-visit">
-        {standard && !booked && <p className="mb-2 rounded-lg border border-good/40 bg-good/5 p-2" data-walk-not-needed>Standard job ({template.name}): the customer&apos;s answers are enough to quote on your default rates, so no walkthrough is needed. Book one below only if something needs a look.</p>}
+        {standard && !booked && <p className="mb-2 rounded-lg border border-good/40 bg-good/5 p-2" data-walk-not-needed>Standard job: the customer&apos;s answers are enough to quote on your default rates, so no walkthrough is needed. Book one below only if something needs a look.</p>}
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div className="card-title mb-0"><span className="text-muted">1 · </span>Walkthrough and who walks it</div>
           {visits.some((v) => (visitCrew.get(v.id) ?? []).length) && (
@@ -403,7 +402,7 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
       <section className="card space-y-2 text-sm" id="describe">
         <div className="card-title mb-0"><span className="text-muted">2 · </span>Describe the job</div>
         <JobScopeBox
-          id={lead.id} scope={lead.scope ?? null} templates={templates} template={template} tz={tz} startOpen={walk.state === "done" || visits.some((v) => v.endsAt < new Date())}
+          id={lead.id} scope={lead.scope ?? null} walk={template} tz={tz} startOpen={walk.state === "done" || visits.some((v) => v.endsAt < new Date())}
           readNow={customerDraft(lead.scope) && aiProvider() ? (
             <div data-read-intake>
               <ActionForm action={readIntakeNow.bind(null, b.slug, lead.id)} submit="Read their messages into it" pendingText="Reading…" className="flex flex-wrap items-center gap-2 text-xs" buttonClassName="btn-ghost text-xs">
@@ -422,9 +421,9 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
               ? <form action={createQuote.bind(null, b.slug, lead.id)}><button className="btn" data-new-quote>+ New quote</button></form>
               : <span className="btn pointer-events-none opacity-50" aria-disabled data-new-quote="locked">+ New quote</span>}
           </div>
-          {!described && <p className="rounded-lg border border-warn/50 bg-warn/5 p-2" data-quote-locked>Quoting opens once the job is defined: <a className="text-accent hover:underline" href="#describe">finish the job description</a> after the walkthrough and tick &ldquo;Ready for the quote&rdquo;.{template.standard ? ` For a standard ${template.name.toLowerCase()} job, the customer's answer to “${mainMeasure(template)?.label ?? "the main measurement"}” is enough.` : ""}</p>}
+          {!described && <p className="rounded-lg border border-warn/50 bg-warn/5 p-2" data-quote-locked>Quoting opens once the job is defined: <a className="text-accent hover:underline" href="#describe">finish the job description</a> after the walkthrough and tick &ldquo;Ready for the quote&rdquo;.{template.standard ? ` For a standard job, the customer's answer to “${mainMeasure(template)?.label ?? "the main measurement"}” is enough.` : ""}</p>}
           {leadQuotes.length === 0 ? (
-            described && <p className="text-muted">{standard ? `Standard job: the new quote is priced on your default rates from the customer's answers (${template.name}). Check it before it goes out.` : "The job description is ready: a new quote starts from it (the scope for the customer, labour hours and materials per measured item, a line per task)."} An owner or manager approves every quote before it goes to the customer.</p>
+            described && <p className="text-muted">{standard ? "Standard job: the new quote is priced on your default rates from the customer's answers. Check it before it goes out." : "The job description is ready: a new quote starts from it (the scope for the customer, labour hours and materials per measured item, a line per task)."} An owner or manager approves every quote before it goes to the customer.</p>
           ) : (
             <ul className="divide-y divide-line">
               {leadQuotes.map((q) => (

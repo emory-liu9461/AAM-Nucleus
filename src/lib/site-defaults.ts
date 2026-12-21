@@ -1,4 +1,4 @@
-import { questionSets } from "./job-scope";
+import { formQuestions } from "./job-scope";
 import { aiProvider } from "./ai-provider";
 import type { Business, SiteContent, SiteSectionKey, SiteSectionText, SiteTheme } from "@/db/schema";
 import { logoVersion, type LogoVariant } from "./arcus-logo";
@@ -293,8 +293,8 @@ export function publicSite(b: Business) {
       legal: c.legal ?? {},
       guaranteeDays: guaranteeDays(b),
     },
-    // The owner's walkthrough questions asked on the quote form, per kind of job (answers start the job description).
-    jobQuestionSets: questionSets(b),
+    // The owner's walkthrough questions asked on the quote form (answers start the job description).
+    jobQuestions: formQuestions(b),
     // What the business uses, so the privacy policy names the right service providers.
     features: {
       texting: Boolean(b.phoneSettings?.number),

@@ -20,8 +20,6 @@ export function section(s: Site, key: SectionKey, fallback: Omit<SectionText, "s
 }
 
 export type JobQuestion = { key: string; label: string; kind: "number" | "text" | "choice" | "multi" | "yes"; unit?: string; options?: string[]; hint?: string };
-/** One kind of job (e.g. interior painting) with its questions; the customer's service choice picks the set. */
-export type JobQuestionSet = { key: string; name: string; services?: string[]; questions: JobQuestion[] };
 
 export type Site = {
   business: {
@@ -67,7 +65,6 @@ export type Site = {
   // What the business uses (older Nucleus versions leave this out).
   // Questions about the job asked on the quote form (older Nucleus versions leave this out).
   jobQuestions?: JobQuestion[];
-  jobQuestionSets?: JobQuestionSet[];
   features?: { texting?: boolean; calls?: boolean; email?: boolean; chat?: boolean; cardPayments?: boolean; social?: boolean; aiProvider?: "deepseek" | "anthropic" | null };
   photos?: Photo[];
 };

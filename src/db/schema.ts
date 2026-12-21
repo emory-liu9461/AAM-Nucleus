@@ -31,8 +31,6 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () =>
  */
 export type JobScope = {
   summary?: string; // what the customer wants, in a sentence or two
-  template?: string; // the walkthrough template used (WalkTemplate.key)
-  templateName?: string;
   areas: {
     name: string;
     // Answers to the business's walkthrough questions for this area (snapshotted labels), e.g. Wall area: 420 sq ft.
@@ -72,14 +70,13 @@ export type WalkField = {
   hint?: string;
   ask?: boolean; // asked of the customer up front (website form, AI chat, texts)
 };
-/** One walkthrough (a business can have several, e.g. interior and exterior painting); `services` words pick it for a request. */
 /**
- * One walkthrough (a business can have several, e.g. interior and exterior painting); `services` words pick it
- * for a request. `standard`: a job quoted from the customer's own answers with the default rates, no walkthrough
- * needed (house cleaning: 2,000 sq ft, light clean), once the main measurement is answered.
+ * The business's walkthrough (one per business: it works in one trade). `standard`: jobs are quoted from the
+ * customer's own answers on the default rates, no walkthrough needed (house cleaning: 2,000 sq ft, light clean),
+ * once the main measurement is answered.
  */
 export type WalkTemplate = { key: string; name: string; services?: string[]; fields: WalkField[]; tasks: string[]; areaHint?: string; standard?: boolean };
-export type WalkSetup = { templates?: WalkTemplate[]; fields?: WalkField[]; tasks?: string[]; areaHint?: string; updatedAt?: string }; // fields/tasks/areaHint: one template (older saves)
+export type WalkSetup = { templates?: WalkTemplate[]; fields?: WalkField[]; tasks?: string[]; areaHint?: string; updatedAt?: string }; // templates: the walkthrough (one); fields/tasks/areaHint: older saves
 
 /**
  * Walkthrough times offered to the customer (/v/<token>): they pick one, and it's booked as a site visit

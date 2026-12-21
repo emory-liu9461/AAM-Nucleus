@@ -1,8 +1,8 @@
 import type { WalkField, WalkTemplate } from "@/db/schema";
 
 /*
- * Starting walkthroughs by trade: one or more templates (e.g. interior and exterior painting), each with the
- * questions to ask and measure. Measurements carry rough labour hours and material cost per unit, and
+ * Starting walkthrough by trade (a business works in one trade, so it has one walkthrough). Listed in parts
+ * (e.g. interior and exterior painting) and merged into one set of questions. Measurements carry rough labour hours and material cost per unit, and
  * condition questions carry adjusters (×1.4 for major repairs) that scale the area's labour. These are starting
  * estimates for a typical crew: every business should set its own in Settings.
  */
@@ -332,7 +332,17 @@ export const PRESETS: { match: RegExp; templates: WalkTemplate[] }[] = [
   },
 ];
 
-/** The starting walkthrough templates for a trade. */
-export function presetTemplates(trade: string): WalkTemplate[] {
-  return structuredClone((PRESETS.find((p) => p.match.test(trade)) ?? PRESETS[PRESETS.length - 1]).templates);
+/** The starting walkthrough for a trade: its parts merged, each question once (the first part's wording wins). */
+export function presetWalkthrough(trade: string): WalkTemplate {
+  const parts = structuredClone((PRESETS.find((p) => p.match.test(trade)) ?? PRESETS[PRESETS.length - 1]).templates);
+  const fields = new Map<string, WalkField>();
+  for (const t of parts) for (const f of t.fields) if (!fields.has(f.key)) fields.set(f.key, f);
+  return {
+    key: "walkthrough",
+    name: "Walkthrough",
+    fields: [...fields.values()],
+    tasks: [...new Set(parts.flatMap((t) => t.tasks))],
+    areaHint: parts[0].areaHint,
+    ...(parts.every((t) => t.standard) ? { standard: true } : {}),
+  };
 }

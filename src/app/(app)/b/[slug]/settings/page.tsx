@@ -16,7 +16,7 @@ import { stripeKey, stripeWebhookSecret } from "@/lib/stripe";
 import { saveQuoteSettings } from "@/app/quote-actions";
 import { saveWalkSetup } from "@/app/walk-actions";
 import { WalkSetupEditor } from "@/components/WalkSetupEditor";
-import { WALK_KINDS, walkTemplates } from "@/lib/job-scope";
+import { WALK_KINDS, walkthrough } from "@/lib/job-scope";
 import { PAYMENT_PRESETS } from "@/lib/quote-math";
 import { quoteSettings } from "@/lib/quotes";
 import { connectMetaPage, disconnectMeta, forgetMetaToken, saveMetaToken } from "@/app/meta-actions";
@@ -41,7 +41,7 @@ const TAX_PRESETS: [string, string][] = [
 export default async function SettingsPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const { business: b } = await requireBusinessPage(slug, "manage_business");
-  const walks = walkTemplates(b);
+  const walk = walkthrough(b);
   const alerts = await alertSettings(b);
   const reviews = reviewSettings(b);
   const referrals = referralSettings(b);
@@ -184,10 +184,10 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
       <section className="card space-y-3" id="walkthrough">
         <div>
           <div className="card-title mb-1">Walkthrough and job description</div>
-          <p className="text-sm text-muted">What whoever walks the job (you, a worker or a third-party provider) asks and measures in each area, before quoting, with one walkthrough per kind of job. Measurements marked &ldquo;Quote line&rdquo; become quote lines: labour hours and materials from your rates per unit, scaled by adjusters on condition answers (&ldquo;Major repairs ×1.4&rdquo;). Hours are priced at your cost per worker-hour and your margin is added, as on any quote. Questions marked &ldquo;Ask the customer up front&rdquo; are also on your quote form and asked by the AI assistant (website chat, texts, Facebook and Instagram); their answers, and what they say in messages and voicemails, start the job description before anyone visits.{!b.walkSetup?.templates && <> Starting from the {b.trade.toLowerCase()} presets: the rates are rough starting estimates, so set your own.</>}</p>
+          <p className="text-sm text-muted">What whoever walks the job (you, a worker or a third-party provider) asks and measures in each area, before quoting. Measurements marked &ldquo;Quote line&rdquo; become quote lines: labour hours and materials from your rates per unit, scaled by adjusters on condition answers (&ldquo;Major repairs ×1.4&rdquo;). Hours are priced at your cost per worker-hour and your margin is added, as on any quote. Questions marked &ldquo;Ask the customer up front&rdquo; are also on your quote form and asked by the AI assistant (website chat, texts, Facebook and Instagram); their answers, and what they say in messages and voicemails, start the job description before anyone visits.{!b.walkSetup?.templates && <> Starting from the {b.trade.toLowerCase()} presets: the rates are rough starting estimates, so set your own.</>}</p>
         </div>
         <ActionForm action={saveWalkSetup.bind(null, b.slug)} submit="Save walkthrough" className="grid gap-3">
-          <WalkSetupEditor initial={walks} kinds={WALK_KINDS} />
+          <WalkSetupEditor initial={walk} kinds={WALK_KINDS} />
           {b.walkSetup && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="reset" /> Go back to the {b.trade.toLowerCase()} presets</label>}
         </ActionForm>
       </section>

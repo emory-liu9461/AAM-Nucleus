@@ -8,7 +8,7 @@ import { publicSite } from "./site-defaults";
 import { notify } from "./alerts";
 import { aiProvider } from "./ai-provider";
 import { deepseekTurn } from "./deepseek";
-import { questionSets } from "./job-scope";
+import { formQuestions } from "./job-scope";
 import { readLater } from "./intake-scope";
 
 /*
@@ -91,11 +91,10 @@ How to help:
 - Don't quote prices or estimates, even rough ones. Explain that every job is different and the free site visit gives them an exact written quote.
 - When the customer is interested, guide them toward booking. Collect, one or two questions at a time: what they need done, a short description of the project, their name, phone number, and for site visits the project address. Email, timeline and budget are helpful but optional.
 ${(() => {
-    const sets = questionSets(b);
-    const q1 = (q: (typeof sets)[number]["questions"][number]) => `  - ${q.label}${q.kind === "number" && q.unit ? ` (roughly how many ${q.unit})` : q.options?.length ? ` (${q.options.join(", ")})` : q.kind === "yes" ? " (yes or no)" : ""}`;
-    const list = sets.length === 1 ? sets[0].questions.map(q1).join("\n") : sets.map((s) => `  For ${s.name.toLowerCase()}:\n${s.questions.map((q) => `  ${q1(q)}`).join("\n")}`).join("\n");
-    return sets.length
-      ? `- Also learn about the job so the team can prepare the quote. ${sets.length > 1 ? "Ask only the questions for the kind of job they want. " : ""}Work these into the conversation naturally, one at a time, and skip anything they've already told you or don't know:\n${list}\n  Don't hold up a booking for these: if they want to book, book.\n`
+    const qs = formQuestions(b);
+    const list = qs.map((q) => `  - ${q.label}${q.kind === "number" && q.unit ? ` (roughly how many ${q.unit})` : q.options?.length ? ` (${q.options.join(", ")})` : q.kind === "yes" ? " (yes or no)" : ""}`).join("\n");
+    return qs.length
+      ? `- Also learn about the job so the team can prepare the quote. Work these into the conversation naturally, one at a time, and skip anything they've already told you or don't know:\n${list}\n  Don't hold up a booking for these: if they want to book, book.\n`
       : "";
   })()}- To offer times, call get_available_times and suggest 3 or 4 of the returned options in plain words (for example "Tuesday at 10:00am"). Only offer times that tool returned. If none suit them, call it again with a later from_date.
 - Before booking, repeat the chosen time and their key details back and get a clear yes. Then call book_appointment with the exact start value from get_available_times. After it succeeds, confirm the day and time and say the team will see them then.

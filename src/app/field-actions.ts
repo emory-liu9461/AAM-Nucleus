@@ -16,7 +16,7 @@ import { allow } from "@/lib/rate-limit";
 import { isCrew, requireSession } from "@/lib/session";
 import { WALK_ITEMS, walkItemLabel } from "@/lib/job-walk";
 import type { JobScope, JobWalk } from "@/db/schema";
-import { parseAreas, scopeFilled, standardReady, taskCount, templateFor, walkTemplates } from "@/lib/job-scope";
+import { parseAreas, scopeFilled, standardReady, taskCount, walkthrough } from "@/lib/job-scope";
 import { visualFor } from "@/lib/visuals";
 
 /**
@@ -201,11 +201,9 @@ export async function saveJobScope(id: string, _: FormState, form: FormData): Pr
   const { business: b, user, lead } = await fieldWork(id);
   if (!lead) return { error: "This isn't a request, so there's no job description to build." };
   const txt = (k: string, n: number) => String(form.get(k) ?? "").replace(/\r\n/g, "\n").trim().slice(0, n) || undefined;
-  const t = walkTemplates(b).find((x) => x.key === form.get("template")) ?? templateFor(b, { scope: lead.scope, text: `${lead.title} ${lead.notes ?? ""}` });
+  const t = walkthrough(b);
   const scope: JobScope = {
     summary: txt("summary", 1000),
-    template: t.key,
-    templateName: t.name,
     areas: parseAreas(String(form.get("areas") ?? ""), t.fields),
     finishes: txt("finishes", 2000),
     conditions: txt("conditions", 2000),

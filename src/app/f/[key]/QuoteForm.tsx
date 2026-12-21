@@ -3,14 +3,14 @@
 import { useActionState, useEffect, useRef } from "react";
 import { submitQuote } from "../actions";
 import { keepValuesOnSubmit } from "@/components/useKeepValues";
-import { JobQuestions, type QuestionSet } from "@/components/JobQuestions";
+import { JobQuestions, type JobQuestion } from "@/components/JobQuestions";
 
 const TIMELINES = ["As soon as possible (urgent)", "Within a month", "1–3 months", "3+ months", "Just getting prices"];
 
 export function QuoteForm({
-  formKey, channel, heading, thankYou, services, hidden, embedded, questionSets = [],
+  formKey, channel, heading, thankYou, services, hidden, embedded, questions = [],
 }: {
-  questionSets?: QuestionSet[];
+  questions?: JobQuestion[];
   formKey: string;
   channel: "embed" | "hosted";
   heading: string;
@@ -62,7 +62,7 @@ export function QuoteForm({
             <input className="input" name="service" placeholder="e.g. Roof replacement" />
           )}
         </label>
-        <JobQuestions sets={questionSets} className="sm:col-span-2" />
+        <JobQuestions questions={questions} className="sm:col-span-2" />
         <label className="field">When would you like the work to start?
           <select className="input" name="timeline" defaultValue="">
             <option value="">Choose one</option>

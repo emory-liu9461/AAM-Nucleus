@@ -1,5 +1,5 @@
 import { ActionForm } from "./ActionForm";
-import { ScopeBuilder } from "./ScopeBuilder";
+import { ScopeAreas } from "./ScopeAreas";
 import { saveJobScope } from "@/app/field-actions";
 import type { JobScope, WalkTemplate } from "@/db/schema";
 import { CUSTOMER_ID, SCOPE_UNITS, canQuote, scopeFilled, taskCount } from "@/lib/job-scope";
@@ -8,7 +8,7 @@ import { CUSTOMER_ID, SCOPE_UNITS, canQuote, scopeFilled, taskCount } from "@/li
  * The job description, built before quoting by whoever sees the job (worker, third party or office):
  * area by area what's to be done and how much, finishes, site conditions, what's not included.
  */
-export function JobScopeBox({ id, scope, templates, template, tz, startOpen = false, readNow }: { id: string; scope: JobScope | null; templates: WalkTemplate[]; template: WalkTemplate; tz: string; startOpen?: boolean; readNow?: React.ReactNode }) {
+export function JobScopeBox({ id, scope, walk, tz, startOpen = false, readNow }: { id: string; scope: JobScope | null; walk: WalkTemplate; tz: string; startOpen?: boolean; readNow?: React.ReactNode }) {
   const fromCustomer = scope?.byId === CUSTOMER_ID;
   const filled = scopeFilled(scope);
   const standard = !scope?.ready && canQuote(scope);
@@ -21,8 +21,7 @@ export function JobScopeBox({ id, scope, templates, template, tz, startOpen = fa
         <div className="font-semibold">{scope?.ready ? "📝 Job description: ready to quote" : standard ? "📝 Standard job: ready to quote from the customer's answers" : fromCustomer ? "📝 Job description: what the customer told us" : filled ? "📝 Job description: in progress" : "📝 Build the job description"}</div>
         {scope && <span className="text-xs text-muted">{fromCustomer ? `From ${scope.sources?.join(", ") || "the customer"}` : scope.byName} · {when}{n ? ` · ${scope.areas.length} area${scope.areas.length === 1 ? "" : "s"}, ${n} item${n === 1 ? "" : "s"}` : ""}</span>}
       </div>
-      {scope?.templateName && templates.length > 1 && <p className="text-xs text-muted">Walkthrough: {scope.templateName}</p>}
-      {standard && <p className="text-xs" data-scope-standard>{template.name} is a standard job: it can be quoted on your default rates from what the customer told us, without a walkthrough. Book one only if something needs a look.</p>}
+      {standard && <p className="text-xs" data-scope-standard>A standard job: it can be quoted on your default rates from what the customer told us, without a walkthrough. Book one only if something needs a look.</p>}
       {fromCustomer && !standard && <p className="text-xs text-muted" data-scope-from-customer>Filled in from what the customer said. Check it with them on the walkthrough, measure, and save it as yours.</p>}
       {readNow}
       {!filled && <p className="text-xs text-muted">Before anyone prices the job, go through each area with the customer and answer the walkthrough questions (set up in Settings → Walkthrough). The quote starts from it: the scope for the customer and a labour line per task.</p>}
@@ -45,7 +44,7 @@ export function JobScopeBox({ id, scope, templates, template, tz, startOpen = fa
         <ActionForm action={saveJobScope.bind(null, id)} submit="Save job description" pendingText="Saving…" className="mt-2 grid gap-3">
           <label className="field">What the customer wants<textarea className="input" name="summary" rows={2} maxLength={1000} defaultValue={scope?.summary} placeholder="e.g. Repaint the main floor before they move in on March 3. Same colours, refresh trim." /></label>
           <div className="field"><span>Areas and tasks</span>
-            <ScopeBuilder templates={templates} current={template.key} initial={scope?.areas ?? []} units={SCOPE_UNITS} />
+            <ScopeAreas initial={scope?.areas ?? []} fields={walk.fields} ideas={walk.tasks} units={SCOPE_UNITS} areaHint={walk.areaHint} />
           </div>
           <label className="field">Materials and finishes the customer chose<textarea className="input" name="finishes" rows={2} maxLength={2000} defaultValue={scope?.finishes} placeholder="Products, colours, sheen, brands, who supplies what" /></label>
           <label className="field">Site conditions<textarea className="input" name="conditions" rows={2} maxLength={2000} defaultValue={scope?.conditions} placeholder="Access, parking, power and water, repairs found, furniture, pets, risks" /></label>

@@ -1,11 +1,11 @@
 import type { Business, JobScope, QuoteItems, WalkField, WalkTemplate } from "@/db/schema";
-import { presetTemplates, slugKey } from "./walk-presets";
+import { presetWalkthrough, slugKey } from "./walk-presets";
 
 export { slugKey };
 
 /*
  * The job description: built by whoever sees the job (on the site visit, in the Field app or the office)
- * before anyone prices it, following one of the business's walkthroughs (one per kind of job). Area by area,
+ * before anyone prices it, following the business's walkthrough. Area by area,
  * what's to be done and how much of it, plus finishes, site conditions and what's not included. Quoting waits
  * until it's marked ready, or for a standard job the customer's answers cover. A new quote starts from it: the
  * scope text, labour hours and materials per measured item (scaled by condition adjusters), a line per task.
@@ -23,37 +23,14 @@ export const WALK_KINDS: [WalkField["kind"], string][] = [
   ["text", "Note"],
 ];
 
-/** The business's walkthrough templates: saved ones, or the trade's starting set. */
-export function walkTemplates(b: Pick<Business, "trade" | "walkSetup">): WalkTemplate[] {
+/** The business's walkthrough (one per business: it works in one trade): saved, or the trade's starting set. */
+export function walkthrough(b: Pick<Business, "trade" | "walkSetup">): WalkTemplate {
   const w = b.walkSetup;
-  if (w?.templates?.length) return w.templates;
-  // Saved before templates: one template with the old questions.
-  if (w?.fields?.length) return [{ key: "walkthrough", name: "Walkthrough", fields: w.fields, tasks: w.tasks ?? [], areaHint: w.areaHint }];
-  return presetTemplates(b.trade);
+  if (w?.templates?.length) return w.templates[0];
+  // Saved before rates and adjusters: the old questions.
+  if (w?.fields?.length) return { key: "walkthrough", name: "Walkthrough", fields: w.fields, tasks: w.tasks ?? [], areaHint: w.areaHint };
+  return presetWalkthrough(b.trade);
 }
-
-/**
- * The template for a request: the one already used for its job description, else the first whose service
- * words (or name) appear in what the customer asked for, else the first.
- */
-export function templateFor(b: Pick<Business, "trade" | "walkSetup">, w: { scope?: JobScope | null; text?: string | null } = {}): WalkTemplate {
-  const all = walkTemplates(b);
-  const used = w.scope?.template && all.find((x) => x.key === w.scope!.template);
-  if (used) return used;
-  const text = (w.text ?? "").toLowerCase();
-  if (text) {
-    const hit = all.find((x) => text.includes(x.name.toLowerCase())) ?? all.find((x) => (x.services ?? []).some((s) => s && text.includes(s.toLowerCase())));
-    if (hit) return hit;
-  }
-  return all[0];
-}
-
-/** Every field key across templates (for reading answers before we know which template applies). */
-export const allFields = (b: Pick<Business, "trade" | "walkSetup">) => {
-  const seen = new Map<string, WalkField>();
-  for (const t of walkTemplates(b)) for (const f of t.fields) if (!seen.has(f.key)) seen.set(f.key, f);
-  return [...seen.values()];
-};
 
 /** The measurement a standard job is quoted on: the first one asked of the customer that's a quote line. */
 export const mainMeasure = (t: WalkTemplate) => t.fields.find((f) => f.kind === "number" && f.quote && f.ask) ?? t.fields.find((f) => f.kind === "number" && f.quote);
@@ -73,9 +50,8 @@ export const CUSTOMER_ID = "customer";
 /** The questions asked of the customer up front (website form, AI chat, texts). */
 export const askFields = (t: WalkTemplate) => t.fields.filter((f) => f.ask);
 
-/** Each kind of job with its up-front questions, for quote forms (the customer's service choice picks one). */
-export const questionSets = (b: Pick<Business, "trade" | "walkSetup">) =>
-  walkTemplates(b).map((t) => ({ key: t.key, name: t.name, services: t.services ?? [], questions: askFields(t).map(({ key, label, kind, unit, options, hint }) => ({ key, label, kind, unit, options, hint })) })).filter((s) => s.questions.length);
+/** The up-front questions in the shape the quote forms use. */
+export const formQuestions = (b: Pick<Business, "trade" | "walkSetup">) => askFields(walkthrough(b)).map(({ key, label, kind, unit, options, hint }) => ({ key, label, kind, unit, options, hint }));
 
 /**
  * Loose answers (a form field, or what the AI read from a message) into builder values for one area:
@@ -150,26 +126,18 @@ export function parseWalkFields(v: unknown): WalkField[] {
   });
 }
 
-/** Read the walkthrough templates from the settings editor (JSON). */
-export function parseWalkTemplates(raw: string): WalkTemplate[] {
-  let v: unknown;
+/** Read the walkthrough from the settings editor (JSON), or null when it has no questions. */
+export function parseWalkthrough(raw: string): WalkTemplate | null {
+  let x: Record<string, unknown>;
   try {
-    v = JSON.parse(raw || "[]");
+    x = JSON.parse(raw || "{}");
   } catch {
-    return [];
+    return null;
   }
-  if (!Array.isArray(v)) return [];
-  const keys = new Set<string>();
-  return v.slice(0, 12).flatMap((x: Record<string, unknown>): WalkTemplate[] => {
-    const name = clip(x?.name, 60);
-    const fields = parseWalkFields(x?.fields);
-    if (!name || !fields.length) return [];
-    let key = clip(x?.key, 40) || slugKey(name);
-    while (keys.has(key)) key = `${key}_2`;
-    keys.add(key);
-    const list = (y: unknown, n: number, len: number) => (Array.isArray(y) ? y : String(y ?? "").split(/[\n,]/)).map((s: unknown) => clip(s, len)).filter(Boolean).slice(0, n);
-    return [{ key, name, services: list(x?.services, 30, 40), fields, tasks: list(x?.tasks, 40, 120), areaHint: clip(x?.areaHint, 120) || undefined, ...(x?.standard ? { standard: true } : {}) }];
-  });
+  const fields = parseWalkFields(x?.fields);
+  if (!fields.length) return null;
+  const tasks = String(x?.tasks ?? "").split("\n").map((t) => clip(t, 120)).filter(Boolean).slice(0, 40);
+  return { key: "walkthrough", name: "Walkthrough", fields, tasks, areaHint: clip(x?.areaHint, 120) || undefined, ...(x?.standard ? { standard: true } : {}) };
 }
 
 export const SCOPE_UNITS = ["sq ft", "linear ft", "each", "rooms", "hours", "sq m", "m"];
