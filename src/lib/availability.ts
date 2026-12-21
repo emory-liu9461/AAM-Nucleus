@@ -9,7 +9,7 @@ import type { AssistantSettings, Business } from "@/db/schema";
  * earliest is a couple of hours after the next opening, so the crew has time to plan the morning.
  */
 
-export const DEFAULT_BOOKING: Required<Omit<AssistantSettings, "instructions" | "enabled">> = {
+export const DEFAULT_BOOKING: Required<Omit<AssistantSettings, "instructions" | "enabled" | "walkTimes">> = {
   timezone: "America/Chicago",
   days: [1, 2, 3, 4, 5], // Mon–Fri
   start: "09:00",
@@ -20,6 +20,7 @@ export const DEFAULT_BOOKING: Required<Omit<AssistantSettings, "instructions" | 
   afterHoursGapHours: 2,
   daysAhead: 14,
   offerCalls: true,
+  teamPicksWalkTimes: true,
 };
 
 export function bookingSettings(b: Pick<Business, "assistant">) {
@@ -94,8 +95,10 @@ function afterHoursEarliest(s: ReturnType<typeof bookingSettings>, tz: string, n
 }
 
 /** Open slots, earliest first. `fromDate` (YYYY-MM-DD, business time) lets the customer ask for a later week. */
-export async function availableSlots(b: Business, opts: { fromDate?: string | null; limit?: number; perDay?: number } = {}): Promise<Slot[]> {
+export async function availableSlots(b: Business, opts: { fromDate?: string | null; limit?: number; perDay?: number; kind?: "site_visit" | "call" } = {}): Promise<Slot[]> {
   const s = bookingSettings(b);
+  // Walkthroughs: only the times the team said someone can get to.
+  const picked = opts.kind !== "call" && s.teamPicksWalkTimes ? new Set(s.walkTimes ?? []) : null;
   const tz = isValidTimezone(s.timezone) ? s.timezone : DEFAULT_BOOKING.timezone;
   const now = new Date();
   const [sh, sm] = s.start.split(":").map(Number);
@@ -127,7 +130,7 @@ export async function availableSlots(b: Business, opts: { fromDate?: string | nu
     let perDay = 0;
     for (let t = zonedToUtc(day.y, day.m, day.d, sh, sm, tz); t.getTime() + s.slotMinutes * 60000 <= dayEnd.getTime(); t = new Date(t.getTime() + step * 60000)) {
       const end = new Date(t.getTime() + s.slotMinutes * 60000);
-      if (t < earliest || t > horizon || overlaps(t, end)) continue;
+      if (t < earliest || t > horizon || overlaps(t, end) || (picked && !picked.has(t.toISOString()))) continue;
       out.push({ start: t.toISOString(), label: slotLabel(t, tz) });
       // Spread options across days instead of listing one day's every half hour.
       if (++perDay >= (opts.perDay ?? 4) || out.length >= limit) break;
@@ -137,7 +140,7 @@ export async function availableSlots(b: Business, opts: { fromDate?: string | nu
 }
 
 /** Re-check a single slot right before booking (another customer may have taken it). */
-export async function slotIsOpen(b: Business, start: Date) {
+export async function slotIsOpen(b: Business, start: Date, kind?: "site_visit" | "call") {
   const s = bookingSettings(b);
   const end = new Date(start.getTime() + s.slotMinutes * 60000);
   const pad = s.bufferMinutes * 60000;
@@ -154,6 +157,45 @@ export async function slotIsOpen(b: Business, start: Date) {
   if (Number(n) > 0) return false;
   // Must also be a slot we'd actually offer (inside hours, notice and horizon).
   const day = start.toISOString().slice(0, 10);
-  const offered = await availableSlots(b, { fromDate: day, limit: 400, perDay: 400 });
+  const offered = await availableSlots(b, { fromDate: day, limit: 400, perDay: 400, kind });
   return offered.some((o) => o.start === start.toISOString());
+}
+
+export type GridSlot = { start: string; time: string; picked: boolean; state: "free" | "busy" | "soon" };
+
+/**
+ * The team's walkthrough picker: every slot in booking hours for the coming days, with whether it's
+ * ticked, already taken on the schedule, or too soon for a customer to book (notice / after-hours rule).
+ */
+export async function walkTimeGrid(b: Business, maxDays = 14) {
+  const s = bookingSettings(b);
+  const tz = isValidTimezone(s.timezone) ? s.timezone : DEFAULT_BOOKING.timezone;
+  const now = new Date();
+  const [sh, sm] = s.start.split(":").map(Number);
+  const [eh, em] = s.end.split(":").map(Number);
+  const earliest = new Date(Math.max(now.getTime() + s.minNoticeHours * 3600e3, afterHoursEarliest(s, tz, now, sh, sm, eh, em)));
+  const span = Math.min(maxDays, s.daysAhead);
+  const horizon = new Date(now.getTime() + (span + 1) * 864e5);
+  const busy = await db
+    .select({ s: schema.scheduleEvents.startsAt, e: schema.scheduleEvents.endsAt })
+    .from(schema.scheduleEvents)
+    .where(and(eq(schema.scheduleEvents.businessId, b.id), lt(schema.scheduleEvents.startsAt, horizon), gt(schema.scheduleEvents.endsAt, now)));
+  const pad = s.bufferMinutes * 60000;
+  const picked = new Set(s.walkTimes ?? []);
+  const step = Math.max(15, s.slotMinutes);
+  const days: { label: string; slots: GridSlot[] }[] = [];
+  for (let i = 0; i <= span; i++) {
+    const day = zonedDate(tz, new Date(now.getTime() + i * 864e5));
+    if (!s.days.includes(day.wd)) continue;
+    const dayEnd = zonedToUtc(day.y, day.m, day.d, eh, em, tz);
+    const slots: GridSlot[] = [];
+    for (let t = zonedToUtc(day.y, day.m, day.d, sh, sm, tz); t.getTime() + s.slotMinutes * 60000 <= dayEnd.getTime(); t = new Date(t.getTime() + step * 60000)) {
+      if (t <= now) continue;
+      const end = t.getTime() + s.slotMinutes * 60000;
+      const taken = busy.some((x) => t.getTime() < x.e.getTime() + pad && end + pad > x.s.getTime());
+      slots.push({ start: t.toISOString(), time: t.toLocaleTimeString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }), picked: picked.has(t.toISOString()), state: taken ? "busy" : t < earliest ? "soon" : "free" });
+    }
+    if (slots.length) days.push({ label: zonedToUtc(day.y, day.m, day.d, 12, 0, tz).toLocaleDateString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric" }), slots });
+  }
+  return { days, earliest, tz, settings: s };
 }

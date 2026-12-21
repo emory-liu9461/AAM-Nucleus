@@ -543,6 +543,8 @@ export async function updateAssistantSettings(slug: string, _: { error?: string;
     afterHoursGapHours: num("afterHoursGapHours", 2, 0, 12),
     daysAhead: num("daysAhead", 14, 1, 60),
     offerCalls: form.get("offerCalls") === "on",
+    teamPicksWalkTimes: form.get("teamPicksWalkTimes") === "on",
+    walkTimes: b.assistant?.walkTimes,
     instructions: (str(form, "instructions") ?? "").slice(0, 4000) || undefined,
   };
   await db.update(businesses).set({ assistant }).where(eq(businesses.id, b.id));
@@ -998,4 +1000,17 @@ export async function matchPastCustomers(slug: string, _: { error?: string; ok?:
   revalidatePath(`/b/${slug}`, "layout");
   if (!r.merged && !r.named) return { ok: r.left ? `No exact matches. ${r.left} customer${r.left === 1 ? " is" : "s are"} still number-only; open their request to look them up by name.` : "Every customer already has a name." };
   return { ok: [r.merged && `Linked ${r.merged} to past customers`, r.named && `named ${r.named} from your other businesses`].filter(Boolean).join(", ") + (r.left ? `. ${r.left} still number-only.` : ".") };
+}
+
+/** The walkthrough times the team can do (Schedule page). Times outside the shown days are kept. */
+export async function saveWalkTimes(slug: string, shown: string[], _: { error?: string; ok?: string } | null, form: FormData) {
+  const { business: b } = await requireBusiness(slug);
+  const ticked = form.getAll("t").map(String).filter((t) => !Number.isNaN(Date.parse(t)));
+  const now = Date.now();
+  const kept = (b.assistant?.walkTimes ?? []).filter((t) => !shown.includes(t) && Date.parse(t) > now);
+  const walkTimes = [...new Set([...kept, ...ticked])].filter((t) => Date.parse(t) > now).sort().slice(0, 600);
+  const [cur] = await db.select({ assistant: businesses.assistant }).from(businesses).where(eq(businesses.id, b.id));
+  await db.update(businesses).set({ assistant: { ...cur?.assistant, walkTimes } }).where(eq(businesses.id, b.id));
+  revalidatePath(`/b/${slug}`, "layout");
+  return { ok: `Saved. ${ticked.length} walkthrough time${ticked.length === 1 ? "" : "s"} open in these days.` };
 }

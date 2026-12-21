@@ -119,6 +119,7 @@ export default async function AssistantPage({ params }: { params: Promise<{ slug
             <input className="input w-32" type="number" name="afterHoursGapHours" min={0} max={12} defaultValue={s.afterHoursGapHours} />
             <span className="font-normal">When a customer books in the evening, overnight or on a day off, the first time offered is at least this long after you open next (e.g. 8 am opening + 2 = 10 am), so the crew isn&apos;t sent out first thing with no notice.</span>
           </label>
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" name="teamPicksWalkTimes" defaultChecked={s.teamPicksWalkTimes} /> <span>Walkthroughs: only offer times the team has ticked on the <Link className="text-accent hover:underline" href={`/b/${b.slug}/schedule#walk-times`}>Schedule</Link> page <span className="text-muted">(recommended; otherwise any free time in the hours above can be booked)</span></span></label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="offerCalls" defaultChecked={s.offerCalls} /> Also let customers book a phone call</label>
           <p className="text-xs text-muted">Times already on this business&apos;s Schedule are never offered, so the assistant can&apos;t double-book.</p>
         </section>

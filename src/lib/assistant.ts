@@ -199,7 +199,7 @@ async function runTool(b: Business, state: TurnState, name: string, input: Recor
 
   if (name === "get_available_times") {
     if (str("appointment_type") === "call" && !s.offerCalls) return { content: "Phone calls can't be booked online. Offer a site visit, or give the company phone number." };
-    const slots = await availableSlots(b, { fromDate: str("from_date") || null, limit: 12 });
+    const slots = await availableSlots(b, { fromDate: str("from_date") || null, limit: 12, kind: str("appointment_type") === "call" ? "call" : "site_visit" });
     if (!slots.length) return { content: JSON.stringify({ slots: [], note: "No open times in the booking window. Offer to have the team call them, using handoff_to_team." }) };
     return { content: JSON.stringify({ time_zone: tz, slots }) };
   }
@@ -214,7 +214,7 @@ async function runTool(b: Business, state: TurnState, name: string, input: Recor
     // Serialize bookings per business so two customers can't take the same slot.
     const result = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${b.id}))`);
-      if (!(await slotIsOpen(b, start))) return { taken: true as const };
+      if (!(await slotIsOpen(b, start, kind))) return { taken: true as const };
       const leadId = await ensureLead(b, state.conv, {
         name: str("name"), phone: str("phone"), email: str("email"), address: str("address"),
         service: str("service"), message: str("project_details"), timeline: str("timeline"), budget: str("budget"),

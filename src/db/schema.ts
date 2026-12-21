@@ -1279,6 +1279,8 @@ export type AssistantSettings = {
   afterHoursGapHours?: number; // asked after hours or on a day off: earliest is this long after the next opening
   daysAhead?: number;
   offerCalls?: boolean;
+  teamPicksWalkTimes?: boolean; // walkthroughs: only offer times the team ticked (default on)
+  walkTimes?: string[]; // ISO starts the team can do a walkthrough
   instructions?: string; // facts and rules from the owner
 };
 

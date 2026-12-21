@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { and, asc, eq, gte, lt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { deleteEvent } from "@/app/actions";
+import { deleteEvent, saveWalkTimes } from "@/app/actions";
+import { ActionForm } from "@/components/ActionForm";
+import { WalkTimesPicker } from "@/components/WalkTimesPicker";
+import { walkTimeGrid } from "@/lib/availability";
 import { getBusiness } from "@/lib/business";
 import { addDays, atLocal, businessTz, fmtTime, fmtYmd, localDay, occurrences, weekStart } from "@/lib/calendar";
 import { crewFor } from "@/lib/staff";
@@ -31,6 +34,9 @@ export default async function SchedulePage({ params, searchParams }: { params: P
     db.select().from(staffMembers).where(eq(staffMembers.businessId, b.id)).orderBy(asc(staffMembers.name)),
   ]);
   const crews = await crewFor(events.map((e) => e.id));
+  const walk = await walkTimeGrid(b);
+  const shown = walk.days.flatMap((d) => d.slots.map((x) => x.start));
+  const openCount = walk.days.reduce((n, d) => n + d.slots.filter((x) => x.picked && x.state === "free").length, 0);
   // Where each booking is: the job's site address, else the customer's (site visits, appointments).
   const ids = events.map((e) => e.id);
   const places = new Map<string, string>(
@@ -68,6 +74,26 @@ export default async function SchedulePage({ params, searchParams }: { params: P
           <WorkForm slug={b.slug} tz={tz} jobs={jobList} staff={staff} defaultDate={dayKeys.includes(today) ? today : monday} />
         </div>
       </details>
+
+      {walk.settings.teamPicksWalkTimes && (
+        <details className="card" id="walk-times" open={openCount === 0} data-walk-times>
+          <summary className="cursor-pointer text-sm font-semibold">
+            Walkthrough times customers can book{" "}
+            <span className={openCount ? "font-normal text-muted" : "font-normal text-amber-600 dark:text-amber-400"}>
+              · {openCount ? `${openCount} open` : "none open: the AI can't book walkthroughs and will pass customers to you"}
+            </span>
+          </summary>
+          <p className="mt-2 text-sm text-muted">
+            Tick only the times someone can actually get there. The website chat and the AI on texts and emails offer customers these times and nothing else, and a
+            customer can take one as soon as tomorrow, so keep the next few days honest. Earliest a customer can book right now:{" "}
+            <strong className="text-ink">{walk.earliest.toLocaleString("en-US", { timeZone: walk.tz, weekday: "short", hour: "numeric", minute: "2-digit" })}</strong>.
+            Struck-through times already have something on the schedule; dashed ones are too soon to book.
+          </p>
+          <ActionForm action={saveWalkTimes.bind(null, b.slug, shown)} submit="Save walkthrough times" className="mt-3 space-y-3">
+            <WalkTimesPicker days={walk.days} />
+          </ActionForm>
+        </details>
+      )}
 
       <div className="grid gap-3 md:grid-cols-7">
         {dayKeys.map((d) => {
