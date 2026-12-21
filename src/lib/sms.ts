@@ -11,6 +11,7 @@ import { OPT_IN, OPT_OUT, prettyPhone, sendTwilioSms, toE164, twilioConfigured }
 import { notify } from "./alerts";
 import { smsSafe } from "./sms-cost";
 import { allow } from "./rate-limit";
+import { isBlocked, noteBlocked, textAllowed, textBackAllowed } from "./spam-guard";
 
 /*
  * Text messaging and missed-call handling for each business's Twilio number.
@@ -20,7 +21,7 @@ import { allow } from "./rate-limit";
 
 const { businesses, contacts, leads, chatConversations, inboxMessages } = schema;
 
-export const DEFAULT_PHONE: Required<Omit<PhoneSettings, "number" | "forwardTo" | "whatsapp" | "whatsappNumber">> = {
+export const DEFAULT_PHONE: Required<Omit<PhoneSettings, "number" | "forwardTo" | "whatsapp" | "whatsappNumber" | "blocked" | "aiPerDay">> = {
   ringSeconds: 20,
   whisper: true,
   voicemail: true,
@@ -175,6 +176,11 @@ export async function handleInboundSms(b: Business, rawFrom: string, body: strin
   const channel: TextChannel = /^whatsapp:/i.test(rawFrom) ? "whatsapp" : "sms";
   const from = rawFrom.replace(/^whatsapp:/i, "");
   const phone = toE164(from) ?? from;
+  // Spam protection: blocked numbers are ignored completely (no contact, no lead, no reply).
+  if (isBlocked(b, phone)) {
+    await noteBlocked(b, "text");
+    return { replied: false, reason: "blocked" };
+  }
   const contact = await contactForPhone(b, phone);
   const lead = await leadForContact(b, contact, channel === "whatsapp" ? "WhatsApp message" : "Text message");
   const leadId = lead.id;
@@ -187,8 +193,11 @@ export async function handleInboundSms(b: Business, rawFrom: string, body: strin
     leadId: aboutLead,
   });
   await db.update(chatConversations).set({ updatedAt: new Date() }).where(eq(chatConversations.id, conv.id));
+  // Spam protection: a number sending a flood of texts is still saved in the Inbox, but gets no
+  // AI reply, no AI reading and no alerts (each of those costs money) until it slows down.
+  const flooded = !(await textAllowed(b, phone));
   // What they said about the job goes into the request's draft job description (after the reply is sent).
-  readLater(b, aboutLead ?? leadId);
+  if (!flooded) readLater(b, aboutLead ?? leadId);
 
   // Twilio sends the carrier-required STOP/START confirmations itself; we just record the choice.
   // (WhatsApp has its own block/opt-out, so this is for texts only.)
@@ -201,6 +210,7 @@ export async function handleInboundSms(b: Business, rawFrom: string, body: strin
     return { replied: false, reason: "opted-in" };
   }
   if (channel === "sms" && contact.smsOptOut) return { replied: false, reason: "opted-out" };
+  if (flooded) return { replied: false, reason: "flood" };
   const who = /^[+(\d]/.test(contact.firstName) ? prettyPhone(phone) : `${contact.firstName} ${contact.lastName}`.trim();
   if (!lead.created) await alertFieldCrew(b, aboutLead, who, body).catch((e) => console.error("crew alert:", e));
   // Short codes and other automated senders (bank codes, delivery notices, other bots) never get an
@@ -252,7 +262,7 @@ export async function alertedRecently(conversationId: string) {
 export async function missedCallTextBack(b: Business, from: string) {
   const p = phoneSettings(b);
   const phone = toE164(from);
-  if (!phone || !p.missedCallTextBack) return false;
+  if (!phone || !p.missedCallTextBack || isBlocked(b, phone)) return false;
   const contact = await contactForPhone(b, phone);
   if (contact.smsOptOut) return false;
   // One text-back per caller every 12 hours: callers often try several times, and once they have
@@ -263,6 +273,7 @@ export async function missedCallTextBack(b: Business, from: string) {
     .where(and(eq(inboxMessages.businessId, b.id), eq(inboxMessages.toAddr, phone), eq(inboxMessages.author, "system"), eq(inboxMessages.channel, "sms"), gte(inboxMessages.createdAt, new Date(Date.now() - 12 * 60 * 60e3))))
     .limit(1);
   if (recent.length) return false;
+  if (!(await textBackAllowed(b))) return false; // spam protection: a daily ceiling per business
   const { id: leadId } = await leadForContact(b, contact, "Missed call");
   const conv = await smsConversation(b, phone, contact, leadId);
   // "Sample Painting Co." + "." should read "Co." not "Co.."

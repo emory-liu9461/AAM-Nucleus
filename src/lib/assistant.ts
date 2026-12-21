@@ -10,6 +10,7 @@ import { aiProvider } from "./ai-provider";
 import { deepseekTurn } from "./deepseek";
 import { formQuestions } from "./job-scope";
 import { readLater } from "./intake-scope";
+import { aiBudget } from "./spam-guard";
 
 /*
  * Website AI assistant: answers customer questions from the business's own content
@@ -306,6 +307,12 @@ export type TurnResult = { reply: string; status: ChatConversation["status"]; bo
 
 export async function chatTurn(b: Business, conv: ChatConversation, userText: string, ip: string): Promise<TurnResult> {
   const channel = conv.channel;
+  // Spam protection: the business's daily limit on AI replies. Past it, texts, emails and
+  // Messenger get no reply (the team is alerted once) and the website chat points to the phone/form.
+  if (!(await aiBudget(b))) {
+    const phone = publicSite(b).business.phone;
+    return { reply: channel === "web" ? `Thanks for your message! Our assistant is busy right now.${phone ? ` Please call us at ${phone}` : " Please use the quote form"} and the team will get back to you.` : "", status: conv.status };
+  }
   const messages = [...(conv.messages as Msg[]), { role: "user", content: userText } as Msg];
   const state: TurnState = { conv };
   const s = bookingSettings(b);

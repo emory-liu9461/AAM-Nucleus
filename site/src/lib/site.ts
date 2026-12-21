@@ -28,6 +28,7 @@ export type Site = {
     trade: string;
     color: string;
     phone: string | null;
+    textPhone?: string | null; // number to text (older Nucleus versions leave it out: falls back to phone)
     email: string | null;
     domain: string | null;
     formKey: string | null;
@@ -119,6 +120,10 @@ export const getSite = cache(async (key: string): Promise<Site> => {
 export const siteUrl = (s: Site) => (s.business.domain ? `https://${s.business.domain}` : "");
 
 export const telHref = (phone: string | null) => (phone ? `tel:${phone.replace(/[^\d+]/g, "")}` : undefined);
+/** sms: link that opens the visitor's texting app. */
+export const smsHref = (phone: string | null | undefined) => (phone ? `sms:${phone.replace(/[^\d+]/g, "")}` : undefined);
+/** Number to text: the business's texting number, else its phone. */
+export const textNumber = (b: { phone: string | null; textPhone?: string | null }) => b.textPhone ?? b.phone;
 
 export const schemaType = (trade: string) => (/roof/i.test(trade) ? "RoofingContractor" : /plumb/i.test(trade) ? "Plumber" : /electric/i.test(trade) ? "Electrician" : "GeneralContractor");
 

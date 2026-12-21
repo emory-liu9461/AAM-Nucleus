@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Site } from "@/lib/site";
-import { SOCIAL_NAMES, legalInfo, logoSrc, telHref, trackers } from "@/lib/site";
+import { SOCIAL_NAMES, legalInfo, logoSrc, smsHref, telHref, textNumber, trackers } from "@/lib/site";
 import { CookieSettingsLink } from "./CookieConsent";
 import { Icon } from "./Icon";
 
@@ -21,7 +21,8 @@ export function Footer({ site }: { site: Site }) {
           )}
           <p className="mt-2 max-w-sm text-sm text-muted">{c.tagline}</p>
           <ul className="mt-4 space-y-2 text-sm">
-            {b.phone && <li><a className="flex items-center gap-2 hover:text-brand" href={telHref(b.phone)}><Icon name="phone" className="h-4 w-4 text-brand" />{b.phone}</a></li>}
+            {b.phone && <li><a className="flex items-center gap-2 hover:text-brand" href={telHref(b.phone)}><Icon name="phone" className="h-4 w-4 text-brand" />Call {b.phone}</a></li>}
+            {textNumber(b) && <li><a className="flex items-center gap-2 hover:text-brand" href={smsHref(textNumber(b))}><Icon name="chat" className="h-4 w-4 text-brand" />Text {textNumber(b)}</a></li>}
             {b.email && <li><a className="flex items-center gap-2 hover:text-brand" href={`mailto:${b.email}`}><Icon name="doc" className="h-4 w-4 text-brand" />{b.email}</a></li>}
             {c.hours && <li className="flex items-center gap-2 text-muted"><Icon name="clock" className="h-4 w-4 text-brand" />{c.hours}</li>}
             {c.license && <li className="flex items-center gap-2 text-muted"><Icon name="badge" className="h-4 w-4 text-brand" />License {c.license}</li>}
@@ -73,14 +74,13 @@ export function Footer({ site }: { site: Site }) {
   );
 }
 
-/** Phone-only bar pinned to the bottom of the screen: most contractor leads come from phones. */
+/** Call / text / quote bar pinned to the bottom of the screen: most contractor leads come from phones. */
 export function MobileBar({ site }: { site: Site }) {
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-2 gap-2 border-t border-line bg-raised p-2 sm:hidden">
-      {site.business.phone ? (
-        <a href={telHref(site.business.phone)} className="btn-outline py-2.5"><Icon name="phone" className="h-4 w-4" />Call</a>
-      ) : <span />}
-      <Link href="/quote" className={`btn-primary py-2.5 ${site.business.phone ? "" : "col-span-2"}`}>Free quote</Link>
+    <div className={`fixed inset-x-0 bottom-0 z-40 grid gap-2 border-t border-line bg-raised p-2 sm:hidden ${site.business.phone ? "grid-cols-3" : textNumber(site.business) ? "grid-cols-2" : "grid-cols-1"}`} data-mobile-bar>
+      {site.business.phone && <a href={telHref(site.business.phone)} className="btn-outline whitespace-nowrap !px-2 py-2.5"><Icon name="phone" className="h-4 w-4" />Call</a>}
+      {textNumber(site.business) && <a href={smsHref(textNumber(site.business))} className="btn-outline whitespace-nowrap !px-2 py-2.5" data-text-us><Icon name="chat" className="h-4 w-4" />Text</a>}
+      <Link href="/quote" className="btn-primary whitespace-nowrap !px-2 py-2.5">Free quote</Link>
     </div>
   );
 }

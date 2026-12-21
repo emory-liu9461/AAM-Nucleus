@@ -31,3 +31,10 @@ export async function record(key: string) {
 export async function clear(key: string) {
   await db.delete(rateEvents).where(eq(rateEvents.key, hashKey(key)));
 }
+
+/** How many events a key has had in the window (nothing is recorded). */
+export async function count(key: string, windowMinutes: number) {
+  const since = new Date(Date.now() - windowMinutes * 60_000);
+  const [{ n }] = await db.select({ n: sql<number>`count(*)` }).from(rateEvents).where(and(eq(rateEvents.key, hashKey(key)), gte(rateEvents.createdAt, since)));
+  return Number(n);
+}

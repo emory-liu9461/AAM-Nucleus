@@ -968,6 +968,8 @@ export type PhoneSettings = {
   crewReplyTexts?: boolean; // text the crew on a job when its customer replies (costs a text each; off by default)
   whatsapp?: boolean; // WhatsApp is turned on for this business in Twilio
   whatsappNumber?: string; // the WhatsApp sender, E.164, if it isn't the business number
+  blocked?: string[]; // spam protection: numbers whose calls are rejected and texts ignored, E.164
+  aiPerDay?: number; // spam protection: most AI replies a day across chat, texts, email and Messenger
 };
 
 /** Page views on the public websites (no cookies; a per-tab session id groups a visit). */

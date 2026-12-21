@@ -614,6 +614,8 @@ export async function updatePhoneSettings(slug: string, _: { error?: string; ok?
     crewReplyTexts: form.get("crewReplyTexts") === "on" || undefined,
     whatsapp: form.get("whatsapp") === "on" || undefined,
     whatsappNumber: undefined,
+    blocked: b.phoneSettings?.blocked, // set under Spam protection
+    aiPerDay: b.phoneSettings?.aiPerDay,
   };
   const rawWa = str(form, "whatsappNumber");
   if (rawWa) {
@@ -626,6 +628,36 @@ export async function updatePhoneSettings(slug: string, _: { error?: string; ok?
   revalidatePath(`/b/${slug}/inbox`, "layout");
   revalidatePath(`/b/${slug}/social/phone`);
   return { ok: "Phone settings saved" };
+}
+
+/** Spam protection: the block list and the daily AI reply limit. */
+export async function updateSpamProtection(slug: string, _: { error?: string; ok?: string } | null, form: FormData) {
+  const { business: b } = await requireBusiness(slug, "manage_business");
+  const lines = (str(form, "blocked") ?? "").split(/[\n,]+/).map((l) => l.replace(/[←#].*$/, "").trim()).filter(Boolean);
+  const blocked = lines.map(toE164);
+  const bad = lines.find((_, i) => !blocked[i]);
+  if (bad) return { error: `"${bad}" isn't a full phone number` };
+  const raw = str(form, "aiPerDay");
+  const n = raw ? Number(raw) : NaN;
+  if (raw && (!Number.isFinite(n) || n < 10 || n > 5000)) return { error: "The daily AI limit should be between 10 and 5000" };
+  const phoneSettings: PhoneSettings = { ...(b.phoneSettings ?? {}), blocked: [...new Set(blocked as string[])].slice(0, 500), aiPerDay: raw ? Math.round(n) : undefined };
+  await db.update(businesses).set({ phoneSettings }).where(eq(businesses.id, b.id));
+  revalidatePath(`/b/${slug}/social/phone`);
+  return { ok: `Spam protection saved${blocked.length ? `: ${blocked.length} blocked number${blocked.length === 1 ? "" : "s"}` : ""}` };
+}
+
+/** Block the number of a text conversation: its calls are rejected and its texts ignored. */
+export async function blockConversationNumber(slug: string, conversationId: string) {
+  await requireBusiness(slug, "manage_business");
+  const { business: b, conv } = await inboxConversation(slug, conversationId);
+  if (conv.channel !== "sms" && conv.channel !== "whatsapp") return;
+  const n = toE164(conv.address ?? "");
+  if (!n) return;
+  const blocked = [...new Set([...(b.phoneSettings?.blocked ?? []), n])];
+  await db.update(businesses).set({ phoneSettings: { ...(b.phoneSettings ?? {}), blocked } }).where(eq(businesses.id, b.id));
+  await db.update(chatConversations).set({ aiPaused: true }).where(eq(chatConversations.id, conv.id));
+  revalidatePath(`/b/${slug}/inbox`, "layout");
+  revalidatePath(`/b/${slug}/social/phone`);
 }
 
 export async function updateEmailSettings(slug: string, _: { error?: string; ok?: string } | null, form: FormData) {

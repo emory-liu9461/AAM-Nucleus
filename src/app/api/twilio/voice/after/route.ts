@@ -4,6 +4,7 @@ import { db, schema } from "@/db";
 import { businessByTwilioNumber, missedCallTextBack, phoneSettings } from "@/lib/sms";
 import { prettyPhone, readTwilioWebhook, twiml, xml } from "@/lib/twilio";
 import { notify } from "@/lib/alerts";
+import { transcribeAllowed } from "@/lib/spam-guard";
 
 /** Runs when the forwarded call ends: answered -> done; otherwise voicemail + text-back. */
 export async function POST(req: Request) {
@@ -37,9 +38,10 @@ export async function POST(req: Request) {
     after(() => notify(b, "voicemail", { title: `Missed call from ${prettyPhone(From)}`, path: `/b/${b.slug}/inbox/calls` }));
     return twiml(`<Say>Sorry, we can't take your call right now.${xml(textNote)} Goodbye.</Say><Hangup/>`);
   }
+  const transcribe = p.transcribeVoicemail && (await transcribeAllowed(b)); // a daily ceiling (each is billed)
   return twiml(
     `<Say>Thanks for calling ${xml(b.name.replace(/\.+$/, ""))}. Sorry we missed you. Please leave a message after the tone.${xml(textNote)}</Say>` +
-      `<Record maxLength="120" playBeep="true" timeout="5" action="${xml(`${hook.base}/api/twilio/voice/voicemail`)}" method="POST"${p.transcribeVoicemail ? ` transcribe="true" transcribeCallback="${xml(`${hook.base}/api/twilio/voice/transcribed`)}"` : ""}/>` +
+      `<Record maxLength="120" playBeep="true" timeout="5" action="${xml(`${hook.base}/api/twilio/voice/voicemail`)}" method="POST"${transcribe ? ` transcribe="true" transcribeCallback="${xml(`${hook.base}/api/twilio/voice/transcribed`)}"` : ""}/>` +
       `<Say>We didn't get a message. Goodbye.</Say><Hangup/>`,
   );
 }

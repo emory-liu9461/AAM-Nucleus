@@ -1,5 +1,5 @@
 import type { Site } from "@/lib/site";
-import { photoImg, photoPairs } from "@/lib/site";
+import { photoImg, photoPairs, smsHref, textNumber } from "@/lib/site";
 import { BeforeAfter } from "./BeforeAfter";
 import { Stars } from "./Icon";
 
@@ -100,7 +100,7 @@ export function Faq({ site, dark, center }: { site: Site; dark?: boolean; center
       <div className="wrap grid gap-10 lg:grid-cols-[1fr_2fr]">
         <div className={center ? "lg:text-left" : ""}>
           <h2 className={`h2 mt-2 ${dark ? "text-on-night" : ""}`}>Questions</h2>
-          <p className={`mt-3 ${dark ? "text-on-night/70" : "text-muted"}`}>Something else on your mind? {site.business.phone ? <>Call <a href={`tel:${site.business.phone.replace(/[^\d+]/g, "")}`} className="whitespace-nowrap font-semibold underline-offset-4 hover:underline">{site.business.phone}</a>.</> : "Ask in the quote form."}</p>
+          <p className={`mt-3 ${dark ? "text-on-night/70" : "text-muted"}`}>Something else on your mind? {site.business.phone ? <>Call or <a href={smsHref(textNumber(site.business))} className="font-semibold underline-offset-4 hover:underline">text</a> <a href={`tel:${site.business.phone.replace(/[^\d+]/g, "")}`} className="whitespace-nowrap font-semibold underline-offset-4 hover:underline">{site.business.phone}</a>{textNumber(site.business) !== site.business.phone ? <> (texts: {textNumber(site.business)})</> : null}.</> : "Ask in the quote form."}</p>
         </div>
         <div className={`divide-y border-y ${dark ? "divide-on-night/15 border-on-night/15" : "divide-line border-line"}`}>
           {qs.map((x) => (

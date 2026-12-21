@@ -5,6 +5,7 @@ import { db, schema } from "@/db";
 import { assistantEnabled, chatTurn } from "@/lib/assistant";
 import { businessByFormKey, clientIp, hashIp, hostAllowed } from "@/lib/intake";
 import { safeEqual } from "@/lib/auth";
+import { chatAllowed } from "@/lib/spam-guard";
 
 /*
  * Website chat with the AI assistant.
@@ -60,6 +61,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ key
   }
   if (conv && conv.userTurns >= LIMITS.turnsPerChat)
     return json(req, { error: "This chat has reached its limit. Please call us or use the quote form." }, 429);
+
+  // Spam protection: messages per visitor per hour and day, and new chats per business per day.
+  if (!(await chatAllowed(b, ipHash, !conv))) return json(req, { error: "We've had a lot of messages from you. Please call us or use the quote form." }, 429);
 
   if (!conv) {
     const hourAgo = new Date(Date.now() - 3600e3);

@@ -6,6 +6,7 @@ import type { Business, JobScope, WalkField } from "@/db/schema";
 import { CUSTOMER_ID, answersToValues, parseAreas, standardReady, walkthrough } from "./job-scope";
 import { aiProvider } from "./ai-provider";
 import { deepseekTurn } from "./deepseek";
+import { aiBudget } from "./spam-guard";
 
 /*
  * Job intake before the walkthrough: what the customer tells us (website form, AI chat, texts, emails, Facebook
@@ -168,6 +169,8 @@ export async function readAfterMessage(b: Business, leadId: string | null | unde
   try {
     const [lead] = await db.select({ stage: schema.leads.stage, scope: schema.leads.scope }).from(schema.leads).where(eq(schema.leads.id, leadId));
     if (!lead || !EARLY.includes(lead.stage) || !customerDraft(lead.scope)) return;
+    if (lead.scope?.extractedAt && Date.now() - new Date(lead.scope.extractedAt).getTime() < 3 * 60e3) return;
+    if (!(await aiBudget(b))) return; // spam protection: counts toward the daily AI limit
     await readIntoScope(b, leadId);
   } catch (e) {
     console.error("intake read failed", e);

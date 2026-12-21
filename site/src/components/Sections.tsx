@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Site } from "@/lib/site";
 import { section } from "@/lib/site";
-import { nucleusUrl, telHref } from "@/lib/site";
+import { nucleusUrl, smsHref, telHref, textNumber } from "@/lib/site";
 import { Icon, Stars } from "./Icon";
 import { QuoteForm } from "./QuoteForm";
 
@@ -93,6 +93,7 @@ export function Hero({ site }: { site: Site }) {
           <div className="mt-7 flex flex-wrap gap-3">
             <Link href="/quote" className={`btn-primary text-base ${onBrand ? "!bg-raised !text-brand-dark hover:!bg-raised/90" : ""}`}>Get a free quote <Icon name="arrow" className="h-4 w-4" /></Link>
             {b.phone && <a href={telHref(b.phone)} className={`btn-outline text-base ${h.dark ? "!border-on-night/30 !bg-transparent !text-on-night hover:!border-on-night" : ""}`}><Icon name="phone" className="h-4 w-4" />{b.phone}</a>}
+            {textNumber(b) && <a href={smsHref(textNumber(b))} className={`btn-outline text-base ${h.dark ? "!border-on-night/30 !bg-transparent !text-on-night hover:!border-on-night" : ""}`} data-text-us><Icon name="chat" className="h-4 w-4" />Text us</a>}
           </div>
           {section(site, "trust", { eyebrow: "", title: "", intro: "" }).show && <ul className={`mt-8 grid max-w-lg grid-cols-2 gap-3 text-sm font-medium ${h.dark ? "text-on-night/90" : ""}`}>
             {trustPoints(site).map((t) => (

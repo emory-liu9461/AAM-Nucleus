@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
-import { updateEmailSettings, updatePhoneSettings } from "@/app/actions";
+import { updateEmailSettings, updatePhoneSettings, updateSpamProtection } from "@/app/actions";
+import { GUARD, aiPerDay, blockedToday } from "@/lib/spam-guard";
 import { ActionForm } from "@/components/ActionForm";
 import { CopyField } from "@/components/CopyField";
 import { assistantConfigured } from "@/lib/assistant";
@@ -25,6 +26,8 @@ export default async function InboxSettings({ params }: { params: Promise<{ slug
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)); // Twilio's billing month is in UTC
   const [bill, use] = twilioConfigured() ? await Promise.all([twilioBillThisMonth(), businessTexting(b.id, monthStart)]) : [{ error: "" }, null as never];
   const inboundToken = process.env.POSTMARK_INBOUND_TOKEN;
+  const stopped = await blockedToday(b);
+  const stoppedTotal = stopped.chat + stopped.text + stopped.call + stopped.ai;
 
   return (
     <div className="max-w-4xl space-y-6">
@@ -139,6 +142,47 @@ export default async function InboxSettings({ params }: { params: Promise<{ slug
           </details>
         </section>
       )}
+
+      <section className="card space-y-3" data-spam-protection>
+        <div>
+          <div className="card-title mb-1">Spam protection</div>
+          <p className="text-sm text-muted">
+            Every AI reply, text and forwarded call costs a little, so Nucleus cuts off anyone flooding your website chat, number or quote form long before it adds up. Real customers never come close to these limits.
+          </p>
+        </div>
+        <ul className="list-disc space-y-1 pl-5 text-sm text-muted">
+          <li><strong className="text-fg">Website chat:</strong> {GUARD.chatPerIpPerHour} messages an hour and {GUARD.chatPerIpPerDay} a day from one visitor, 40 per chat, 1,000 characters per message, {GUARD.newChatsPerDay} new chats a day in total.</li>
+          <li><strong className="text-fg">Texts:</strong> after {GUARD.textsPerNumberPerHour} texts in an hour (or {GUARD.textsPerNumberPerDay} in a day) from one number, its texts are still saved in the Inbox but get no AI reply and no alerts. The AI also stops after {AI_REPLIES_PER_HOUR} replies an hour to one person and never answers short codes or other robots.</li>
+          <li><strong className="text-fg">Calls:</strong> a number that calls more than {GUARD.callsPerNumberPerHour} times in an hour (or {GUARD.callsPerNumberPerDay} in a day) gets a busy signal, and so does anything past {GUARD.callsPerHour} calls an hour in total. Missed-call text-backs stop at {GUARD.textBacksPerDay} a day and voicemail write-outs at {GUARD.transcriptionsPerDay} a day.</li>
+          <li><strong className="text-fg">Quote form:</strong> 5 requests per 10 minutes from one visitor, and a hidden field that catches bots.</li>
+          <li><strong className="text-fg">Alerts:</strong> at most {GUARD.alertTextsPerHour} alert texts an hour to your team; the emails still go.</li>
+        </ul>
+        <p className="text-sm" data-spam-stopped>
+          {stoppedTotal
+            ? <>Stopped in the last 24 hours: {stopped.chat} chat message{stopped.chat === 1 ? "" : "s"}, {stopped.text} text{stopped.text === 1 ? "" : "s"}, {stopped.call} call{stopped.call === 1 ? "" : "s"}, {stopped.ai} AI repl{stopped.ai === 1 ? "y" : "ies"} over the daily limit.</>
+            : <span className="text-muted">Nothing stopped in the last 24 hours.</span>}
+        </p>
+        <ActionForm action={updateSpamProtection.bind(null, b.slug)} submit="Save spam protection" className="grid gap-3 sm:grid-cols-2">
+          <label className="field">
+            AI replies per day, all channels
+            <input className="input" type="number" name="aiPerDay" min={10} max={5000} defaultValue={b.phoneSettings?.aiPerDay ?? ""} placeholder={String(GUARD.aiPerDay)} />
+            <span className="text-xs text-muted">Website chat, texts, email and Messenger together. Past it, the AI stops for the day (the chat asks people to call or use the form) and you get one alert. Now {aiPerDay(b)}.</span>
+          </label>
+          <label className="field">
+            Blocked numbers
+            <textarea className="input" name="blocked" rows={3} defaultValue={(b.phoneSettings?.blocked ?? []).map(prettyPhone).join("\n")} placeholder={"(555) 987-6543\n+1 555 222 0000"} />
+            <span className="text-xs text-muted">One per line. Their calls get a busy signal and their texts are ignored. You can also block a number from its conversation in the Inbox.</span>
+          </label>
+        </ActionForm>
+        <details className="text-xs text-muted">
+          <summary className="cursor-pointer">More protection in your Twilio account</summary>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            <li>Billing → set a usage trigger or auto-recharge limit so a surprise can&apos;t run the balance up.</li>
+            <li>Voice → Settings → Geo permissions, and Messaging → Settings → Geo permissions: allow only the countries you work in. This stops costly international calls and texts.</li>
+            <li>Phone number → Voice: turn on Twilio&apos;s spam call screening (it labels or blocks known robocallers).</li>
+          </ul>
+        </details>
+      </section>
 
       <section className="card space-y-4">
         <div>

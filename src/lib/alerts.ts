@@ -5,6 +5,7 @@ import { emailSettings, postmarkConfigured, postmarkSend } from "./email";
 import { phoneSettings } from "./sms";
 import { sendTwilioSms, twilioConfigured } from "./twilio";
 import { fitSegments, smsSafe, smsSegments } from "./sms-cost";
+import { alertTextAllowed } from "./spam-guard";
 
 /*
  * Instant alerts to the owner/team: a short text and an email for each new lead,
@@ -53,7 +54,8 @@ export async function notify(b: Business, kind: AlertKind, msg: { title: string;
     const link = msg.path && appUrl() ? `${appUrl()}${msg.path}` : "";
     const sends: Promise<unknown>[] = [];
     const from = phoneSettings(b).number;
-    if (s.phones.length && from && twilioConfigured()) {
+    // Spam protection: at most GUARD.alertTextsPerHour alert texts an hour (the emails still go).
+    if (s.phones.length && from && twilioConfigured() && (await alertTextAllowed(b))) {
       // Text alerts are billed per segment for every phone on the list, so they carry just the
       // title and the link (the email has the details) and never run past 2 segments.
       const head = smsSafe(`${b.name}: ${msg.title}`, { dropEmoji: true });

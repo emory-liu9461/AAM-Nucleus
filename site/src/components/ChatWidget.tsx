@@ -12,7 +12,7 @@ import { Icon } from "./Icon";
 type Line = { role: "customer" | "assistant" | "booking" | "error"; text: string };
 type Saved = { conversationId?: string; token?: string; lines: Line[] };
 
-export function ChatWidget({ endpoint, businessName, phone, logo }: { endpoint: string; businessName: string; phone: string | null; logo?: string | null }) {
+export function ChatWidget({ endpoint, businessName, phone, textPhone, logo }: { endpoint: string; businessName: string; phone: string | null; textPhone?: string | null; logo?: string | null }) {
   const storageKey = `nucleus_chat:${endpoint}`;
   const greeting: Line = {
     role: "assistant",
@@ -180,7 +180,7 @@ export function ChatWidget({ endpoint, businessName, phone, logo }: { endpoint: 
               </button>
             </div>
             <p className="mt-2 text-center text-[11px] text-muted">
-              You&apos;re chatting with an AI, not a person; it can make mistakes. Chats are saved and shared with our team (<a className="underline" href="/privacy">privacy</a>).{phone ? <> Prefer a person? Call <a className="font-semibold text-brand" href={`tel:${phone.replace(/[^\d+]/g, "")}`}>{phone}</a>.</> : null}
+              You&apos;re chatting with an AI, not a person; it can make mistakes. Chats are saved and shared with our team (<a className="underline" href="/privacy">privacy</a>).{phone ? <> Prefer a person? Call or <a className="font-semibold text-brand" href={`sms:${(textPhone ?? phone).replace(/[^\d+]/g, "")}`}>text</a> <a className="font-semibold text-brand" href={`tel:${phone.replace(/[^\d+]/g, "")}`}>{phone}</a>.</> : null}
             </p>
           </form>
         </section>

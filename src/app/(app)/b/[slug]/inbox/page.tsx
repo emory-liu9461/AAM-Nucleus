@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { and, asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { sendInboxReply, setConversationAi } from "@/app/actions";
+import { blockConversationNumber, sendInboxReply, setConversationAi } from "@/app/actions";
+import { isBlocked } from "@/lib/spam-guard";
 import { ActionForm } from "@/components/ActionForm";
 import { fmtDateTime } from "@/lib/format";
 import { requireBusinessPage } from "@/lib/session";
@@ -72,6 +73,13 @@ export default async function InboxPage({ params, searchParams }: { params: Prom
             <form action={setConversationAi.bind(null, b.slug, active.conv.id, !active.conv.aiPaused)}>
               <button className="btn-ghost text-xs">{active.conv.aiPaused ? "Let the AI reply again" : "Pause AI replies"}</button>
             </form>
+            {(active.conv.channel === "sms" || active.conv.channel === "whatsapp") && (isBlocked(b, active.conv.address ?? "") ? (
+              <span className="pill text-xs" data-number-blocked>Blocked (Social → Phone &amp; email)</span>
+            ) : (
+              <form action={blockConversationNumber.bind(null, b.slug, active.conv.id)} data-block-number>
+                <button className="btn-ghost text-xs" title="Spam: reject their calls and ignore their texts">Block number</button>
+              </form>
+            ))}
           </header>
           <div className="flex-1 space-y-2.5 overflow-y-auto bg-bg p-4 text-sm">
             {msgs.map((m) => (

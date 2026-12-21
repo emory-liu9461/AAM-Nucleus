@@ -57,7 +57,7 @@ export default async function SiteLayout({ children, params }: Props & { childre
       <Footer site={s} />
       <MobileBar site={s} />
       {s.business.assistant && s.business.formKey && (
-        <ChatWidget endpoint={`${nucleusUrl()}/api/public/chat/${s.business.formKey}`} businessName={s.business.name} phone={s.business.phone} logo={s.business.logo ? logoSrc(s.business, "-mark") : null} />
+        <ChatWidget endpoint={`${nucleusUrl()}/api/public/chat/${s.business.formKey}`} businessName={s.business.name} phone={s.business.phone} textPhone={s.business.textPhone} logo={s.business.logo ? logoSrc(s.business, "-mark") : null} />
       )}
       <Motion />
       <TrackAttribution />

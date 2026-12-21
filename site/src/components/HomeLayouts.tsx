@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Photo, Site } from "@/lib/site";
-import { photoImg, photoUrl, section, telHref } from "@/lib/site";
+import { photoImg, photoUrl, section, smsHref, telHref, textNumber } from "@/lib/site";
 import { Icon, Stars } from "./Icon";
 import { ProjectGrid } from "./Projects";
 import { PhotoStrip, PhotoViewer, type ViewerPhoto } from "./Lightbox";
@@ -390,7 +390,7 @@ export function HomeFresh({ site: s }: { site: Site }) {
         <div className="wrap grid items-start gap-10 lg:grid-cols-[1fr_1.4fr]">
           <div>
             <h2 className="h2">Get your free quote in a minute</h2>
-            {b.phone && <p className="lead mt-4">Rather talk? Call <a href={telHref(b.phone)} className="whitespace-nowrap font-semibold text-brand">{b.phone}</a>.</p>}
+            {b.phone && <p className="lead mt-4">Rather talk? Call <a href={telHref(b.phone)} className="whitespace-nowrap font-semibold text-brand">{b.phone}</a> or <a href={smsHref(textNumber(b))} className="font-semibold text-brand">send a text</a>.</p>}
           </div>
           <div className="rounded-[2rem] bg-surface p-6 sm:p-8">
             <Form site={s} heading="" />

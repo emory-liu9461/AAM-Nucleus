@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Icon } from "@/components/Icon";
 import { IntakeForm } from "@/components/IntakeForm";
 import { PageHero, endpointFor } from "@/components/Sections";
-import { getSite, telHref } from "@/lib/site";
+import { getSite, smsHref, telHref, textNumber } from "@/lib/site";
 
 export const revalidate = 60;
 type Props = { params: Promise<{ site: string }>; searchParams: Promise<{ service?: string }> };
@@ -29,7 +29,13 @@ export default async function Quote({ params, searchParams }: Props) {
             {b.phone && (
               <a href={telHref(b.phone)} className="flex items-center gap-3 rounded-xl border border-line p-5 hover:border-brand">
                 <Icon name="phone" className="h-6 w-6 text-brand" />
-                <div><div className="text-sm text-muted">Prefer to talk?</div><div className="text-lg font-bold">{b.phone}</div></div>
+                <div><div className="text-sm text-muted">Prefer to talk? Call</div><div className="text-lg font-bold">{b.phone}</div></div>
+              </a>
+            )}
+            {textNumber(b) && (
+              <a href={smsHref(textNumber(b))} className="flex items-center gap-3 rounded-xl border border-line p-5 hover:border-brand" data-text-us>
+                <Icon name="chat" className="h-6 w-6 text-brand" />
+                <div><div className="text-sm text-muted">Or text us a few photos</div><div className="text-lg font-bold">{textNumber(b)}</div></div>
               </a>
             )}
             {s.content.hours && (

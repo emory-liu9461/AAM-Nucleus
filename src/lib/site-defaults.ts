@@ -3,6 +3,7 @@ import { aiProvider } from "./ai-provider";
 import type { Business, SiteContent, SiteSectionKey, SiteSectionText, SiteTheme } from "@/db/schema";
 import { logoVersion, type LogoVariant } from "./arcus-logo";
 import { slugify } from "./format";
+import { prettyPhone } from "./twilio";
 
 /*
  * Default website content per trade, so a brand-new business gets a complete,
@@ -258,6 +259,9 @@ export function publicSite(b: Business) {
       trade: b.trade,
       color: b.color,
       phone: b.phone,
+      // The number customers can text: the business's Twilio number (where texts reach the Inbox
+      // and the AI), or the listed phone when there's no Twilio number.
+      textPhone: b.phoneSettings?.number ? prettyPhone(b.phoneSettings.number) : b.phone,
       email: b.email,
       domain: b.domain,
       formKey: b.formEnabled ? b.formKey : null,

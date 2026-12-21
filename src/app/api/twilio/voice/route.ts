@@ -1,6 +1,7 @@
 import { db, schema } from "@/db";
 import { businessByTwilioNumber, contactForPhone, phoneSettings } from "@/lib/sms";
 import { readTwilioWebhook, toE164, twiml, xml } from "@/lib/twilio";
+import { callAllowed, isBlocked, noteBlocked } from "@/lib/spam-guard";
 
 /*
  * Twilio "A call comes in" webhook. Rings the business's forwarding numbers at the
@@ -15,6 +16,13 @@ export async function POST(req: Request) {
   if (!b) return twiml("<Say>Sorry, this number is not in service.</Say><Hangup/>");
   const p = phoneSettings(b);
   const caller = toE164(From);
+  // Spam protection: blocked numbers, and a number calling over and over, are rejected before
+  // anything rings (a rejected call isn't answered, so no minutes, voicemail or text-back).
+  if (caller && isBlocked(b, caller)) {
+    await noteBlocked(b, "call");
+    return twiml(`<Reject reason="busy"/>`);
+  }
+  if (!(await callAllowed(b, caller ?? (From || "unknown")))) return twiml(`<Reject reason="busy"/>`);
   const contact = caller ? await contactForPhone(b, caller) : null;
   await db
     .insert(schema.calls)
