@@ -33,7 +33,9 @@ import { JobWalkBox } from "@/components/JobWalkBox";
 import { JobScopeBox } from "@/components/JobScopeBox";
 import { walkSetup } from "@/lib/job-scope";
 import { slotLabel } from "@/lib/walk-offer";
-import { cancelWalkOffer, offerWalkTimes } from "@/app/walk-actions";
+import { cancelWalkOffer, offerWalkTimes, readIntakeNow } from "@/app/walk-actions";
+import { customerDraft } from "@/lib/intake-scope";
+import { aiProvider } from "@/lib/ai-provider";
 import { walkStatus } from "@/lib/job-walk";
 
 const { leads, contacts, users, jobs } = schema;
@@ -151,7 +153,7 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
   const aboutThis = (leadId: string | null | undefined) => (leadId ? leadId === lead.id || (!otherIds.has(leadId) && isDefault) : isDefault);
   const history = [
     ...inbox.filter((m) => aboutThis(m.leadId ?? (m.conversationId ? convLeadOf.get(m.conversationId) : null))).map((m) => ({ at: m.createdAt, key: m.id, out: m.direction === "out", who: m.direction === "in" ? "Customer" : m.author === "assistant" ? "AI assistant" : m.author === "staff" ? "Team" : "Automatic", via: CH[m.channel] ?? m.channel, body: (m.subject && m.channel === "email" ? `${m.subject}\n` : "") + m.body, failed: m.status === "failed" })),
-    ...callLog.filter(() => isDefault).map((k) => ({ at: k.createdAt, key: k.id, out: false, who: "Call", via: "Call", body: k.status === "answered" ? "Answered call" : k.status === "voicemail" ? `Voicemail${k.recordingSeconds ? ` (${k.recordingSeconds}s)` : ""}` : "Missed call", failed: false })),
+    ...callLog.filter(() => isDefault).map((k) => ({ at: k.createdAt, key: k.id, out: false, who: "Call", via: "Call", body: k.status === "answered" ? "Answered call" : k.status === "voicemail" ? `Voicemail${k.recordingSeconds ? ` (${k.recordingSeconds}s)` : ""}${k.transcript ? `: “${k.transcript}”` : ""}` : "Missed call", failed: false })),
   ].sort((x, y) => x.at.getTime() - y.at.getTime()).slice(-25);
   const a = lead.attribution;
   const intake = INTAKE_LABELS.filter(([k]) => lead.intake?.[k]);
@@ -395,7 +397,16 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
 
       <section className="card space-y-2 text-sm" id="describe">
         <div className="card-title mb-0"><span className="text-muted">2 · </span>Describe the job</div>
-        <JobScopeBox id={lead.id} scope={lead.scope ?? null} setup={walkSetup(b)} tz={tz} startOpen={walk.state === "done" || visits.some((v) => v.endsAt < new Date())} />
+        <JobScopeBox
+          id={lead.id} scope={lead.scope ?? null} setup={walkSetup(b)} tz={tz} startOpen={walk.state === "done" || visits.some((v) => v.endsAt < new Date())}
+          readNow={customerDraft(lead.scope) && aiProvider() ? (
+            <div data-read-intake>
+              <ActionForm action={readIntakeNow.bind(null, b.slug, lead.id)} submit="Read their messages into it" pendingText="Reading…" className="flex flex-wrap items-center gap-2 text-xs" buttonClassName="btn-ghost text-xs">
+                <span className="text-muted">The AI reads the form, website chat, texts, emails and voicemail transcripts{lead.scope?.extractedAt ? ` (last read ${new Date(lead.scope.extractedAt).toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })})` : ""}.</span>
+              </ActionForm>
+            </div>
+          ) : null}
+        />
       </section>
 
       {canQuote && (

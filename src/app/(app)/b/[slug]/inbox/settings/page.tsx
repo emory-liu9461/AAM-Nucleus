@@ -61,6 +61,7 @@ export default async function InboxSettings({ params }: { params: Promise<{ slug
           <div className="space-y-2 text-sm sm:col-span-2">
             <label className="flex items-center gap-2"><input type="checkbox" name="whisper" defaultChecked={p.whisper} /> Say &ldquo;Call for {b.name}&rdquo; when you answer</label>
             <label className="flex items-center gap-2"><input type="checkbox" name="voicemail" defaultChecked={p.voicemail} /> Take a voicemail when nobody answers</label>
+            <label className="flex items-center gap-2"><input type="checkbox" name="transcribeVoicemail" defaultChecked={p.transcribeVoicemail} /> Write out voicemails and read them into the job description (Twilio, about 5¢ a minute)</label>
             <label className="flex items-center gap-2"><input type="checkbox" name="missedCallTextBack" defaultChecked={p.missedCallTextBack} /> Text missed callers automatically</label>
             <label className="flex items-center gap-2"><input type="checkbox" name="smsAssistant" defaultChecked={p.smsAssistant} /> AI replies to texts and WhatsApp messages (answers questions, books site visits)</label>
             <label className="flex items-start gap-2"><input type="checkbox" name="crewReplyTexts" defaultChecked={Boolean(p.crewReplyTexts)} className="mt-1" /> <span>Text the crew on a job when its customer replies<span className="block text-xs text-muted">They always see it in the Field app for free. This also sends them a short text (each one is a billed Twilio text), at most one per job every 30 minutes.</span></span></label>
@@ -132,7 +133,7 @@ export default async function InboxSettings({ params }: { params: Promise<{ slug
               <li>The AI keeps text replies under 300 characters, never replies to short codes or automated senders, and stops after {AI_REPLIES_PER_HOUR} replies in an hour to one person (you get a heads-up instead).</li>
               <li>A missed caller gets at most one text-back every 12 hours, however many times they try.</li>
               <li>Text alerts to your team carry just the headline and a link; the email has the details. Turning off text alerts you don&apos;t need (Settings → Alerts) saves the most.</li>
-              <li>Calls aren&apos;t recorded and voicemails aren&apos;t transcribed by Twilio; voicemails are capped at 2 minutes.</li>
+              <li>Calls aren&apos;t recorded. Voicemails are capped at 2 minutes and, if you turn it on above, written out by Twilio (English only) and read into the request&apos;s job description.</li>
               <li>The box you type a text in shows how many segments it will use.</li>
             </ul>
           </details>

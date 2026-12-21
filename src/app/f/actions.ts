@@ -10,7 +10,7 @@ export async function submitQuote(key: string, channel: "embed" | "hosted", _: Q
   if (!business) return { error: "This form is no longer accepting requests." };
   const raw: Record<string, unknown> = {};
   form.forEach((v, k) => {
-    if (typeof v === "string") raw[k] = v;
+    if (typeof v === "string") raw[k] = k.startsWith("job_") && typeof raw[k] === "string" && raw[k] ? `${raw[k]}|${v}` : v;
   });
   const result = await createWebsiteLead(business, normalize(raw), { ip: clientIp(await headers()), channel });
   return result.ok ? { ok: true } : { error: result.error };

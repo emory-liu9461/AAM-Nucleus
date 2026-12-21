@@ -3,9 +3,9 @@
 import { useState } from "react";
 import type { WalkField } from "@/db/schema";
 
-type Row = { key: string; label: string; kind: WalkField["kind"]; unit: string; options: string; quote: boolean; hint: string };
-const toRow = (f: WalkField): Row => ({ key: f.key, label: f.label, kind: f.kind, unit: f.unit ?? "", options: (f.options ?? []).join(", "), quote: Boolean(f.quote), hint: f.hint ?? "" });
-const blank = (): Row => ({ key: "", label: "", kind: "number", unit: "sq ft", options: "", quote: true, hint: "" });
+type Row = { key: string; label: string; kind: WalkField["kind"]; unit: string; options: string; quote: boolean; hint: string; ask: boolean };
+const toRow = (f: WalkField): Row => ({ key: f.key, label: f.label, kind: f.kind, unit: f.unit ?? "", options: (f.options ?? []).join(", "), quote: Boolean(f.quote), hint: f.hint ?? "", ask: Boolean(f.ask) });
+const blank = (): Row => ({ key: "", label: "", kind: "number", unit: "sq ft", options: "", quote: true, hint: "", ask: false });
 
 /** The owner's walkthrough questions: what to ask and measure in each area of a job. Sent as JSON in "fields". */
 export function WalkSetupEditor({ initial, kinds }: { initial: WalkField[]; kinds: [WalkField["kind"], string][] }) {
@@ -36,6 +36,7 @@ export function WalkSetupEditor({ initial, kinds }: { initial: WalkField[]; kind
             <button type="button" className="px-1 hover:text-ink" title="Move down" onClick={() => move(i, 1)}>↓</button>
             <button type="button" className="px-1 hover:text-bad" title="Remove" onClick={() => setRows((xs) => xs.filter((_, k) => k !== i))}>✕</button>
           </div>
+          <label className="flex items-center gap-1.5 text-xs sm:col-span-4" title="Asked on your website quote form and by the AI assistant in chats and texts; their answer starts the job description"><input type="checkbox" checked={r.ask} onChange={(e) => set(i, { ask: e.target.checked })} data-walk-ask /> Ask the customer up front (quote form and AI assistant)</label>
           {r.kind === "number" && <input className="input sm:col-span-4" value={r.hint} onChange={(e) => set(i, { hint: e.target.value })} placeholder="Hint for the worker, e.g. Perimeter × height, less big openings (optional)" maxLength={120} aria-label="Hint" />}
         </div>
       ))}

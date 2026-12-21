@@ -184,7 +184,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
       <section className="card space-y-3" id="walkthrough">
         <div>
           <div className="card-title mb-1">Walkthrough and job description</div>
-          <p className="text-sm text-muted">What whoever walks the job (you, a worker or a third-party provider) asks and measures in each area, before quoting. Measurements marked &ldquo;Quote line&rdquo; become a labour line on the new quote, so you price from real numbers.{!b.walkSetup && <> Starting from the {b.trade.toLowerCase()} questions.</>}</p>
+          <p className="text-sm text-muted">What whoever walks the job (you, a worker or a third-party provider) asks and measures in each area, before quoting. Measurements marked &ldquo;Quote line&rdquo; become a labour line on the new quote, so you price from real numbers. Questions marked &ldquo;Ask the customer up front&rdquo; are also on your quote form and asked by the AI assistant (website chat, texts, Facebook and Instagram); their answers, and what they say in messages and voicemails, start the job description before anyone visits.{!b.walkSetup && <> Starting from the {b.trade.toLowerCase()} questions.</>}</p>
         </div>
         <ActionForm action={saveWalkSetup.bind(null, b.slug)} submit="Save walkthrough" className="grid gap-3">
           <div className="field"><span>Questions for each area</span><WalkSetupEditor initial={walk.fields} kinds={WALK_KINDS} /></div>

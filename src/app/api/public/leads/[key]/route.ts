@@ -43,7 +43,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ key
       const form = await req.formData();
       isHtmlForm = true;
       form.forEach((v, k) => {
-        if (typeof v === "string") raw[k] = v;
+        if (typeof v === "string") raw[k] = k.startsWith("job_") && typeof raw[k] === "string" && raw[k] ? `${raw[k]}|${v}` : v;
       });
     }
   } catch {

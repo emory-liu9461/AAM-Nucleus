@@ -605,6 +605,7 @@ export async function updatePhoneSettings(slug: string, _: { error?: string; ok?
     ringSeconds: Number.isFinite(ring) ? Math.min(60, Math.max(10, Math.round(ring))) : 20,
     whisper: form.get("whisper") === "on",
     voicemail: form.get("voicemail") === "on",
+    transcribeVoicemail: form.get("transcribeVoicemail") === "on",
     missedCallTextBack: form.get("missedCallTextBack") === "on",
     missedCallMessage: (str(form, "missedCallMessage") ?? "").slice(0, 320) || undefined,
     smsAssistant: form.get("smsAssistant") === "on",

@@ -1,3 +1,4 @@
+import { readLater } from "./intake-scope";
 import { apiBase } from "@/lib/test-hooks";
 import { threadLead } from "./thread-lead";
 import { randomBytes } from "node:crypto";
@@ -215,6 +216,7 @@ export async function handleInboundEmail(b: Business, p: InboundEmail) {
   await db.update(chatConversations).set({ updatedAt: new Date() }).where(eq(chatConversations.id, conv.id));
 
   if (isAutomatedEmail(p, from, [s.inboundAddress, s.fromAddress])) return { replied: false, reason: "automated" };
+  readLater(b, lead.id);
   if (!body) return { replied: false, reason: "empty" };
   const aiOff = !s.aiReplies || conv.aiPaused || !assistantConfigured();
   const who = `${contact.firstName} ${contact.lastName}`.trim() || from;

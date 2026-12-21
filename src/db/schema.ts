@@ -42,6 +42,10 @@ export type JobScope = {
   conditions?: string; // access, parking, power, repairs found, risks
   exclusions?: string; // what's not included
   ready?: boolean; // the worker marked it ready for the quote
+  // Filled from what the customer said (website form, AI chat, texts, emails, voicemail) before anyone walked it.
+  // byId is "customer" until someone on the team saves it.
+  sources?: string[];
+  extractedAt?: string; // last time their messages were read into it
   updatedAt: string;
   byId: string;
   byName: string;
@@ -52,7 +56,7 @@ export type JobScope = {
  * fits the trade (for painting: which walls, wall area in sq ft, ceiling, trim, colours). `quote` fields with
  * a number become a labour line on new quotes.
  */
-export type WalkField = { key: string; label: string; kind: "number" | "text" | "choice" | "multi" | "yes"; unit?: string; options?: string[]; quote?: boolean; hint?: string };
+export type WalkField = { key: string; label: string; kind: "number" | "text" | "choice" | "multi" | "yes"; unit?: string; options?: string[]; quote?: boolean; hint?: string; ask?: boolean }; // ask = asked of the customer up front (website form, AI chat, texts)
 export type WalkSetup = { fields: WalkField[]; tasks: string[]; areaHint?: string; updatedAt?: string };
 
 /**
@@ -786,6 +790,8 @@ export const calls = pgTable(
     durationSec: integer("duration_sec"),
     recordingUrl: text("recording_url"),
     recordingSeconds: integer("recording_seconds"),
+    // What the caller said in their voicemail (Twilio transcription).
+    transcript: text("transcript"),
     textedBack: boolean("texted_back").notNull().default(false),
     // "out" = placed from Nucleus (Call from Nucleus: rings your phone, then the customer, from the business number).
     direction: text("direction").$type<"in" | "out">().notNull().default("in"),
@@ -935,6 +941,7 @@ export type PhoneSettings = {
   ringSeconds?: number;
   whisper?: boolean; // announce "Call for <business>" when you answer
   voicemail?: boolean;
+  transcribeVoicemail?: boolean; // Twilio writes out each voicemail (about 5 cents a minute), read into the job description
   missedCallTextBack?: boolean;
   missedCallMessage?: string;
   smsAssistant?: boolean; // AI replies to texts (and WhatsApp messages)

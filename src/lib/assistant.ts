@@ -8,6 +8,8 @@ import { publicSite } from "./site-defaults";
 import { notify } from "./alerts";
 import { aiProvider } from "./ai-provider";
 import { deepseekTurn } from "./deepseek";
+import { askFields } from "./job-scope";
+import { readLater } from "./intake-scope";
 
 /*
  * Website AI assistant: answers customer questions from the business's own content
@@ -88,7 +90,12 @@ How to help:
 - Answer questions using only the company facts and owner notes above. If something isn't covered (a specific price, a product, a date, whether a job is possible), say you're not sure and offer to have the team follow up, or to book a visit. Never make up facts.
 - Don't quote prices or estimates, even rough ones. Explain that every job is different and the free site visit gives them an exact written quote.
 - When the customer is interested, guide them toward booking. Collect, one or two questions at a time: what they need done, a short description of the project, their name, phone number, and for site visits the project address. Email, timeline and budget are helpful but optional.
-- To offer times, call get_available_times and suggest 3 or 4 of the returned options in plain words (for example "Tuesday at 10:00am"). Only offer times that tool returned. If none suit them, call it again with a later from_date.
+${(() => {
+    const qs = askFields(b);
+    return qs.length
+      ? `- Also learn about the job so the team can prepare the quote. Work these into the conversation naturally, one at a time, and skip anything they've already told you or don't know:\n${qs.map((q) => `  - ${q.label}${q.kind === "number" && q.unit ? ` (roughly how many ${q.unit})` : q.options?.length ? ` (${q.options.join(", ")})` : q.kind === "yes" ? " (yes or no)" : ""}`).join("\n")}\n  Don't hold up a booking for these: if they want to book, book.\n`
+      : "";
+  })()}- To offer times, call get_available_times and suggest 3 or 4 of the returned options in plain words (for example "Tuesday at 10:00am"). Only offer times that tool returned. If none suit them, call it again with a later from_date.
 - Before booking, repeat the chosen time and their key details back and get a clear yes. Then call book_appointment with the exact start value from get_available_times. After it succeeds, confirm the day and time and say the team will see them then.
 - Call handoff_to_team when the customer asks for a person, is unhappy, describes an emergency (active leak, structural or safety issue), needs something outside the listed services or area, or asks something you can't answer. Get their name and phone number first if you can, then share the company phone number.
 
@@ -392,6 +399,9 @@ export async function chatTurn(b: Business, conv: ChatConversation, userText: st
     .set({ messages, userTurns: sql`${schema.chatConversations.userTurns} + 1`, updatedAt: new Date() })
     .where(and(eq(schema.chatConversations.id, conv.id), eq(schema.chatConversations.businessId, b.id)))
     .returning({ status: schema.chatConversations.status });
+  // Website chats with a request: what they said about the job goes into its draft job description.
+  // (Texts, emails and Facebook/Instagram messages are read when they arrive.)
+  if (conv.channel === "web" && conv.leadId) readLater(b, conv.leadId);
   return { reply, status: updated?.status ?? conv.status, booking: state.booking };
 }
 

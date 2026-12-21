@@ -4,6 +4,7 @@ import { ConsentNote, MarketingCheckbox } from "./FormConsent";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "./Icon";
+import type { JobQuestion } from "@/lib/site";
 
 /*
  * Three-step customer intake: project → property → contact.
@@ -19,7 +20,7 @@ const HEARD = ["Google search", "Google Maps", "Facebook / Instagram", "Friend o
 
 const STEPS = ["Your project", "The property", "How to reach you"];
 
-export function IntakeForm({ endpoint, services, defaultService, businessName = "us" }: { endpoint: string | null; services: string[]; defaultService?: string; businessName?: string }) {
+export function IntakeForm({ endpoint, services, defaultService, businessName = "us", questions = [] }: { endpoint: string | null; services: string[]; defaultService?: string; businessName?: string; questions?: JobQuestion[] }) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const [step, setStep] = useState(0);
@@ -57,7 +58,10 @@ export function IntakeForm({ endpoint, services, defaultService, businessName = 
     if (!stepValid()) return;
     if (!endpoint) return setState({ pending: false, error: "Online quotes are paused. Please call us." });
     setState({ pending: true });
-    const data = Object.fromEntries(new FormData(e.currentTarget).entries());
+    const fd = new FormData(e.currentTarget);
+    const data: Record<string, FormDataEntryValue> = Object.fromEntries(fd.entries());
+    // Ticked options of a job question share a name: send them all, joined with "|".
+    for (const q of questions) if (q.kind === "multi") data[`job_${q.key}`] = fd.getAll(`job_${q.key}`).map(String).join("|");
     let attr: Record<string, string> = {};
     try { attr = JSON.parse(sessionStorage.getItem("site_attr") || "{}"); } catch {}
     try {
@@ -108,6 +112,30 @@ export function IntakeForm({ endpoint, services, defaultService, businessName = 
           <textarea className="input" name="message" rows={4} required minLength={5}
             placeholder="What's going on, what you'd like done, sizes or rooms involved, anything we should know…" />
         </label>
+        {questions.length > 0 && (
+          <div className="grid gap-4 sm:col-span-2 sm:grid-cols-2" data-job-questions>
+            <p className="text-sm font-semibold sm:col-span-2">About the job <span className="font-normal text-muted">(optional, helps us quote)</span></p>
+            {questions.map((q) => {
+              const name = `job_${q.key}`;
+              if (q.kind === "multi")
+                return (
+                  <div key={q.key} className="field sm:col-span-2">
+                    <span>{q.label}</span>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1.5 font-normal">
+                      {(q.options ?? []).map((o) => <label key={o} className="flex items-center gap-2"><input type="checkbox" name={name} value={o} />{o}</label>)}
+                    </div>
+                  </div>
+                );
+              if (q.kind === "yes") return <label key={q.key} className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name={name} value="yes" />{q.label}</label>;
+              if (q.kind === "choice") return <Choice key={q.key} name={name} label={q.label} options={q.options ?? []} />;
+              return (
+                <label key={q.key} className="field">{q.label}{q.kind === "number" && q.unit ? <span className="text-xs font-normal text-muted"> ({q.unit}, if you know)</span> : null}
+                  <input className="input" name={name} type={q.kind === "number" ? "number" : "text"} min={0} step="any" maxLength={300} placeholder={q.hint} />
+                </label>
+              );
+            })}
+          </div>
+        )}
         <Choice name="timeline" label="When would you like the work to start?" options={TIMELINES} required />
         <label className="field">Ideal start date <span className="text-xs font-normal text-muted">(optional)</span><input className="input" type="date" name="start_date" min={minDate} /></label>
         <Choice name="budget_range" label="Rough budget" options={BUDGETS} hint="Helps us suggest the right options" />

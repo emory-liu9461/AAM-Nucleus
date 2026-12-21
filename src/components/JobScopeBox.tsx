@@ -2,13 +2,14 @@ import { ActionForm } from "./ActionForm";
 import { ScopeAreas } from "./ScopeAreas";
 import { saveJobScope } from "@/app/field-actions";
 import type { JobScope, WalkSetup } from "@/db/schema";
-import { SCOPE_UNITS, scopeFilled, taskCount } from "@/lib/job-scope";
+import { CUSTOMER_ID, SCOPE_UNITS, scopeFilled, taskCount } from "@/lib/job-scope";
 
 /**
  * The job description, built before quoting by whoever sees the job (worker, third party or office):
  * area by area what's to be done and how much, finishes, site conditions, what's not included.
  */
-export function JobScopeBox({ id, scope, setup, tz, startOpen = false }: { id: string; scope: JobScope | null; setup: WalkSetup; tz: string; startOpen?: boolean }) {
+export function JobScopeBox({ id, scope, setup, tz, startOpen = false, readNow }: { id: string; scope: JobScope | null; setup: WalkSetup; tz: string; startOpen?: boolean; readNow?: React.ReactNode }) {
+  const fromCustomer = scope?.byId === CUSTOMER_ID;
   const filled = scopeFilled(scope);
   const n = taskCount(scope);
   const when = scope ? new Date(scope.updatedAt).toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
@@ -16,9 +17,11 @@ export function JobScopeBox({ id, scope, setup, tz, startOpen = false }: { id: s
   return (
     <div className={`space-y-2 rounded-lg border p-3 text-sm ${tone}`} id="job-scope" data-job-scope={scope?.ready ? "ready" : filled ? "draft" : "none"}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="font-semibold">{scope?.ready ? "📝 Job description: ready to quote" : filled ? "📝 Job description: in progress" : "📝 Build the job description"}</div>
-        {scope && <span className="text-xs text-muted">{scope.byName} · {when}{n ? ` · ${scope.areas.length} area${scope.areas.length === 1 ? "" : "s"}, ${n} item${n === 1 ? "" : "s"}` : ""}</span>}
+        <div className="font-semibold">{scope?.ready ? "📝 Job description: ready to quote" : fromCustomer ? "📝 Job description: what the customer told us" : filled ? "📝 Job description: in progress" : "📝 Build the job description"}</div>
+        {scope && <span className="text-xs text-muted">{fromCustomer ? `From ${scope.sources?.join(", ") || "the customer"}` : scope.byName} · {when}{n ? ` · ${scope.areas.length} area${scope.areas.length === 1 ? "" : "s"}, ${n} item${n === 1 ? "" : "s"}` : ""}</span>}
       </div>
+      {fromCustomer && <p className="text-xs text-muted" data-scope-from-customer>Filled in from what the customer said. Check it with them on the walkthrough, measure, and save it as yours.</p>}
+      {readNow}
       {!filled && <p className="text-xs text-muted">Before anyone prices the job, go through each area with the customer and answer the walkthrough questions (set up in Settings → Walkthrough). The quote starts from it: the scope for the customer and a labour line per task.</p>}
       {filled && scope && (
         <div className="space-y-1.5 text-xs" data-scope-summary>

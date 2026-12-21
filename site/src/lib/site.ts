@@ -19,6 +19,8 @@ export function section(s: Site, key: SectionKey, fallback: Omit<SectionText, "s
   return s.content.sections?.[key] ?? { show: true, ...fallback };
 }
 
+export type JobQuestion = { key: string; label: string; kind: "number" | "text" | "choice" | "multi" | "yes"; unit?: string; options?: string[]; hint?: string };
+
 export type Site = {
   business: {
     name: string;
@@ -61,6 +63,8 @@ export type Site = {
     guaranteeDays?: number;
   };
   // What the business uses (older Nucleus versions leave this out).
+  // Questions about the job asked on the quote form (older Nucleus versions leave this out).
+  jobQuestions?: JobQuestion[];
   features?: { texting?: boolean; calls?: boolean; email?: boolean; chat?: boolean; cardPayments?: boolean; social?: boolean; aiProvider?: "deepseek" | "anthropic" | null };
   photos?: Photo[];
 };

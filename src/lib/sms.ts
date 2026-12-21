@@ -1,3 +1,4 @@
+import { readLater } from "./intake-scope";
 import { nameFromOtherBusinesses } from "./contact-match";
 import { randomBytes } from "node:crypto";
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
@@ -23,6 +24,7 @@ export const DEFAULT_PHONE: Required<Omit<PhoneSettings, "number" | "forwardTo" 
   ringSeconds: 20,
   whisper: true,
   voicemail: true,
+  transcribeVoicemail: true,
   missedCallTextBack: true,
   missedCallMessage: "Hi, this is {business}. Sorry we missed your call! How can we help? You can reply here to ask a question or book a free site visit.",
   smsAssistant: true,
@@ -185,6 +187,8 @@ export async function handleInboundSms(b: Business, rawFrom: string, body: strin
     leadId: aboutLead,
   });
   await db.update(chatConversations).set({ updatedAt: new Date() }).where(eq(chatConversations.id, conv.id));
+  // What they said about the job goes into the request's draft job description (after the reply is sent).
+  readLater(b, aboutLead ?? leadId);
 
   // Twilio sends the carrier-required STOP/START confirmations itself; we just record the choice.
   // (WhatsApp has its own block/opt-out, so this is for texts only.)

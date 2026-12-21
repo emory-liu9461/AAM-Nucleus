@@ -1,3 +1,4 @@
+import { readLater } from "./intake-scope";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Business, ChatConversation, Contact } from "@/db/schema";
@@ -56,6 +57,7 @@ export async function handleMetaMessage(b: Business, channel: MetaChannel, sende
     leadId: await threadLead(conv.id),
   });
   await db.update(chatConversations).set({ updatedAt: new Date() }).where(eq(chatConversations.id, conv.id));
+  readLater(b, lead.id);
 
   const who = `${contact.firstName} ${contact.lastName}`.trim();
   const where = channel === "messenger" ? "Facebook message" : "Instagram message";

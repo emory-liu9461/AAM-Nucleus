@@ -8,6 +8,8 @@ import { advanceStartedJobs } from "@/lib/jobs";
 import { publishDuePosts } from "@/lib/social-posts";
 import { runMarketingAll } from "@/lib/marketing";
 import { planWeeksDue } from "@/lib/post-agent";
+import { readNewIntake } from "@/lib/intake-scope";
+import { aiProvider } from "@/lib/ai-provider";
 import { appBase } from "@/lib/twilio";
 import { photoCleanupDaily } from "@/lib/photo-archive";
 import { localDay } from "@/lib/calendar";
@@ -32,7 +34,15 @@ export async function GET(req: Request) {
   const marketing = await runMarketingAll(appBase(req.headers)).catch((e) => ({ error: String(e) }));
   // Weekly post planner (Claude + Buffer) for businesses that switched it on.
   const planner = await planWeeksDue().catch((e) => ({ error: String(e) }));
+  // Job intake catch-up: new customer messages on early requests read into their draft job descriptions.
+  const intake: Record<string, unknown> = {};
+  if (aiProvider()) {
+    for (const b of await db.select().from(schema.businesses).where(eq(schema.businesses.archived, false))) {
+      const n = await readNewIntake(b).catch((e) => String(e));
+      if (n) intake[b.slug] = n;
+    }
+  }
   // Old photos: reminders 30 and 7 days before the yearly clean-up, and the clean-up on its day.
   const photos = await photoCleanupDaily(localDay(new Date(), "America/Toronto")).catch((e) => ({ error: String(e) }));
-  return Response.json({ ok: true, social, reviews, customerReminders, jobsStarted, startedMessages, socialPosts, marketing, planner, photos });
+  return Response.json({ ok: true, social, reviews, customerReminders, jobsStarted, startedMessages, socialPosts, marketing, planner, intake, photos });
 }

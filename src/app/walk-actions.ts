@@ -10,6 +10,7 @@ import { phoneSettings, sendBusinessSms, smsConversation } from "@/lib/sms";
 import { emailConversation, emailSettings, postmarkConfigured, sendBusinessEmail } from "@/lib/email";
 import { greetingName } from "@/lib/names";
 import { newOfferToken } from "@/lib/walk-offer";
+import { readIntoScope } from "@/lib/intake-scope";
 import { db, schema } from "@/db";
 import type { FormState } from "@/app/auth-actions";
 import { requireBusiness } from "@/lib/session";
@@ -98,4 +99,13 @@ export async function cancelWalkOffer(slug: string, leadId: string) {
   const { business: b } = await requireBusiness(slug);
   await db.update(schema.leads).set({ walkOffer: null }).where(and(eq(schema.leads.id, leadId), eq(schema.leads.businessId, b.id), sql`${schema.leads.walkOffer}->'picked' is null`));
   revalidatePath(`/b/${slug}`, "layout");
+}
+
+/** Read the customer's messages, chats and voicemail transcripts into the request's draft job description now. */
+export async function readIntakeNow(slug: string, leadId: string, _: FormState, _form: FormData): Promise<FormState> {
+  const { business: b } = await requireBusiness(slug);
+  const r = await readIntoScope(b, leadId, { force: true });
+  revalidatePath(`/b/${slug}`, "layout");
+  if (r.skipped) return { error: r.skipped };
+  return r.found ? { ok: `Found ${r.found} detail${r.found === 1 ? "" : "s"} about the job in what they said.` } : { ok: "Read their messages: nothing about the job's details yet." };
 }

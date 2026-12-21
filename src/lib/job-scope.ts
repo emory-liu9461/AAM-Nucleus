@@ -25,24 +25,24 @@ const f = (label: string, kind: WalkField["kind"], more: Partial<WalkField> = {}
 export function defaultWalkFields(trade: string): WalkField[] {
   if (/paint/i.test(trade))
     return [
-      f("Surfaces to paint", "multi", { options: ["Walls", "Ceiling", "Trim and baseboards", "Doors", "Closets", "Windows"] }),
-      f("Which walls", "text", { hint: "e.g. all 4, or just the fireplace wall" }),
+      f("Surfaces to paint", "multi", { options: ["Walls", "Ceiling", "Trim and baseboards", "Doors", "Closets", "Windows"] , ask: true }),
+      f("Which walls", "text", { hint: "e.g. all 4, or just the fireplace wall" , ask: true }),
       f("Wall area", "number", { unit: "sq ft", quote: true, hint: "Perimeter × height, less big openings" }),
       f("Ceiling area", "number", { unit: "sq ft", quote: true }),
       f("Trim and baseboards", "number", { unit: "linear ft", quote: true }),
       f("Doors", "number", { unit: "each", quote: true }),
       f("Wall condition", "choice", { options: ["Good", "Minor patching", "Major repairs"] }),
-      f("Colour and sheen", "text"),
-      f("Colour change (needs extra coat)", "yes"),
+      f("Colour and sheen", "text", { ask: true }),
+      f("Colour change (needs extra coat)", "yes", { ask: true }),
     ];
   if (/clean|maid|janitor/i.test(trade))
     return [
       f("Area", "number", { unit: "sq ft", quote: true }),
-      f("Bathrooms", "number", { unit: "each", quote: true }),
-      f("Clean type", "choice", { options: ["Regular", "Deep", "Move-in / move-out", "Post-construction"] }),
+      f("Bathrooms", "number", { unit: "each", quote: true , ask: true }),
+      f("Clean type", "choice", { options: ["Regular", "Deep", "Move-in / move-out", "Post-construction"] , ask: true }),
       f("Condition", "choice", { options: ["Light", "Average", "Heavy"] }),
-      f("Extras", "multi", { options: ["Inside oven", "Inside fridge", "Inside cabinets", "Windows inside", "Walls", "Carpets"] }),
-      f("Pets", "yes"),
+      f("Extras", "multi", { options: ["Inside oven", "Inside fridge", "Inside cabinets", "Windows inside", "Walls", "Carpets"] , ask: true }),
+      f("Pets", "yes", { ask: true }),
     ];
   if (/roof/i.test(trade))
     return [
@@ -50,18 +50,18 @@ export function defaultWalkFields(trade: string): WalkField[] {
       f("Pitch", "choice", { options: ["Low (under 4/12)", "Walkable (4–7/12)", "Steep (8/12+)"] }),
       f("Layers to tear off", "number", { unit: "each" }),
       f("Sheathing to replace", "number", { unit: "sheets", quote: true }),
-      f("Skylights and chimneys", "number", { unit: "each", quote: true }),
+      f("Skylights and chimneys", "number", { unit: "each", quote: true , ask: true }),
       f("Eavestrough", "number", { unit: "linear ft", quote: true }),
-      f("Shingle and colour", "text"),
+      f("Shingle and colour", "text", { ask: true }),
     ];
   if (/floor/i.test(trade))
     return [
       f("Floor area", "number", { unit: "sq ft", quote: true }),
-      f("Current floor", "choice", { options: ["Carpet", "Laminate", "Hardwood", "Tile", "Vinyl", "Concrete"] }),
-      f("New floor", "text"),
+      f("Current floor", "choice", { options: ["Carpet", "Laminate", "Hardwood", "Tile", "Vinyl", "Concrete"] , ask: true }),
+      f("New floor", "text", { ask: true }),
       f("Remove old floor", "yes"),
       f("Baseboards", "number", { unit: "linear ft", quote: true }),
-      f("Stairs", "number", { unit: "each", quote: true }),
+      f("Stairs", "number", { unit: "each", quote: true , ask: true }),
       f("Subfloor condition", "choice", { options: ["Good", "Needs levelling", "Needs repair"] }),
     ];
   if (/landscap|lawn|garden/i.test(trade))
@@ -69,14 +69,14 @@ export function defaultWalkFields(trade: string): WalkField[] {
       f("Lawn area", "number", { unit: "sq ft", quote: true }),
       f("Garden beds", "number", { unit: "sq ft", quote: true }),
       f("Hedges", "number", { unit: "linear ft", quote: true }),
-      f("Work", "multi", { options: ["Cut and edge", "Clean-up", "Mulch", "Planting", "Sod", "Hardscape"] }),
-      f("Haul away", "yes"),
+      f("Work", "multi", { options: ["Cut and edge", "Clean-up", "Mulch", "Planting", "Sod", "Hardscape"], ask: true }),
+      f("Haul away", "yes", { ask: true }),
     ];
   return [
     f("Area", "number", { unit: "sq ft", quote: true }),
-    f("Work", "multi", { options: ["Demolition", "Framing", "Drywall", "Electrical", "Plumbing", "Finishing", "Paint"] }),
+    f("Work", "multi", { options: ["Demolition", "Framing", "Drywall", "Electrical", "Plumbing", "Finishing", "Paint"], ask: true }),
     f("Condition", "choice", { options: ["Good", "Fair", "Poor"] }),
-    f("Access", "text"),
+    f("Access", "text", { ask: true }),
   ];
 }
 
@@ -84,6 +84,38 @@ export function defaultWalkFields(trade: string): WalkField[] {
 export function walkSetup(b: Pick<Business, "trade" | "walkSetup">): WalkSetup {
   const w = b.walkSetup;
   return { fields: w?.fields?.length ? w.fields : defaultWalkFields(b.trade), tasks: w?.tasks?.length ? w.tasks : taskIdeas(b.trade), areaHint: w?.areaHint, updatedAt: w?.updatedAt };
+}
+
+/** Who "wrote" a job description filled from the customer's own answers, until someone on the team saves it. */
+export const CUSTOMER_ID = "customer";
+
+/** The questions asked of the customer up front (website form, AI chat, texts). */
+export const askFields = (b: Pick<Business, "trade" | "walkSetup">) => walkSetup(b).fields.filter((f) => f.ask);
+
+/**
+ * Loose answers (a form field, or what the AI read from a message) into builder values for one area:
+ * options matched without case, "yes"-like ticks, the first number in "about 400 sq ft".
+ */
+export function answersToValues(fields: WalkField[], answers: Record<string, string>): Record<string, string | boolean | string[]> {
+  const out: Record<string, string | boolean | string[]> = {};
+  const match = (q: WalkField, v: string) => q.options?.find((o) => o.toLowerCase() === v.trim().toLowerCase());
+  for (const q of fields) {
+    const raw = String(answers[q.key] ?? "").trim();
+    if (!raw) continue;
+    if (q.kind === "number") {
+      const n = raw.replace(/,/g, "").match(/\d+(\.\d+)?/);
+      if (n) out[q.key] = n[0];
+    } else if (q.kind === "yes") {
+      if (/^(yes|y|on|true|1)\b/i.test(raw)) out[q.key] = true;
+    } else if (q.kind === "multi") {
+      const picked = raw.split(/[|,;]/).map((x) => match(q, x)).filter((x): x is string => Boolean(x));
+      if (picked.length) out[q.key] = [...new Set(picked)];
+    } else if (q.kind === "choice") {
+      const m = match(q, raw);
+      if (m) out[q.key] = m;
+    } else out[q.key] = raw.slice(0, 300);
+  }
+  return out;
 }
 
 export function slugKey(label: string) {
@@ -109,8 +141,8 @@ export function parseWalkFields(raw: string): WalkField[] {
     while (seen.has(key)) key = `${key}_2`;
     seen.add(key);
     const options = kind === "choice" || kind === "multi" ? (Array.isArray(x?.options) ? x.options : String(x?.options ?? "").split(",")).map((o: unknown) => clip(o, 60)).filter(Boolean).slice(0, 20) : undefined;
-    if (options && !options.length) return [{ key, label, kind: "text" as const, hint: clip(x?.hint, 120) || undefined }];
-    return [{ key, label, kind, options, unit: kind === "number" ? clip(x?.unit, 20) || undefined : undefined, quote: kind === "number" && Boolean(x?.quote), hint: clip(x?.hint, 120) || undefined }];
+    if (options && !options.length) return [{ key, label, kind: "text" as const, hint: clip(x?.hint, 120) || undefined, ask: Boolean(x?.ask) || undefined }];
+    return [{ key, label, kind, options, unit: kind === "number" ? clip(x?.unit, 20) || undefined : undefined, quote: kind === "number" && Boolean(x?.quote), hint: clip(x?.hint, 120) || undefined, ask: Boolean(x?.ask) || undefined }];
   });
 }
 

@@ -39,7 +39,7 @@ export async function POST(req: Request) {
   }
   return twiml(
     `<Say>Thanks for calling ${xml(b.name.replace(/\.+$/, ""))}. Sorry we missed you. Please leave a message after the tone.${xml(textNote)}</Say>` +
-      `<Record maxLength="120" playBeep="true" timeout="5" action="${xml(`${hook.base}/api/twilio/voice/voicemail`)}" method="POST"/>` +
+      `<Record maxLength="120" playBeep="true" timeout="5" action="${xml(`${hook.base}/api/twilio/voice/voicemail`)}" method="POST"${p.transcribeVoicemail ? ` transcribe="true" transcribeCallback="${xml(`${hook.base}/api/twilio/voice/transcribed`)}"` : ""}/>` +
       `<Say>We didn't get a message. Goodbye.</Say><Hangup/>`,
   );
 }
