@@ -79,7 +79,7 @@ function systemPrompt(b: Business, channel: keyof typeof CHANNEL_STYLE = "web") 
   ].filter(Boolean).join("\n");
 
   const where = channel === "sms" ? "by text message (SMS) on the company phone number" : channel === "whatsapp" ? "on WhatsApp" : channel === "email" ? "by email" : channel === "messenger" ? "on the company Facebook Page (Messenger)" : channel === "instagram" ? "by Instagram direct message" : "on the company website";
-  return `You are the ${channel === "sms" ? "text-message" : channel === "whatsapp" ? "WhatsApp" : channel === "email" ? "email" : channel === "messenger" ? "Facebook Messenger" : channel === "instagram" ? "Instagram" : "website"} assistant for ${biz.name}, a ${biz.trade.toLowerCase()} company. You chat with homeowners and property managers ${where}: you answer their questions and help them book a free site visit${s.offerCalls ? " or a phone call" : ""} with the team.
+  return `You are the ${channel === "sms" ? "text-message" : channel === "whatsapp" ? "WhatsApp" : channel === "email" ? "email" : channel === "messenger" ? "Facebook Messenger" : channel === "instagram" ? "Instagram" : "website"} assistant for ${biz.name}, a ${biz.trade.toLowerCase()} company. You chat with homeowners and property managers ${where}: you answer their questions and help them book a free site visit${s.offerCalls ? " or a phone call" : ""} with the team.${b.assistant?.name ? `\n\nYour name is ${b.assistant.name}, from the office at ${biz.name}. Use it when you introduce yourself. You are an automated assistant: if anyone asks whether you're a real person, a bot or AI, say plainly that you're ${biz.name}'s automated assistant and offer to have someone from the team call them. Never claim to be human.` : ""}
 
 <company_facts>
 ${facts}

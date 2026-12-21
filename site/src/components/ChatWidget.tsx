@@ -13,11 +13,11 @@ import { Icon } from "./Icon";
 type Line = { role: "customer" | "assistant" | "booking" | "error"; text: string };
 type Saved = { conversationId?: string; token?: string; lines: Line[] };
 
-export function ChatWidget({ endpoint, businessName, phone, textPhone, logo }: { endpoint: string; businessName: string; phone: string | null; textPhone?: string | null; logo?: string | null }) {
+export function ChatWidget({ endpoint, businessName, assistantName, phone, textPhone, logo }: { endpoint: string; businessName: string; assistantName?: string | null; phone: string | null; textPhone?: string | null; logo?: string | null }) {
   const storageKey = `nucleus_chat:${endpoint}`;
   const greeting: Line = {
     role: "assistant",
-    text: `Hi! This is ${businessName} automated assistance. Please let us know what your job is so we can see how we can help you.`,
+    text: `Hi! ${assistantName ? `I'm ${assistantName}, ${businessName}'s automated assistant.` : `This is ${businessName} automated assistance.`} Please let us know what your job is so we can see how we can help you.`,
   };
   const [open, setOpen] = useState(false);
   const [teaser, setTeaser] = useState(false);

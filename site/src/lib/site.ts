@@ -36,6 +36,7 @@ export type Site = {
     domain: string | null;
     formKey: string | null;
     assistant?: boolean;
+    assistantName?: string | null;
     logo?: string | null; // "auto" = drawn from the business name (/logo/<variant>), or e.g. "arcus-painting" -> /brand/arcus/arcus-painting.svg
     logoAccent?: string;
     logoVersion?: string;
