@@ -68,7 +68,7 @@ function ContactBar({ site }: { site: Site }) {
   if (!b.phone && !text) return null;
   const link = "font-semibold underline-offset-4 hover:underline";
   return (
-    <div className="bg-brand text-on-night" data-contact-bar>
+    <div className="relative z-[41] bg-brand text-on-night" data-contact-bar>
       <div className="wrap flex flex-wrap items-center justify-center gap-x-4 gap-y-0.5 py-1.5 text-center text-sm">
         {b.phone && text === b.phone ? (
           <span>

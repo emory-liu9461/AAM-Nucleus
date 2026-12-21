@@ -155,7 +155,7 @@ body {
 .theme-elegant .page-hero :is(h1, .lead) { margin-left: auto; margin-right: auto; }
 .theme-elegant .page-hero h1::before { content: ""; display: block; width: 4rem; height: 1px; background: var(--brand); margin: 0 auto 1.5rem; }
 .theme-modern .page-hero { --ink: var(--on-night); --muted: color-mix(in oklab, var(--on-night) 80%, transparent); color: var(--on-night); background: linear-gradient(135deg, var(--brand) 0%, var(--brand-dark) 55%, var(--night-deep) 100%); border-bottom: 0; }
-@media (min-width: 1024px) { .theme-fresh .page-hero { margin-top: -5.5rem; padding-top: 5.5rem; } }
+@media (min-width: 1024px) { .theme-fresh .page-hero { margin-top: -4.75rem; padding-top: 4.75rem; } }
 
 /* Legal pages */
 .legal p, .legal li { line-height: 1.7; color: var(--muted); }

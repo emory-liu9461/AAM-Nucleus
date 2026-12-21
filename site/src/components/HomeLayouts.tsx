@@ -320,7 +320,7 @@ export function HomeFresh({ site: s }: { site: Site }) {
   return (
     <>
       {/* Hero: the words beside the best project photo (centred words when there is none); the form sits further down */}
-      <section className="relative overflow-hidden bg-brand-soft lg:-mt-[5.5rem] lg:pt-[5.5rem]">
+      <section className="relative overflow-hidden bg-brand-soft lg:-mt-[4.75rem] lg:pt-[4.75rem]">
         <div aria-hidden className="absolute -right-24 -top-10 h-96 w-96 rounded-full opacity-50" style={{ background: "color-mix(in oklab, var(--brand) 20%, white)" }} />
         <div aria-hidden className="absolute -left-28 top-1/3 h-80 w-80 rounded-full opacity-40" style={{ background: "color-mix(in oklab, var(--brand) 28%, white)" }} />
         <div className={`wrap relative grid items-center gap-10 pb-10 pt-12 sm:pt-16 ${heroPhoto ? "lg:grid-cols-[1.05fr_1fr] lg:gap-14" : "text-center"}`}>
