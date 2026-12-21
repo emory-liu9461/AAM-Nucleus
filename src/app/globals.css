@@ -8,6 +8,7 @@
   --line: #e5e7eb;
   --accent: #2563eb;
   --good: #15803d;
+  --warn: #b45309;
   --bad: #b91c1c;
 }
 @media (prefers-color-scheme: dark) {
@@ -19,6 +20,7 @@
     --line: #243042;
     --accent: #60a5fa;
     --good: #4ade80;
+    --warn: #fbbf24;
     --bad: #f87171;
   }
 }
@@ -31,6 +33,7 @@
   --color-line: var(--line);
   --color-accent: var(--accent);
   --color-good: var(--good);
+  --color-warn: var(--warn);
   --color-bad: var(--bad);
 }
 

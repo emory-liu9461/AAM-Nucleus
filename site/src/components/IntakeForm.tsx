@@ -4,7 +4,7 @@ import { ConsentNote, MarketingCheckbox } from "./FormConsent";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "./Icon";
-import type { JobQuestion } from "@/lib/site";
+import type { JobQuestionSet } from "@/lib/site";
 
 /*
  * Three-step customer intake: project → property → contact.
@@ -20,11 +20,29 @@ const HEARD = ["Google search", "Google Maps", "Facebook / Instagram", "Friend o
 
 const STEPS = ["Your project", "The property", "How to reach you"];
 
-export function IntakeForm({ endpoint, services, defaultService, businessName = "us", questions = [] }: { endpoint: string | null; services: string[]; defaultService?: string; businessName?: string; questions?: JobQuestion[] }) {
+const pickSet = (sets: JobQuestionSet[], text: string) => {
+  const t = text.toLowerCase();
+  if (!t.trim()) return undefined;
+  return sets.find((s) => t.includes(s.name.toLowerCase())) ?? sets.find((s) => (s.services ?? []).some((w) => w && t.includes(w.toLowerCase())));
+};
+
+export function IntakeForm({ endpoint, services, defaultService, businessName = "us", questionSets = [] }: { endpoint: string | null; services: string[]; defaultService?: string; businessName?: string; questionSets?: JobQuestionSet[] }) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const [step, setStep] = useState(0);
   const [state, setState] = useState<{ pending: boolean; error?: string }>({ pending: false });
+  // Several kinds of job: the service the customer picks chooses the questions, until they pick a kind themselves.
+  const [kind, setKind] = useState(() => (pickSet(questionSets, defaultService ?? "") ?? questionSets[0])?.key ?? "");
+  const [kindTouched, setKindTouched] = useState(false);
+  const set = questionSets.find((x) => x.key === kind) ?? questionSets[0];
+  const questions = set?.questions ?? [];
+  const followService = (e: React.FormEvent<HTMLFormElement>) => {
+    const el = e.target as HTMLInputElement;
+    if (kindTouched || questionSets.length < 2 || (el.name !== "service" && el.name !== "message")) return;
+    const f = e.currentTarget;
+    const hit = pickSet(questionSets, ["service", "message"].map((n) => (f.elements.namedItem(n) as HTMLInputElement | null)?.value ?? "").join(" "));
+    if (hit) setKind(hit.key);
+  };
 
   // Only validate the fields on the current step before moving on.
   const stepValid = () => {
@@ -81,7 +99,7 @@ export function IntakeForm({ endpoint, services, defaultService, businessName = 
   const minDate = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
 
   return (
-    <form ref={formRef} onSubmit={onSubmit} noValidate className="scroll-mt-28">
+    <form ref={formRef} onSubmit={onSubmit} onChange={followService} noValidate className="scroll-mt-28">
       {/* Progress */}
       <ol className="mb-6 grid grid-cols-3 gap-2" aria-label="Progress">
         {STEPS.map((label, i) => (
@@ -112,24 +130,31 @@ export function IntakeForm({ endpoint, services, defaultService, businessName = 
           <textarea className="input" name="message" rows={4} required minLength={5}
             placeholder="What's going on, what you'd like done, sizes or rooms involved, anything we should know…" />
         </label>
-        {questions.length > 0 && (
-          <div className="grid gap-4 sm:col-span-2 sm:grid-cols-2" data-job-questions>
+        {set && questions.length > 0 && (
+          <div className="grid gap-4 sm:col-span-2 sm:grid-cols-2" data-job-questions={set.key}>
             <p className="text-sm font-semibold sm:col-span-2">About the job <span className="font-normal text-muted">(optional, helps us quote)</span></p>
+            {questionSets.length > 1 ? (
+              <label className="field sm:col-span-2">Kind of job
+                <select className="input" name="jobkind" value={set.key} onChange={(e) => { setKind(e.target.value); setKindTouched(true); }}>
+                  {questionSets.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}
+                </select>
+              </label>
+            ) : set.key ? <input type="hidden" name="jobkind" value={set.key} /> : null}
             {questions.map((q) => {
               const name = `job_${q.key}`;
               if (q.kind === "multi")
                 return (
-                  <div key={q.key} className="field sm:col-span-2">
+                  <div key={`${set.key}-${q.key}`} className="field sm:col-span-2">
                     <span>{q.label}</span>
                     <div className="flex flex-wrap gap-x-4 gap-y-1.5 font-normal">
                       {(q.options ?? []).map((o) => <label key={o} className="flex items-center gap-2"><input type="checkbox" name={name} value={o} />{o}</label>)}
                     </div>
                   </div>
                 );
-              if (q.kind === "yes") return <label key={q.key} className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name={name} value="yes" />{q.label}</label>;
-              if (q.kind === "choice") return <Choice key={q.key} name={name} label={q.label} options={q.options ?? []} />;
+              if (q.kind === "yes") return <label key={`${set.key}-${q.key}`} className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name={name} value="yes" />{q.label}</label>;
+              if (q.kind === "choice") return <Choice key={`${set.key}-${q.key}`} name={name} label={q.label} options={q.options ?? []} />;
               return (
-                <label key={q.key} className="field">{q.label}{q.kind === "number" && q.unit ? <span className="text-xs font-normal text-muted"> ({q.unit}, if you know)</span> : null}
+                <label key={`${set.key}-${q.key}`} className="field">{q.label}{q.kind === "number" && q.unit ? <span className="text-xs font-normal text-muted"> ({q.unit}, if you know)</span> : null}
                   <input className="input" name={name} type={q.kind === "number" ? "number" : "text"} min={0} step="any" maxLength={300} placeholder={q.hint} />
                 </label>
               );

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { businessByFormKey } from "@/lib/intake";
 import { QuoteForm } from "./QuoteForm";
-import { askFields } from "@/lib/job-scope";
+import { questionSets } from "@/lib/job-scope";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +43,7 @@ export default async function HostedForm({ params, searchParams }: { params: Pro
           services={services}
           hidden={hidden}
           embedded={embedded}
-          questions={askFields(b)}
+          questionSets={questionSets(b)}
         />
       </div>
     </main>

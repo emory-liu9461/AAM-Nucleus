@@ -16,7 +16,7 @@ import { stripeKey, stripeWebhookSecret } from "@/lib/stripe";
 import { saveQuoteSettings } from "@/app/quote-actions";
 import { saveWalkSetup } from "@/app/walk-actions";
 import { WalkSetupEditor } from "@/components/WalkSetupEditor";
-import { WALK_KINDS, walkSetup } from "@/lib/job-scope";
+import { WALK_KINDS, walkTemplates } from "@/lib/job-scope";
 import { PAYMENT_PRESETS } from "@/lib/quote-math";
 import { quoteSettings } from "@/lib/quotes";
 import { connectMetaPage, disconnectMeta, forgetMetaToken, saveMetaToken } from "@/app/meta-actions";
@@ -41,7 +41,7 @@ const TAX_PRESETS: [string, string][] = [
 export default async function SettingsPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const { business: b } = await requireBusinessPage(slug, "manage_business");
-  const walk = walkSetup(b);
+  const walks = walkTemplates(b);
   const alerts = await alertSettings(b);
   const reviews = reviewSettings(b);
   const referrals = referralSettings(b);
@@ -184,13 +184,11 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
       <section className="card space-y-3" id="walkthrough">
         <div>
           <div className="card-title mb-1">Walkthrough and job description</div>
-          <p className="text-sm text-muted">What whoever walks the job (you, a worker or a third-party provider) asks and measures in each area, before quoting. Measurements marked &ldquo;Quote line&rdquo; become a labour line on the new quote, so you price from real numbers. Questions marked &ldquo;Ask the customer up front&rdquo; are also on your quote form and asked by the AI assistant (website chat, texts, Facebook and Instagram); their answers, and what they say in messages and voicemails, start the job description before anyone visits.{!b.walkSetup && <> Starting from the {b.trade.toLowerCase()} questions.</>}</p>
+          <p className="text-sm text-muted">What whoever walks the job (you, a worker or a third-party provider) asks and measures in each area, before quoting, with one walkthrough per kind of job. Measurements marked &ldquo;Quote line&rdquo; become quote lines: labour hours and materials from your rates per unit, scaled by adjusters on condition answers (&ldquo;Major repairs ×1.4&rdquo;). Hours are priced at your cost per worker-hour and your margin is added, as on any quote. Questions marked &ldquo;Ask the customer up front&rdquo; are also on your quote form and asked by the AI assistant (website chat, texts, Facebook and Instagram); their answers, and what they say in messages and voicemails, start the job description before anyone visits.{!b.walkSetup?.templates && <> Starting from the {b.trade.toLowerCase()} presets: the rates are rough starting estimates, so set your own.</>}</p>
         </div>
         <ActionForm action={saveWalkSetup.bind(null, b.slug)} submit="Save walkthrough" className="grid gap-3">
-          <div className="field"><span>Questions for each area</span><WalkSetupEditor initial={walk.fields} kinds={WALK_KINDS} /></div>
-          <label className="field">What an area is called<input className="input" name="areaHint" maxLength={120} defaultValue={walk.areaHint} placeholder="Area, e.g. Living room, Front of house, Whole job" /><span className="font-normal">The placeholder in the area name box, e.g. &ldquo;Room, e.g. Kitchen, Main bedroom&rdquo;.</span></label>
-          <label className="field">Quick-pick tasks, one per line<textarea className="input font-normal" name="tasks" rows={5} defaultValue={walk.tasks.join("\n")} /><span className="font-normal">Offered when the worker adds another task to an area.</span></label>
-          {b.walkSetup && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="reset" /> Go back to the {b.trade.toLowerCase()} defaults</label>}
+          <WalkSetupEditor initial={walks} kinds={WALK_KINDS} />
+          {b.walkSetup && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="reset" /> Go back to the {b.trade.toLowerCase()} presets</label>}
         </ActionForm>
       </section>
 

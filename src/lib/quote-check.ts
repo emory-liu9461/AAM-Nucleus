@@ -11,7 +11,7 @@ import type { Quote } from "@/db/schema";
 import { onSiteDates, outsideHours, planSummary, type Prefs } from "./schedule-confirm";
 import { fmtYmd } from "./calendar";
 import { walkStatus } from "./job-walk";
-import { taskCount } from "./job-scope";
+import { canQuote, taskCount } from "./job-scope";
 import { projectPlace } from "./place";
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -223,9 +223,9 @@ export async function quoteSendChecks(b: Business, q: Quote, place?: string | nu
     const n = taskCount(js);
     out.push({
       key: "scope_built",
-      ok: Boolean(js?.ready),
+      ok: canQuote(js),
       label: "Job description",
-      detail: js?.ready ? `Ready: ${js.areas.length} area${js.areas.length === 1 ? "" : "s"}, ${n} item${n === 1 ? "" : "s"} (${js.byName})` : n ? `In progress (${js!.byName}), not marked ready for the quote` : "Not built yet: measure each area on the walkthrough, on the request page or in the Field app",
+      detail: js && !js.ready && canQuote(js) ? `Standard job (${js.templateName ?? "from the customer's answers"}): priced on your default rates, no walkthrough` : js?.ready ? `Ready: ${js.areas.length} area${js.areas.length === 1 ? "" : "s"}, ${n} item${n === 1 ? "" : "s"} (${js.byName})` : n ? `In progress (${js!.byName}), not marked ready for the quote` : "Not built yet: measure each area on the walkthrough, on the request page or in the Field app",
     });
   }
   const days = quoteDays(q);

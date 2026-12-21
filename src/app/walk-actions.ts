@@ -14,23 +14,22 @@ import { readIntoScope } from "@/lib/intake-scope";
 import { db, schema } from "@/db";
 import type { FormState } from "@/app/auth-actions";
 import { requireBusiness } from "@/lib/session";
-import { parseWalkFields } from "@/lib/job-scope";
+import { parseWalkTemplates } from "@/lib/job-scope";
 
-/** The owner's walkthrough: the questions asked and measured in each area, the quick-pick tasks and the area hint. */
+/** The owner's walkthroughs: one per kind of job, with the questions, rates and adjusters for each area. */
 export async function saveWalkSetup(slug: string, _: FormState, form: FormData): Promise<FormState> {
   const { business: b } = await requireBusiness(slug, "manage_business");
   if (form.get("reset") === "on") {
     await db.update(schema.businesses).set({ walkSetup: null }).where(eq(schema.businesses.id, b.id));
     revalidatePath(`/b/${slug}`, "layout");
-    return { ok: `Back to the ${b.trade.toLowerCase()} walkthrough.` };
+    return { ok: `Back to the ${b.trade.toLowerCase()} presets.` };
   }
-  const fields = parseWalkFields(String(form.get("fields") ?? ""));
-  if (!fields.length) return { error: "Add at least one question, or tick “Go back to the defaults”." };
-  const tasks = String(form.get("tasks") ?? "").split("\n").map((t) => t.trim().slice(0, 120)).filter(Boolean).slice(0, 40);
-  const areaHint = String(form.get("areaHint") ?? "").trim().slice(0, 120) || undefined;
-  await db.update(schema.businesses).set({ walkSetup: { fields, tasks, areaHint, updatedAt: new Date().toISOString() } }).where(eq(schema.businesses.id, b.id));
+  const templates = parseWalkTemplates(String(form.get("templates") ?? ""));
+  if (!templates.length) return { error: "Add at least one walkthrough with a name and a question, or tick “Go back to the presets”." };
+  await db.update(schema.businesses).set({ walkSetup: { templates, updatedAt: new Date().toISOString() } }).where(eq(schema.businesses.id, b.id));
   revalidatePath(`/b/${slug}`, "layout");
-  return { ok: `Walkthrough saved: ${fields.length} question${fields.length === 1 ? "" : "s"} per area.` };
+  const qs = templates.reduce((n, t) => n + t.fields.length, 0);
+  return { ok: `Saved ${templates.length} walkthrough${templates.length === 1 ? "" : "s"} (${qs} question${qs === 1 ? "" : "s"}).` };
 }
 
 /**

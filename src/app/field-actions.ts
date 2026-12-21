@@ -16,7 +16,7 @@ import { allow } from "@/lib/rate-limit";
 import { isCrew, requireSession } from "@/lib/session";
 import { WALK_ITEMS, walkItemLabel } from "@/lib/job-walk";
 import type { JobScope, JobWalk } from "@/db/schema";
-import { parseAreas, scopeFilled, taskCount, walkSetup } from "@/lib/job-scope";
+import { parseAreas, scopeFilled, standardReady, taskCount, templateFor, walkTemplates } from "@/lib/job-scope";
 import { visualFor } from "@/lib/visuals";
 
 /**
@@ -176,11 +176,11 @@ export async function recordJobWalk(id: string, _: FormState, form: FormData): P
     const walk: JobWalk = { at: at.toISOString(), byId: user.id, byName: user.name, covered, notes };
     await db.update(schema.leads).set({ jobWalk: walk, ...(lead.stage === "new" || lead.stage === "contacted" ? { stage: "site_visit" as const } : {}) }).where(and(eq(schema.leads.id, lead.id), eq(schema.leads.businessId, b.id)));
     const missing = WALK_ITEMS.filter(([k]) => !covered.includes(k)).map(([, l]) => l.toLowerCase());
-    await postTeamNote(b.id, { jobId: null, leadId: lead.id }, `✅ ${user.name} walked the job with the customer. Covered: ${covered.map(walkItemLabel).join(", ")}.${missing.length ? ` Not covered: ${missing.join(", ")}.` : ""}${notes ? `\nNotes: ${notes}` : ""}`);
+    await postTeamNote(b.id, { jobId: null, leadId: lead.id }, `✅ ${user.name} walked the job with the customer. Covered: ${covered.map(walkItemLabel).join(", ")}.${missing.length ? ` Not covered: ${missing.join(", ")}.` : ""}${notes ? `\nNotes: ${notes}` : ""}${lead.scope?.ready ? "" : "\n📝 Next: fill in the job description and mark it ready. Quoting opens once it's defined."}`);
   }
   revalidatePath(`/field/${id}`);
   revalidatePath(`/b/${b.slug}`, "layout");
-  return { ok: form.get("mode") === "skip" ? "Saved: quoted without a walk." : "Job walk recorded." };
+  return { ok: form.get("mode") === "skip" ? "Saved: quoted without a walk. Fill in the job description from what you know, then mark it ready to quote." : lead.scope?.ready ? "Job walk recorded." : "Job walk recorded. Next: fill in the job description below and mark it ready. Quoting opens once it's defined." };
 }
 
 /** Clear the job walk record (it was marked by mistake), to record it again. */
@@ -201,9 +201,12 @@ export async function saveJobScope(id: string, _: FormState, form: FormData): Pr
   const { business: b, user, lead } = await fieldWork(id);
   if (!lead) return { error: "This isn't a request, so there's no job description to build." };
   const txt = (k: string, n: number) => String(form.get(k) ?? "").replace(/\r\n/g, "\n").trim().slice(0, n) || undefined;
+  const t = walkTemplates(b).find((x) => x.key === form.get("template")) ?? templateFor(b, { scope: lead.scope, text: `${lead.title} ${lead.notes ?? ""}` });
   const scope: JobScope = {
     summary: txt("summary", 1000),
-    areas: parseAreas(String(form.get("areas") ?? ""), walkSetup(b).fields),
+    template: t.key,
+    templateName: t.name,
+    areas: parseAreas(String(form.get("areas") ?? ""), t.fields),
     finishes: txt("finishes", 2000),
     conditions: txt("conditions", 2000),
     exclusions: txt("exclusions", 1000),
@@ -212,6 +215,7 @@ export async function saveJobScope(id: string, _: FormState, form: FormData): Pr
     byId: user.id,
     byName: user.name,
   };
+  if (standardReady(t, scope)) scope.standard = true;
   if (scope.ready && !taskCount(scope)) return { error: "Fill in at least one area (a measurement or a task) before marking it ready for the quote." };
   if (!scopeFilled(scope) && !scope.finishes && !scope.conditions) return { error: "Add what the customer wants: a summary or an area with tasks." };
   const wasReady = Boolean(lead.scope?.ready);

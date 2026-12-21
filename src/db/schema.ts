@@ -25,23 +25,25 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () =>
  * Adding a new business = inserting one row in `businesses`; everything else scopes to it.
  */
 
-/** The pre-quote job walk with the customer. `skipped` = quoted without one, with the reason. */
 /**
  * The job description a worker builds before quoting: what the customer wants, area by area, with
  * quantities, plus finishes, site conditions and what's not included. New quotes start from it.
  */
 export type JobScope = {
   summary?: string; // what the customer wants, in a sentence or two
+  template?: string; // the walkthrough template used (WalkTemplate.key)
+  templateName?: string;
   areas: {
     name: string;
     // Answers to the business's walkthrough questions for this area (snapshotted labels), e.g. Wall area: 420 sq ft.
-    measures?: { key: string; label: string; value: string; qty?: number | null; unit?: string; quote?: boolean }[];
+    measures?: { key: string; label: string; value: string; qty?: number | null; unit?: string; quote?: boolean; hoursPer?: number; materialCost?: number; factor?: number; factorMaterials?: boolean }[];
     tasks: { task: string; qty?: number | null; unit?: string; notes?: string }[];
   }[];
   finishes?: string; // materials, products, colours the customer chose
   conditions?: string; // access, parking, power, repairs found, risks
   exclusions?: string; // what's not included
   ready?: boolean; // the worker marked it ready for the quote
+  standard?: boolean; // a standard job the customer's answers cover: quoted on the default rates, no walkthrough
   // Filled from what the customer said (website form, AI chat, texts, emails, voicemail) before anyone walked it.
   // byId is "customer" until someone on the team saves it.
   sources?: string[];
@@ -56,8 +58,28 @@ export type JobScope = {
  * fits the trade (for painting: which walls, wall area in sq ft, ceiling, trim, colours). `quote` fields with
  * a number become a labour line on new quotes.
  */
-export type WalkField = { key: string; label: string; kind: "number" | "text" | "choice" | "multi" | "yes"; unit?: string; options?: string[]; quote?: boolean; hint?: string; ask?: boolean }; // ask = asked of the customer up front (website form, AI chat, texts)
-export type WalkSetup = { fields: WalkField[]; tasks: string[]; areaHint?: string; updatedAt?: string };
+export type WalkField = {
+  key: string;
+  label: string;
+  kind: "number" | "text" | "choice" | "multi" | "yes";
+  unit?: string;
+  options?: string[];
+  quote?: boolean; // a measurement that becomes a quote line
+  hoursPer?: number; // labour hours per unit (one worker), for a quote measurement
+  materialCost?: number; // material cost per unit, dollars, for a quote measurement
+  factors?: Record<string, number>; // pick-one option (or "Yes") -> multiplier on the area's labour, e.g. Major repairs: 1.4
+  factorMaterials?: boolean; // the multiplier scales the area's materials too (e.g. concrete thickness)
+  hint?: string;
+  ask?: boolean; // asked of the customer up front (website form, AI chat, texts)
+};
+/** One walkthrough (a business can have several, e.g. interior and exterior painting); `services` words pick it for a request. */
+/**
+ * One walkthrough (a business can have several, e.g. interior and exterior painting); `services` words pick it
+ * for a request. `standard`: a job quoted from the customer's own answers with the default rates, no walkthrough
+ * needed (house cleaning: 2,000 sq ft, light clean), once the main measurement is answered.
+ */
+export type WalkTemplate = { key: string; name: string; services?: string[]; fields: WalkField[]; tasks: string[]; areaHint?: string; standard?: boolean };
+export type WalkSetup = { templates?: WalkTemplate[]; fields?: WalkField[]; tasks?: string[]; areaHint?: string; updatedAt?: string }; // fields/tasks/areaHint: one template (older saves)
 
 /**
  * Walkthrough times offered to the customer (/v/<token>): they pick one, and it's booked as a site visit
@@ -76,6 +98,7 @@ export type WalkOffer = {
   noneWork?: { at: string; note?: string };
 };
 
+/** The pre-quote job walk with the customer. `skipped` = quoted without one, with the reason. */
 export type JobWalk = { at: string; byId: string; byName: string; covered: string[]; notes?: string; skipped?: string };
 
 /**
