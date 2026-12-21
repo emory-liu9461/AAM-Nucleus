@@ -39,6 +39,8 @@ import { aiProvider } from "@/lib/ai-provider";
 import { walkStatus } from "@/lib/job-walk";
 import { ContactCheckNote } from "@/components/ContactCheckNote";
 import { confirmContact, resendContactCheck } from "@/app/contact-check-actions";
+import { DUP_DAYS, duplicatesAmong, jobsToSplit } from "@/lib/lead-hints";
+import { addRequestForCustomer, mergeIntoThis, notDuplicate, oneJob, splitIntoJobs } from "@/app/lead-hint-actions";
 
 const { leads, contacts, users, jobs } = schema;
 
@@ -92,7 +94,10 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
     db.select({ id: contacts.id, firstName: contacts.firstName, lastName: contacts.lastName, phone: contacts.phone, email: contacts.email }).from(contacts).where(eq(contacts.businessId, b.id)).orderBy(asc(contacts.firstName), asc(contacts.lastName)).limit(1000),
   ]);
   const referralsOn = referralSettings(b).enabled;
-  const others = await db.select({ id: leads.id, title: leads.title, number: leads.number, stage: leads.stage, createdAt: leads.createdAt }).from(leads).where(and(eq(leads.contactId, c.id), eq(leads.businessId, b.id)));
+  const others = await db.select({ id: leads.id, contactId: leads.contactId, title: leads.title, number: leads.number, stage: leads.stage, createdAt: leads.createdAt, hints: leads.hints }).from(leads).where(and(eq(leads.contactId, c.id), eq(leads.businessId, b.id)));
+  // Suggestions: another open request of theirs that may be this same job, or several jobs in this one.
+  const dups = duplicatesAmong(others).get(lead.id) ?? [];
+  const splitJobs = jobsToSplit(lead);
   // Site visits (and job work) with who's going, and the crew to pick from.
   const visits = await db
     .select()
@@ -182,6 +187,36 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
         </form>
       </div>
       <ContactCheckNote check={lead.contactCheck} confirm={confirmContact.bind(null, b.slug, lead.id, false)} resend={resendContactCheck.bind(null, b.slug, lead.id)} />
+      {dups.map((d) => (
+        <section key={d.id} className="card border-amber-400/50 bg-amber-500/5" data-possible-duplicate>
+          <div className="card-title">Possible duplicate</div>
+          <p className="mb-3 text-sm text-muted">
+            {c.firstName} has another open request from {fmtDate(d.createdAt)}:{" "}
+            <Link className="text-accent hover:underline" href={`/b/${b.slug}/leads/${d.id}`}>{d.number ? `${d.number} · ` : ""}{d.title}</Link> (<span>{label(d.stage)}</span>).
+            Requests from the same customer within {DUP_DAYS} days are often the same job, sent twice (a form and then a text, say).
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <ActionForm action={mergeIntoThis.bind(null, b.slug, lead.id, d.id)} submit={`Same job: merge ${d.number ?? "it"} into this one`} pendingText="Merging…">{null}</ActionForm>
+            <form action={notDuplicate.bind(null, b.slug, lead.id, d.id)}><button className="btn-ghost">Different jobs</button></form>
+          </div>
+          <p className="mt-2 text-xs text-muted">Merging moves its quotes, site visits, messages, photos and notes here, then removes {d.number ?? "it"} (it isn&apos;t counted as lost). To keep {d.number ?? "the other one"} instead, open it and merge from there.</p>
+        </section>
+      ))}
+      {splitJobs && (
+        <section className="card border-accent/40 bg-accent/5" data-split-jobs>
+          <div className="card-title">Looks like {splitJobs.length} separate jobs</div>
+          <p className="mb-3 text-sm text-muted">From {c.firstName}&apos;s messages, the AI thinks this request covers more than one job. Separate requests get their own quote, walkthrough and job. Edit the names if needed.</p>
+          <ActionForm action={splitIntoJobs.bind(null, b.slug, lead.id)} submit={`Split into ${splitJobs.length} requests`} pendingText="Splitting…" className="space-y-2">
+            {splitJobs.map((j, i) => (
+              <label key={i} className="field">{i === 0 ? `This request (${lead.number ?? "kept"})` : `New request ${i}`}
+                <input className="input max-w-md" name="job" defaultValue={j} maxLength={200} />
+              </label>
+            ))}
+          </ActionForm>
+          <form action={oneJob.bind(null, b.slug, lead.id)} className="mt-2"><button className="btn-ghost text-sm">It&apos;s one job</button></form>
+          <p className="mt-2 text-xs text-muted">Messages, quotes and visits stay on this request; the new ones start fresh for the same customer.</p>
+        </section>
+      )}
       {(needsName(c) || isPlaceholderTitle(lead.title)) && (
         <section className="card border-amber-400/50 bg-amber-500/5">
           <div className="card-title">Who is this?</div>
@@ -513,9 +548,9 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
         </section>
       )}
 
-      {others.length > 1 && (
-        <section className="card">
-          <div className="card-title">Other requests from {c.firstName}</div>
+      <section className="card" data-other-requests>
+        <div className="card-title">{others.length > 1 ? `Other requests from ${c.firstName}` : `Another job for ${c.firstName}?`}</div>
+        {others.length > 1 && (
           <ul className="divide-y divide-line text-sm">
             {others.filter((o) => o.id !== lead.id).map((o) => (
               <li key={o.id} className="flex items-center gap-3 py-2">
@@ -524,8 +559,13 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
               </li>
             ))}
           </ul>
-        </section>
-      )}
+        )}
+        <ActionForm action={addRequestForCustomer.bind(null, b.slug, lead.id)} submit="Add as a separate request" className="mt-3 flex flex-wrap items-end gap-2">
+          <label className="field">If they asked about a different job, start its own request
+            <input className="input w-72" name="title" maxLength={200} placeholder="e.g. Fence staining" />
+          </label>
+        </ActionForm>
+      </section>
     </div>
   );
 }

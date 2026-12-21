@@ -29,6 +29,16 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () =>
  * The job description a worker builds before quoting: what the customer wants, area by area, with
  * quantities, plus finishes, site conditions and what's not included. New quotes start from it.
  */
+/** Suggestions on a request, and what the team dismissed. */
+export type LeadHints = {
+  jobs?: string[]; // separate jobs the AI found in the customer's messages (2 or more)
+  jobsAt?: string;
+  jobsDismissed?: boolean; // "It's one job"
+  notDuplicates?: string[]; // other request ids the team said aren't duplicates
+  splitFrom?: string; // the request number this one was split off
+  mergedFrom?: string[]; // request numbers merged into this one
+};
+
 export type JobScope = {
   summary?: string; // what the customer wants, in a sentence or two
   areas: {
@@ -344,6 +354,8 @@ export const leads = pgTable(
     intake: jsonb("intake").$type<Intake>(),
     // Anti-prank check: the customer confirmed (by text or email) that the request, address and visit are theirs.
     contactCheck: jsonb("contact_check").$type<ContactCheck>(),
+    // Suggestions: the AI read several separate jobs into it, or it may duplicate another request.
+    hints: jsonb("hints").$type<LeadHints>(),
     createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
     // The customer who referred this request (their referral link, or picked on the request).
     referredById: uuid("referred_by_id").references(() => contacts.id, { onDelete: "set null" }),

@@ -10,6 +10,7 @@ import { latestQuotes } from "@/lib/quotes";
 import { can } from "@/lib/session";
 import { fmtDate, label, money } from "@/lib/format";
 import { Badge } from "@/components/Badge";
+import { businessDuplicates, jobsToSplit } from "@/lib/lead-hints";
 
 const { leads, contacts, users, leadStage, leadSource } = schema;
 const OPEN = ["new", "contacted", "site_visit", "estimate_sent"] as const;
@@ -29,6 +30,7 @@ export default async function LeadsPage({ params, searchParams }: { params: Prom
     .orderBy(desc(leads.createdAt))
     .limit(300);
 
+  const dupOf = await businessDuplicates(b.id);
   // Customers saved only under their number (texted or called in), across all of this business.
   const [{ n: numberOnly }] = await db
     .select({ n: sql<number>`count(*)::int` })
@@ -146,7 +148,7 @@ export default async function LeadsPage({ params, searchParams }: { params: Prom
               ),
               ...list.map(({ lead, first, last, phone, addedBy }) => (
               <tr key={lead.id}>
-                <td><Link href={`/b/${b.slug}/leads/${lead.id}`} className="font-medium hover:text-accent hover:underline">{isOpen(lead.stage) && waitingContacts.has(lead.contactId) && <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-accent align-middle" title="Not replied yet" />}{first} {last}</Link>{lead.reopenedAt && isOpen(lead.stage) && <span className="ml-1.5 rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-accent" title={`Brought back ${fmtDate(lead.reopenedAt)}`}>Reopened</span>}<div className="text-xs text-muted">{phone}</div></td>
+                <td><Link href={`/b/${b.slug}/leads/${lead.id}`} className="font-medium hover:text-accent hover:underline">{isOpen(lead.stage) && waitingContacts.has(lead.contactId) && <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-accent align-middle" title="Not replied yet" />}{first} {last}</Link>{lead.reopenedAt && isOpen(lead.stage) && <span className="ml-1.5 rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-accent" title={`Brought back ${fmtDate(lead.reopenedAt)}`}>Reopened</span>}{dupOf.has(lead.id) && <Link href={`/b/${b.slug}/leads/${lead.id}`} className="ml-1.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-600 dark:text-amber-400" title={`Same customer as ${dupOf.get(lead.id)!.map((d) => d.number ?? d.title).join(", ")}: merge if it's the same job`} data-dup-chip>Possible duplicate</Link>}{jobsToSplit(lead) && <Link href={`/b/${b.slug}/leads/${lead.id}`} className="ml-1.5 rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-accent" title={jobsToSplit(lead)!.join(" · ")} data-split-chip>{jobsToSplit(lead)!.length} jobs?</Link>}<div className="text-xs text-muted">{phone}</div></td>
                 <td>
                   {lead.number && <span className="mr-1.5 rounded bg-bg px-1.5 font-mono text-xs font-semibold">{lead.number}</span>}{lead.title}
                   {lead.notes && <div className="max-w-xs truncate text-xs text-muted" title={lead.notes}>{lead.notes}</div>}
