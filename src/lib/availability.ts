@@ -5,7 +5,8 @@ import type { AssistantSettings, Business } from "@/db/schema";
 /*
  * Bookable time slots for site visits and calls, in the business's own time zone.
  * A slot is open when it's inside the booking hours, far enough ahead, and doesn't
- * overlap anything already on that business's schedule.
+ * overlap anything already on that business's schedule. Asked after hours (or on a day off), the
+ * earliest is a couple of hours after the next opening, so the crew has time to plan the morning.
  */
 
 export const DEFAULT_BOOKING: Required<Omit<AssistantSettings, "instructions" | "enabled">> = {
@@ -16,6 +17,7 @@ export const DEFAULT_BOOKING: Required<Omit<AssistantSettings, "instructions" | 
   slotMinutes: 30,
   bufferMinutes: 0,
   minNoticeHours: 12,
+  afterHoursGapHours: 2,
   daysAhead: 14,
   offerCalls: true,
 };
@@ -71,15 +73,35 @@ export function isValidTimezone(tz: string) {
 
 export type Slot = { start: string; label: string };
 
+/**
+ * Outside working hours (before opening, after closing, or a day off): nothing until `afterHoursGapHours`
+ * after the next opening. During working hours: no limit (0).
+ */
+function afterHoursEarliest(s: ReturnType<typeof bookingSettings>, tz: string, now: Date, sh: number, sm: number, eh: number, em: number) {
+  const today = zonedDate(tz, now);
+  if (s.days.includes(today.wd)) {
+    const open = zonedToUtc(today.y, today.m, today.d, sh, sm, tz);
+    const close = zonedToUtc(today.y, today.m, today.d, eh, em, tz);
+    if (now >= open && now < close) return 0;
+  }
+  for (let i = 0; i <= 8; i++) {
+    const day = zonedDate(tz, new Date(now.getTime() + i * 864e5));
+    if (!s.days.includes(day.wd)) continue;
+    const open = zonedToUtc(day.y, day.m, day.d, sh, sm, tz);
+    if (open > now) return open.getTime() + (s.afterHoursGapHours ?? 2) * 3600e3;
+  }
+  return 0;
+}
+
 /** Open slots, earliest first. `fromDate` (YYYY-MM-DD, business time) lets the customer ask for a later week. */
 export async function availableSlots(b: Business, opts: { fromDate?: string | null; limit?: number; perDay?: number } = {}): Promise<Slot[]> {
   const s = bookingSettings(b);
   const tz = isValidTimezone(s.timezone) ? s.timezone : DEFAULT_BOOKING.timezone;
   const now = new Date();
-  const earliest = new Date(now.getTime() + s.minNoticeHours * 3600e3);
-  const horizon = new Date(now.getTime() + s.daysAhead * 864e5);
   const [sh, sm] = s.start.split(":").map(Number);
   const [eh, em] = s.end.split(":").map(Number);
+  const earliest = new Date(Math.max(now.getTime() + s.minNoticeHours * 3600e3, afterHoursEarliest(s, tz, now, sh, sm, eh, em)));
+  const horizon = new Date(now.getTime() + s.daysAhead * 864e5);
   const step = Math.max(15, s.slotMinutes);
 
   let cursor = now;

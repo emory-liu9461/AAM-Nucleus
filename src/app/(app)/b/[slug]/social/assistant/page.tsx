@@ -115,6 +115,10 @@ export default async function AssistantPage({ params }: { params: Promise<{ slug
             <label className="field">Book at least (hours ahead)<input className="input" type="number" name="minNoticeHours" min={0} max={168} defaultValue={s.minNoticeHours} /></label>
             <label className="field">Book up to (days ahead)<input className="input" type="number" name="daysAhead" min={1} max={60} defaultValue={s.daysAhead} /></label>
           </div>
+          <label className="field max-w-xl">After hours, earliest is this many hours after opening
+            <input className="input w-32" type="number" name="afterHoursGapHours" min={0} max={12} defaultValue={s.afterHoursGapHours} />
+            <span className="font-normal">When a customer books in the evening, overnight or on a day off, the first time offered is at least this long after you open next (e.g. 8 am opening + 2 = 10 am), so the crew isn&apos;t sent out first thing with no notice.</span>
+          </label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="offerCalls" defaultChecked={s.offerCalls} /> Also let customers book a phone call</label>
           <p className="text-xs text-muted">Times already on this business&apos;s Schedule are never offered, so the assistant can&apos;t double-book.</p>
         </section>

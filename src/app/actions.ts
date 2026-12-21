@@ -540,6 +540,7 @@ export async function updateAssistantSettings(slug: string, _: { error?: string;
     slotMinutes: num("slotMinutes", 30, 15, 240),
     bufferMinutes: num("bufferMinutes", 0, 0, 120),
     minNoticeHours: num("minNoticeHours", 12, 0, 168),
+    afterHoursGapHours: num("afterHoursGapHours", 2, 0, 12),
     daysAhead: num("daysAhead", 14, 1, 60),
     offerCalls: form.get("offerCalls") === "on",
     instructions: (str(form, "instructions") ?? "").slice(0, 4000) || undefined,

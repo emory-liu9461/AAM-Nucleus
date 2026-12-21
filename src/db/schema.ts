@@ -1276,6 +1276,7 @@ export type AssistantSettings = {
   slotMinutes?: number;
   bufferMinutes?: number;
   minNoticeHours?: number;
+  afterHoursGapHours?: number; // asked after hours or on a day off: earliest is this long after the next opening
   daysAhead?: number;
   offerCalls?: boolean;
   instructions?: string; // facts and rules from the owner
