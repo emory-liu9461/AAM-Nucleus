@@ -241,6 +241,8 @@ export const businesses = pgTable("businesses", {
   walkSetup: jsonb("walk_setup").$type<WalkSetup>(),
   // Public website (site/ app). domain is the bare hostname, e.g. "roofingco.com".
   domain: text("domain").unique(),
+  // Path on the shared website preview address (aam-nucleus-site.vercel.app/<sitePath>); null = the slug.
+  sitePath: text("site_path").unique(),
   site: jsonb("site").$type<SiteContent>(),
   // AI website assistant: on/off, booking hours and owner-written facts.
   assistant: jsonb("assistant").$type<AssistantSettings>(),

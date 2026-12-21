@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/SiteLink";
 import type { Site } from "@/lib/site";
 import { SOCIAL_NAMES, legalInfo, logoSrc, smsHref, telHref, textNumber, trackers } from "@/lib/site";
 import { CookieSettingsLink } from "./CookieConsent";

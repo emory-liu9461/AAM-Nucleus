@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/SiteLink";
 import { CtaBand, PageHero, Reviews, Section } from "@/components/Sections";
 import { WorkGallery } from "@/components/WorkGallery";
 import { BeforeAfterSection, TradeArt } from "@/components/Extras";

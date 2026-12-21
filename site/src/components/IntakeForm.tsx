@@ -3,6 +3,7 @@
 import { ConsentNote, MarketingCheckbox } from "./FormConsent";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useSitePath } from "@/components/SiteLink";
 import { Icon } from "./Icon";
 import type { JobQuestion } from "@/lib/site";
 
@@ -22,6 +23,7 @@ const STEPS = ["Your project", "The property", "How to reach you"];
 
 export function IntakeForm({ endpoint, services, defaultService, businessName = "us", questions = [] }: { endpoint: string | null; services: string[]; defaultService?: string; businessName?: string; questions?: JobQuestion[] }) {
   const router = useRouter();
+  const sitePath = useSitePath();
   const formRef = useRef<HTMLFormElement>(null);
   const [step, setStep] = useState(0);
   const [state, setState] = useState<{ pending: boolean; error?: string }>({ pending: false });
@@ -72,7 +74,7 @@ export function IntakeForm({ endpoint, services, defaultService, businessName = 
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.ok) return setState({ pending: false, error: json.error || "Something went wrong. Please call us." });
-      router.push("/thank-you");
+      router.push(sitePath("/thank-you"));
     } catch {
       setState({ pending: false, error: "Couldn't send. Check your connection or call us." });
     }

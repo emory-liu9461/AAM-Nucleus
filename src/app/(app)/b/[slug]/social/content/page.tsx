@@ -2,7 +2,7 @@ import Link from "next/link";
 import { updateSiteContent } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
 import { requireBusinessPage } from "@/lib/session";
-import { BRAND_LOGOS, SECTION_LABELS, SITE_THEMES, logoFor, logoUrl, presetWarranty, publicSite, themeForTrade, toLines } from "@/lib/site-defaults";
+import { BRAND_LOGOS, SECTION_LABELS, SITE_THEMES, logoFor, logoUrl, presetWarranty, previewLink, publicSite, themeForTrade, toLines } from "@/lib/site-defaults";
 import type { SiteSectionKey } from "@/db/schema";
 import { websiteBaseUrl } from "@/lib/app-settings";
 
@@ -24,7 +24,7 @@ export default async function SiteContentPage({ params }: { params: Promise<{ sl
         </div>
         <div className="flex gap-2">
           {b.domain && <a className="btn-ghost" href={`https://${b.domain}`} target="_blank" rel="noreferrer">Open {b.domain} ↗</a>}
-          {previewBase && <a className="btn-ghost" href={`${previewBase}/?site=${b.slug}`} target="_blank" rel="noreferrer">Preview ↗</a>}
+          {previewBase && <a className="btn-ghost" href={previewLink(previewBase, b)} target="_blank" rel="noreferrer">Preview ↗</a>}
         </div>
       </div>
 
@@ -34,7 +34,7 @@ export default async function SiteContentPage({ params }: { params: Promise<{ sl
             <span className="card-title mb-0">Live preview</span>
             <span className="text-xs text-muted">Click around: it&apos;s the real website. Saved changes appear within about a minute.</span>
           </div>
-          <iframe src={`${previewBase}/?site=${b.slug}`} title="Website preview" className="mt-3 h-[640px] w-full rounded-b-xl border-t border-line bg-white" />
+          <iframe src={previewLink(previewBase, b)} title="Website preview" className="mt-3 h-[640px] w-full rounded-b-xl border-t border-line bg-white" />
         </section>
       ) : (
         <p className="card text-sm text-muted">
@@ -47,6 +47,13 @@ export default async function SiteContentPage({ params }: { params: Promise<{ sl
           <label className="field sm:col-span-2">Website domain
             <input className="input" name="domain" defaultValue={b.domain ?? ""} placeholder="yourcompany.com" />
             <span className="font-normal">The address customers type. Add the same domain to the website project in Vercel. Both yourcompany.com and www.yourcompany.com work.</span>
+          </label>
+          <label className="field sm:col-span-2">Website path (until it has its own domain)
+            <input className="input" name="sitePath" defaultValue={b.sitePath ?? ""} placeholder={b.slug} data-site-path />
+            <span className="font-normal">
+              {previewBase ? <>This business&apos;s address on the shared website project: <code>{previewLink(previewBase, b)}</code>. </> : null}
+              Letters, numbers and dashes, like <code>arcuscleaning</code>. Leave blank to use <code>{b.slug}</code>. It keeps working after you add a domain.
+            </span>
           </label>
         </Card>
 

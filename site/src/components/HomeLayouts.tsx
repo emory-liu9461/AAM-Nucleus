@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/SiteLink";
 import type { Photo, Site } from "@/lib/site";
 import { photoImg, photoUrl, section, smsHref, telHref, textNumber } from "@/lib/site";
 import { Icon, Stars } from "./Icon";

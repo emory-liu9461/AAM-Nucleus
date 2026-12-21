@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import Link from "next/link";
+import Link from "@/components/SiteLink";
 import { Icon } from "@/components/Icon";
 import { CtaBand, PageHero, Section } from "@/components/Sections";
 import { getSite } from "@/lib/site";

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/SiteLink";
 import { PageHero } from "@/components/Sections";
 import { H, LegalPage, POLICY_DATE } from "@/components/Legal";
 import { CookieSettingsLink } from "@/components/CookieConsent";

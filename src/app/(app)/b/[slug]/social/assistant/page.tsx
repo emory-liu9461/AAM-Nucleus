@@ -10,6 +10,7 @@ import { fmtDateTime } from "@/lib/format";
 import { requireBusinessPage } from "@/lib/session";
 import { aiProviderName } from "@/lib/ai-provider";
 import { websiteBaseUrl } from "@/lib/app-settings";
+import { websiteLink } from "@/lib/site-defaults";
 
 const CHAT_STATUS = {
   booked: { label: "Booked", tone: "bg-green-500/15 text-green-700 dark:text-green-300" },
@@ -48,7 +49,7 @@ export default async function AssistantPage({ params }: { params: Promise<{ slug
   ]);
   const live = Boolean(b.assistant?.enabled && keySet && b.formEnabled && !b.archived);
   const previewBase = await websiteBaseUrl();
-  const siteLink = b.domain ? `https://${b.domain}` : previewBase ? `${previewBase}/?site=${b.slug}` : null;
+  const siteLink = websiteLink(previewBase, b);
   // Everything the chat bubble needs, so it's clear why it isn't on the website.
   const checks: [boolean, string, React.ReactNode][] = [
     [Boolean(b.assistant?.enabled), "Switched on", "Tick “Show the assistant on this business's website” below and save."],

@@ -1,5 +1,6 @@
 "use client";
 
+import Link, { useSitePath } from "@/components/SiteLink";
 import { ConsentNote, MarketingCheckbox } from "./FormConsent";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -19,6 +20,7 @@ export function QuoteForm({
   heading?: string;
 }) {
   const router = useRouter();
+  const sitePath = useSitePath();
   const [state, setState] = useState<{ pending: boolean; error?: string }>({ pending: false });
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -36,7 +38,7 @@ export function QuoteForm({
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.ok) return setState({ pending: false, error: json.error || "Something went wrong. Please call us." });
-      router.push("/thank-you");
+      router.push(sitePath("/thank-you"));
     } catch {
       setState({ pending: false, error: "Couldn't send. Check your connection or call us." });
     }
@@ -73,7 +75,7 @@ export function QuoteForm({
         {state.error && <p className="mb-2 text-sm font-medium text-danger" role="alert">{state.error}</p>}
         <button className="btn-primary w-full text-base" disabled={state.pending}>{state.pending ? "Sending…" : "Get my free quote"}</button>
         <p className="mt-2 text-center text-xs text-muted">
-          No obligation. <ConsentNote businessName={businessName} />{compact && <> Bigger project? <a href="/quote" className="font-semibold text-brand hover:underline">Use the detailed form</a>.</>}
+          No obligation. <ConsentNote businessName={businessName} />{compact && <> Bigger project? <Link href="/quote" className="font-semibold text-brand hover:underline">Use the detailed form</Link>.</>}
         </p>
       </div>
     </form>

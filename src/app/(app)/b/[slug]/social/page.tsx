@@ -11,7 +11,7 @@ import { websiteBaseUrl } from "@/lib/app-settings";
 import { setWebsiteUrl, testWebsiteLink, updateSocialLinks } from "@/app/actions";
 import { SOCIAL_CHANNELS, trackedLink } from "@/lib/social";
 import { ActionForm } from "@/components/ActionForm";
-import { logoFor } from "@/lib/site-defaults";
+import { logoFor, previewLink, websiteLink } from "@/lib/site-defaults";
 
 const { leads, contacts } = schema;
 
@@ -29,7 +29,7 @@ export default async function SocialPage({ params }: { params: Promise<{ slug: s
   const [domainOwner] = baseHost
     ? await db.select({ name: schema.businesses.name }).from(schema.businesses).where(sql`lower(regexp_replace(${schema.businesses.domain}, '^www\.', '')) = ${baseHost}`).limit(1)
     : [];
-  const siteLink = b.domain ? `https://${b.domain}` : previewBase ? `${previewBase}/?site=${b.slug}` : null;
+  const siteLink = websiteLink(previewBase, b);
   const apiUrl = `${appUrl}/api/public/leads/${b.formKey}`;
   const embed = `<script src="${appUrl}/embed.js" data-key="${b.formKey}" async></script>`;
   const htmlForm = `<form action="${apiUrl}" method="POST">
@@ -58,7 +58,7 @@ export default async function SocialPage({ params }: { params: Promise<{ slug: s
   const leadsBy = Object.fromEntries(leadRows.map((r) => [r.source, Number(r.n)]));
   const social = b.site?.social ?? {};
   // Where tracked links point: the website's quote page if there is one, else the hosted quote form.
-  const quoteBase = b.domain ? `https://${b.domain}/quote` : previewBase ? `${previewBase}/quote?site=${b.slug}` : formUrl;
+  const quoteBase = websiteLink(previewBase, b, "/quote") ?? formUrl;
   const linked = SOCIAL_CHANNELS.filter((c) => social[c.key]);
 
   const recent = await db
@@ -91,7 +91,7 @@ export default async function SocialPage({ params }: { params: Promise<{ slug: s
             <p className="text-sm text-muted">
               <span className="font-medium text-good">● Live</span> at{" "}
               <a className="text-accent hover:underline" href={`https://${b.domain}`} target="_blank" rel="noreferrer">{b.domain}</a>
-              {previewBase && <> · preview copy at <a className="text-accent hover:underline" href={`${previewBase}/?site=${b.slug}`} target="_blank" rel="noreferrer">{previewBase.replace(/^https?:\/\//, "")}</a></>}
+              {previewBase && <> · preview copy at <a className="text-accent hover:underline" href={previewLink(previewBase, b)} target="_blank" rel="noreferrer">{previewLink(previewBase, b).replace(/^https?:\/\//, "")}</a></>}
             </p>
           ) : siteLink ? (
             <div className="space-y-1 text-sm text-muted">
@@ -125,8 +125,8 @@ export default async function SocialPage({ params }: { params: Promise<{ slug: s
         <div>
           <div className="card-title mb-1">Link to your website project</div>
           <p className="text-sm text-muted">
-            The address of your website project in Vercel (the one with Root Directory <code>site</code>). One address serves every business; Nucleus adds
-            <code> ?site={b.slug}</code> for this one. In that project, <code>NUCLEUS_URL</code> must be this Nucleus address: <code>{appUrl}</code>
+            The address of your website project in Vercel (the one with Root Directory <code>site</code>). One address serves every business; each one lives at its own path,
+            like <code>/{b.sitePath || b.slug}</code> for this one (change it under Website content). In that project, <code>NUCLEUS_URL</code> must be this Nucleus address: <code>{appUrl}</code>
           </p>
         </div>
         <ActionForm action={setWebsiteUrl} submit="Save link" className="flex flex-wrap items-start gap-2">

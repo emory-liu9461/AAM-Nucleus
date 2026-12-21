@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/SiteLink";
 import { notFound } from "next/navigation";
 import { Icon } from "@/components/Icon";
 import { QuoteForm } from "@/components/QuoteForm";

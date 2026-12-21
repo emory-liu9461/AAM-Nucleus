@@ -3,12 +3,12 @@
 import { nextInvoiceNumber, withTax } from "@/lib/invoice-new";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { dollarsToCents, slugify, channelsText } from "@/lib/format";
 import { can, requireBusiness, requirePermission } from "@/lib/session";
-import { BRAND_LOGOS, SITE_THEMES, guaranteeDays, guaranteeLabel, guaranteeWithin, normalizeDomain, pageSections, presetWarranty, toLines } from "@/lib/site-defaults";
+import { BRAND_LOGOS, SITE_THEMES, guaranteeDays, guaranteeLabel, guaranteeWithin, normalizeDomain, normalizeSitePath, pageSections, presetWarranty, previewLink, toLines } from "@/lib/site-defaults";
 import type { AlertSettings, AssistantSettings, EmailSettings, PhoneSettings, ReviewSettings, SiteContent, SiteSectionKey, SiteSectionText } from "@/db/schema";
 import { alertSettings, notify } from "@/lib/alerts";
 import { sendReviewRequest } from "@/lib/reviews";
@@ -401,6 +401,16 @@ export async function updateSiteContent(slug: string, _: { error?: string; ok?: 
     const [taken] = await db.select({ id: businesses.id }).from(businesses).where(and(eq(businesses.domain, domain), sql`${businesses.id} <> ${b.id}`));
     if (taken) return { error: `${domain} is already used by another business` };
   }
+  const rawPath = str(form, "sitePath");
+  const sitePath = normalizeSitePath(rawPath);
+  if (rawPath && !sitePath) return { error: "Website path should be letters, numbers and dashes, like arcuscleaning (and not a page name such as quote or about)" };
+  if (sitePath) {
+    const [taken] = await db
+      .select({ id: businesses.id })
+      .from(businesses)
+      .where(and(sql`${businesses.id} <> ${b.id}`, or(eq(businesses.sitePath, sitePath), and(eq(businesses.slug, sitePath), isNull(businesses.sitePath)))));
+    if (taken) return { error: `/${sitePath} is already used by another business` };
+  }
   const years = Number(str(form, "yearsInBusiness"));
   const logoKey = str(form, "logo") ?? undefined;
   const logo = logoKey === "none" || BRAND_LOGOS.some((l) => l.key === logoKey) ? logoKey : undefined;
@@ -444,7 +454,7 @@ export async function updateSiteContent(slug: string, _: { error?: string; ok?: 
   };
   // A newly chosen trade logo brings its brand color with it.
   const picked = logo && logo !== b.site?.logo ? BRAND_LOGOS.find((l) => l.key === logo && l.key !== "arcus") : undefined;
-  await db.update(businesses).set({ domain, site, ...(picked ? { color: picked.accent } : {}) }).where(eq(businesses.id, b.id));
+  await db.update(businesses).set({ domain, sitePath, site, ...(picked ? { color: picked.accent } : {}) }).where(eq(businesses.id, b.id));
   revalidatePath("/", "layout");
   return { ok: `Saved.${picked ? ` Brand color set to match ${picked.name}.` : ""} The live website updates within about a minute.` };
 }
@@ -708,7 +718,7 @@ export async function testWebsiteLink(slug: string, _: { error?: string; ok?: st
   const base = await websiteBaseUrl();
   if (!base) return { error: "Enter the website project's address first." };
   try {
-    const res = await fetch(`${base}/?site=${b.slug}`, { cache: "no-store", redirect: "follow", signal: AbortSignal.timeout(10000) });
+    const res = await fetch(previewLink(base, b),  { cache: "no-store", redirect: "follow", signal: AbortSignal.timeout(10000) });
     const html = await res.text();
     if (!res.ok) return { error: `The website answered with an error (${res.status}). Check its latest deployment in Vercel.` };
     if (html.includes("This website isn") || html.includes("Website preview"))

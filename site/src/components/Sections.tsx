@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/SiteLink";
 import type { Site } from "@/lib/site";
 import { section } from "@/lib/site";
 import { nucleusUrl, smsHref, telHref, textNumber } from "@/lib/site";

@@ -332,6 +332,23 @@ export function pageSections(b: Pick<Business, "name" | "trade">, c: SiteContent
 }
 
 /** "https://www.Foo.com/path" -> "foo.com" */
+/** Page names at the top of the website; a business path can't use them (same list as the site's middleware). */
+const RESERVED_PATHS = new Set(["about", "accessibility", "areas", "cookies", "logo", "privacy", "projects", "quote", "reviews", "services", "terms", "thank-you", "s", "not-configured", "brand", "fonts", "api"]);
+
+/** "Arcus Cleaning" -> "arcuscleaning"-style path; null if empty or not allowed. */
+export function normalizeSitePath(input: string | null | undefined) {
+  if (!input) return null;
+  const p = input.trim().toLowerCase().replace(/^\/+|\/+$/g, "").replace(/[\s_]+/g, "-").replace(/[^a-z0-9-]/g, "").replace(/-+/g, "-").replace(/^-|-$/g, "");
+  return p && p.length <= 64 && !RESERVED_PATHS.has(p) ? p : null;
+}
+
+/** A business's address on the shared website project, before it has its own domain. */
+export const previewLink = (base: string, b: { slug: string; sitePath?: string | null }, page = "") => `${base.replace(/\/$/, "")}/${b.sitePath || b.slug}${page}`;
+
+/** Where the business's website lives: its own domain, else its path on the shared website project. */
+export const websiteLink = (base: string | null, b: { slug: string; domain: string | null; sitePath?: string | null }, page = "") =>
+  b.domain ? `https://${b.domain}${page}` : base ? previewLink(base, b, page) : null;
+
 export function normalizeDomain(input: string | null | undefined) {
   if (!input) return null;
   const d = input.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/:\d+$/, "").replace(/^www\./, "");

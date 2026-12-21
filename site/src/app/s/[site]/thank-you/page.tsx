@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/SiteLink";
 import { Icon } from "@/components/Icon";
 import { LeadConversion } from "@/components/Tracking";
 import { getSite, smsHref, telHref, textNumber } from "@/lib/site";

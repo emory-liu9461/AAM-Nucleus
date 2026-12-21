@@ -5,7 +5,8 @@ import { notFound } from "next/navigation";
  * Loads a business's public website content from Nucleus.
  * The middleware turns each request's domain into a "site key":
  *   "roofingco.com"       -> look up by domain
- *   "slug~business-one"   -> look up by slug (preview addresses)
+ *   "slug~business-one"   -> look up by slug (the preview address's default site)
+ *   "path~arcuscleaning"  -> look up by website path or slug; links get a "/arcuscleaning" prefix
  * Responses are cached for 60 seconds, so edits in Nucleus show up within a minute.
  */
 
@@ -23,6 +24,8 @@ export type JobQuestion = { key: string; label: string; kind: "number" | "text" 
 
 export type Site = {
   business: {
+    /** "/arcuscleaning" when the site is served under a path on a preview address, else "". */
+    basePath?: string;
     name: string;
     slug: string;
     trade: string;
@@ -95,7 +98,8 @@ export const nucleusUrl = () => (process.env.NUCLEUS_URL ?? "http://localhost:30
 
 export const getSite = cache(async (key: string): Promise<Site> => {
   const decoded = decodeURIComponent(key);
-  const query = decoded.startsWith("slug~") ? `slug=${encodeURIComponent(decoded.slice(5))}` : `domain=${encodeURIComponent(decoded)}`;
+  const byPath = decoded.startsWith("path~");
+  const query = decoded.startsWith("slug~") || byPath ? `slug=${encodeURIComponent(decoded.slice(5))}` : `domain=${encodeURIComponent(decoded)}`;
   let res: Response;
   try {
     // No redirects: a redirect here means NUCLEUS_URL is wrong or Vercel's login protection is in the way.
@@ -113,8 +117,11 @@ export const getSite = cache(async (key: string): Promise<Site> => {
   // Shows in Vercel's logs for the website project (visitors see a friendly "be right back" page).
   if (!res.ok) throw new Error(`Nucleus returned ${res.status} for ${query}. If it's 500, run the database migrations (npm run db:migrate); check NUCLEUS_URL too.`);
   if (!(res.headers.get("content-type") ?? "").includes("json")) throw new Error(`${nucleusUrl()} answered with a web page instead of Nucleus data. Check NUCLEUS_URL is the Nucleus address (not the website's, no path) and that Vercel Deployment Protection isn't on for it.`);
-  return res.json();
+  const site: Site = await res.json();
+  site.business.basePath = byPath ? `/${decoded.slice(5)}` : "";
+  return site;
 });
+
 
 /** Absolute base URL for canonical links, sitemaps and structured data. */
 export const siteUrl = (s: Site) => (s.business.domain ? `https://${s.business.domain}` : "");
@@ -135,9 +142,9 @@ export const SOCIAL_NAMES: [string, string][] = [
 ];
 
 /** A business's logo image: generated from its name ("auto"), or a ready-made Arcus file. Logos saved under earlier brand names map to Arcus. */
-export function logoSrc(b: Pick<Site["business"], "logo" | "logoVersion">, variant: "" | "-white" | "-stacked" | "-mark" = "") {
+export function logoSrc(b: Pick<Site["business"], "logo" | "logoVersion" | "basePath">, variant: "" | "-white" | "-stacked" | "-mark" = "") {
   if (!b.logo) return "";
-  if (b.logo === "auto") return `/logo/${variant ? variant.slice(1) : "horizontal"}?v=${b.logoVersion ?? ""}`;
+  if (b.logo === "auto") return `${b.basePath ?? ""}/logo/${variant ? variant.slice(1) : "horizontal"}?v=${b.logoVersion ?? ""}`;
   return `/brand/arcus/${b.logo.replace(/^(credence|astra|archen)/, "arcus")}${variant}.svg`;
 }
 

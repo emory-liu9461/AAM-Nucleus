@@ -1,10 +1,11 @@
+import Link from "@/components/SiteLink";
 /* What someone agrees to by sending a quote form (TCPA/CASL-friendly wording), with links to the policies. */
 export function ConsentNote({ businessName }: { businessName: string }) {
   const name = businessName.replace(/\.+$/, "");
   return (
     <>
       By sending this, you agree that {name} may contact you about your request by phone, text or email, including automated texts. Message and data rates may apply; reply STOP to opt out.
-      See our <a href="/privacy" className="underline hover:text-ink">Privacy policy</a> and <a href="/terms" className="underline hover:text-ink">Terms</a>.
+      See our <Link href="/privacy" className="underline hover:text-ink">Privacy policy</Link> and <Link href="/terms" className="underline hover:text-ink">Terms</Link>.
     </>
   );
 }
