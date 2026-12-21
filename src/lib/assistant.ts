@@ -12,6 +12,7 @@ import { formQuestions } from "./job-scope";
 import { readLater } from "./intake-scope";
 import { aiBudget } from "./spam-guard";
 import { requestContactCheck } from "./contact-check";
+import { fullName, isPlaceholderTitle, needsName } from "./names";
 
 /*
  * Website AI assistant: answers customer questions from the business's own content
@@ -308,6 +309,45 @@ async function ensureLead(
 
 /* ---------------- one chat turn ---------------- */
 
+/**
+ * What Nucleus already knows about the person on a text, WhatsApp, email or Messenger thread, so the AI
+ * doesn't ask a returning customer for their name, number or address again. Not for the website chat:
+ * there the visitor only typed a phone/email, which could be someone else's, so nothing on file is shown.
+ */
+async function knownCustomer(b: Business, conv: ChatConversation, tz: string) {
+  if (conv.channel === "web" || !conv.contactId) return "";
+  const [c] = await db.select().from(schema.contacts).where(and(eq(schema.contacts.id, conv.contactId), eq(schema.contacts.businessId, b.id)));
+  if (!c) return "";
+  const [leads, jobs, visits] = await Promise.all([
+    db.select({ title: schema.leads.title, stage: schema.leads.stage, createdAt: schema.leads.createdAt, intake: schema.leads.intake })
+      .from(schema.leads).where(eq(schema.leads.contactId, c.id)).orderBy(sql`${schema.leads.createdAt} desc`).limit(4),
+    db.select({ name: schema.jobs.name, status: schema.jobs.status, startDate: schema.jobs.startDate, address: schema.jobs.address })
+      .from(schema.jobs).where(eq(schema.jobs.contactId, c.id)).orderBy(sql`${schema.jobs.startDate} desc nulls first`).limit(5),
+    db.select({ type: schema.scheduleEvents.type, startsAt: schema.scheduleEvents.startsAt })
+      .from(schema.scheduleEvents).where(and(eq(schema.scheduleEvents.contactId, c.id), sql`${schema.scheduleEvents.startsAt} > now()`)).orderBy(schema.scheduleEvents.startsAt).limit(3),
+  ]);
+  // A plain date ("2026-09-14") is a calendar day, not a moment: show it as written.
+  const day = (d: Date | string) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)
+    ? new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric", year: "numeric" })
+    : new Date(d).toLocaleDateString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric", year: "numeric" });
+  const address = [c.address, c.city].filter(Boolean).join(", ");
+  const open = leads.filter((l) => ["new", "contacted", "site_visit", "estimate_sent"].includes(l.stage) && !isPlaceholderTitle(l.title));
+  const lines = [
+    !needsName(c) && `Name: ${fullName(c)}`,
+    c.phone && `Phone: ${c.phone}`,
+    c.email && `Email: ${c.email}`,
+    address && `Address on file: ${address}`,
+    jobs.length && `Past and current jobs with us: ${jobs.map((j) => `${j.name} (${j.status.replace("_", " ")}${j.startDate ? `, ${day(j.startDate)}` : ""}${j.address && j.address !== c.address ? `, at ${j.address}` : ""})`).join("; ")}`,
+    open.length && `Open requests: ${open.map((l) => `${l.title} (asked ${day(l.createdAt)})`).join("; ")}`,
+    visits.length && `Booked with the team: ${visits.map((v) => `${v.type === "site_visit" ? "site visit" : v.type === "call" ? "call" : "visit"} ${day(v.startsAt)}`).join("; ")}`,
+  ].filter(Boolean);
+  if (!lines.length) return "";
+  return `\n\n<known_customer>\nThis person is already in the company's records:\n${lines.join("\n")}\n</known_customer>\n` +
+    `Treat them as a returning customer${needsName(c) ? "" : ` and greet them by first name`}. Don't ask again for anything listed above (name, phone, email, address); use it when booking. ` +
+    `If the new work might be at a different property, ask "Is this for ${address || "the same address"}?" instead of asking for the address from scratch. ` +
+    `You can mention their jobs and bookings if they ask, but don't share prices, balances or anything not listed here: offer to have the team follow up.`;
+}
+
 export type TurnResult = { reply: string; status: ChatConversation["status"]; booking?: { label: string; kind: string } };
 
 export async function chatTurn(b: Business, conv: ChatConversation, userText: string, ip: string): Promise<TurnResult> {
@@ -328,10 +368,11 @@ export async function chatTurn(b: Business, conv: ChatConversation, userText: st
     return `Sorry, I can't help with that here.${phone ? ` Please call us at ${phone}` : " Please use the quote form"} and the team will take care of you.`;
   };
 
+  const known = await knownCustomer(b, conv, tz).catch(() => "");
   let reply = "";
   try {
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-      const context = `Today is ${today} in the company's time zone (${tz}).${(channel === "sms" || channel === "whatsapp") && conv.address ? ` The customer is ${channel === "whatsapp" ? "on WhatsApp" : "texting"} from ${conv.address}; use that number when booking.` : ""}${channel === "email" && conv.address ? ` The customer is emailing from ${conv.address}; use that email when booking.` : ""}`;
+      const context = `Today is ${today} in the company's time zone (${tz}).${(channel === "sms" || channel === "whatsapp") && conv.address ? ` The customer is ${channel === "whatsapp" ? "on WhatsApp" : "texting"} from ${conv.address}; use that number when booking.` : ""}${channel === "email" && conv.address ? ` The customer is emailing from ${conv.address}; use that email when booking.` : ""}${known}`;
       if (aiProvider() === "deepseek") {
         const r = await deepseekTurn({ system: `${systemPrompt(b, channel)}\n\n${context}`, messages: messages as never, tools: TOOLS.map((t) => ({ name: t.name, description: t.description, input_schema: t.input_schema as Record<string, unknown> })), maxTokens: 1500 });
         messages.push({ role: "assistant", content: (r.content.length ? r.content : [{ type: "text", text: r.text || "" }]) as Anthropic.Beta.BetaContentBlockParam[] });
