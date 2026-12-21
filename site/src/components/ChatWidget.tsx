@@ -17,7 +17,7 @@ export function ChatWidget({ endpoint, businessName, phone, textPhone, logo }: {
   const storageKey = `nucleus_chat:${endpoint}`;
   const greeting: Line = {
     role: "assistant",
-    text: `Hi! This is ${businessName} automated assistance. Ask me anything about our services, or I can book a free site visit for you.`,
+    text: `Hi! This is ${businessName} automated assistance. Please let us know what your job is so we can see how we can help you.`,
   };
   const [open, setOpen] = useState(false);
   const [teaser, setTeaser] = useState(false);
@@ -105,7 +105,7 @@ export function ChatWidget({ endpoint, businessName, phone, textPhone, logo }: {
           </button>
           <button onClick={() => { hideTeaser(); setOpen(true); }} className="text-left">
             <span className="font-semibold">Hi there</span>
-            <span className="mt-0.5 block text-muted">Questions about a project? Ask here and get an answer in seconds, or book a free visit.</span>
+            <span className="mt-0.5 block text-muted">Please let us know what your job is so we can see how we can help you.</span>
           </button>
         </div>
       )}
