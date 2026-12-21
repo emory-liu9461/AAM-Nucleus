@@ -98,7 +98,13 @@ export default async function InboxSettings({ params }: { params: Promise<{ slug
               Under <strong>Messaging → A message comes in</strong>, choose Webhook, HTTP POST, and paste:
               <div className="mt-1"><CopyField value={`${base}/api/twilio/sms`} /></div>
             </li>
-            <li>Copy your Account SID and Auth Token (Console home) into Vercel as <code>TWILIO_ACCOUNT_SID</code> and <code>TWILIO_AUTH_TOKEN</code>, set <code>APP_URL</code>, and redeploy.</li>
+            <li>
+              {twilioConfigured() ? (
+                <>Account keys: <span className="font-medium text-good">already done</span>. Your Twilio Account SID and Auth Token are set once for all businesses, so there&apos;s nothing to add here. Just buy the number in the same Twilio account.</>
+              ) : (
+                <>Once, for all businesses: copy your Account SID and Auth Token (Console home) into Vercel as <code>TWILIO_ACCOUNT_SID</code> and <code>TWILIO_AUTH_TOKEN</code>, set <code>APP_URL</code>, and redeploy.</>
+              )}
+            </li>
           </ol>
           <p className="mt-2 text-xs text-muted">The same two addresses work for every business. Nucleus tells them apart by the number that was called or texted.</p>
         </details>
