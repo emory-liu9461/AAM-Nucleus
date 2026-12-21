@@ -9,6 +9,8 @@ import { emailSettings, postmarkConfigured } from "@/lib/email";
 import { requireBusinessPage } from "@/lib/session";
 import { DEFAULT_PHONE, phoneSettings } from "@/lib/sms";
 import { appBase, prettyPhone, twilioConfigured } from "@/lib/twilio";
+import { unmatchedEmails } from "@/lib/app-settings";
+import { businessTz } from "@/lib/calendar";
 import { businessTexting, twilioBillThisMonth } from "@/lib/twilio-usage";
 import { AI_REPLIES_PER_HOUR } from "@/lib/sms";
 
@@ -27,6 +29,7 @@ export default async function InboxSettings({ params }: { params: Promise<{ slug
   const [bill, use] = twilioConfigured() ? await Promise.all([twilioBillThisMonth(), businessTexting(b.id, monthStart)]) : [{ error: "" }, null as never];
   const inboundToken = process.env.POSTMARK_INBOUND_TOKEN;
   const stopped = await blockedToday(b);
+  const unmatched = await unmatchedEmails();
   const stoppedTotal = stopped.chat + stopped.text + stopped.call + stopped.ai;
 
   return (
@@ -216,6 +219,24 @@ export default async function InboxSettings({ params }: { params: Promise<{ slug
           </label>
         </ActionForm>
         <p className="text-xs text-muted">The AI never replies to newsletters, out-of-office notices, other automated mail, or itself.</p>
+        {unmatched.length > 0 && (
+          <div className="rounded-lg border border-amber-400/50 bg-amber-500/5 p-3 text-sm" data-unmatched-emails>
+            <div className="font-medium">Emails that reached Nucleus but matched no business</div>
+            <p className="mt-1 text-xs text-muted">
+              Postmark passed these on, but none of their addresses equals a business&apos;s <strong>Address customers email</strong>. Put the address it was sent to in that box
+              (for the right business) and save. New emails to it will then land in that Inbox. A forwarding confirmation code from Gmail or Outlook shows here too.
+            </p>
+            <ul className="mt-2 space-y-2">
+              {unmatched.map((m) => (
+                <li key={m.at} className="rounded-md bg-bg p-2 text-xs">
+                  <div><span className="text-muted">Sent to</span> <span className="font-mono">{m.to.join(", ") || "?"}</span> · <span className="text-muted">from</span> {m.from || "?"} · {new Date(m.at).toLocaleString("en-CA", { timeZone: businessTz(b), dateStyle: "medium", timeStyle: "short" })}</div>
+                  <div className="font-medium">{m.subject || "(no subject)"}</div>
+                  {m.preview && <div className="mt-0.5 break-words text-muted">{m.preview}</div>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <details className="text-sm" open={!postmarkConfigured()}>
           <summary className="cursor-pointer font-medium">How to connect Postmark</summary>
           <ol className="mt-2 list-decimal space-y-2 pl-5 text-muted">

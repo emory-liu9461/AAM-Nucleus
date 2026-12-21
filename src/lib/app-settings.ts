@@ -21,3 +21,22 @@ export function normalizeSiteUrl(input: string | null | undefined) {
     return null;
   }
 }
+
+/** An email Postmark passed on that matched no business's address (kept so the owner can see why it didn't arrive). */
+export type UnmatchedEmail = { at: string; to: string[]; from: string; subject: string; preview: string };
+const UNMATCHED_KEY = "email_unmatched";
+
+export async function noteUnmatchedEmail(e: Omit<UnmatchedEmail, "at">) {
+  const list = [{ ...e, at: new Date().toISOString() }, ...(await unmatchedEmails())].slice(0, 5);
+  const value = JSON.stringify(list);
+  await db.insert(schema.appSettings).values({ key: UNMATCHED_KEY, value }).onConflictDoUpdate({ target: schema.appSettings.key, set: { value, updatedAt: new Date() } });
+}
+
+export async function unmatchedEmails(): Promise<UnmatchedEmail[]> {
+  const [row] = await db.select().from(schema.appSettings).where(eq(schema.appSettings.key, UNMATCHED_KEY));
+  try {
+    return row ? (JSON.parse(row.value) as UnmatchedEmail[]) : [];
+  } catch {
+    return [];
+  }
+}
