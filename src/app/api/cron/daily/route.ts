@@ -13,6 +13,7 @@ import { aiProvider } from "@/lib/ai-provider";
 import { appBase } from "@/lib/twilio";
 import { photoCleanupDaily } from "@/lib/photo-archive";
 import { localDay } from "@/lib/calendar";
+import { unconfirmedVisitsSoon } from "@/lib/contact-check";
 
 /* Daily jobs (Vercel Cron, see vercel.json): social stats sync, review reminders and customer "see you tomorrow" reminders. */
 export const maxDuration = 300;
@@ -44,5 +45,7 @@ export async function GET(req: Request) {
   }
   // Old photos: reminders 30 and 7 days before the yearly clean-up, and the clean-up on its day.
   const photos = await photoCleanupDaily(localDay(new Date(), "America/Toronto")).catch((e) => ({ error: String(e) }));
-  return Response.json({ ok: true, social, reviews, customerReminders, jobsStarted, startedMessages, socialPosts, marketing, planner, intake, photos });
+  // Site visits in the next day and a half whose customer hasn't confirmed the request (anti-prank).
+  const unconfirmed = await unconfirmedVisitsSoon().catch((e) => String(e));
+  return Response.json({ ok: true, unconfirmed, social, reviews, customerReminders, jobsStarted, startedMessages, socialPosts, marketing, planner, intake, photos });
 }

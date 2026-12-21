@@ -37,6 +37,8 @@ import { cancelWalkOffer, offerWalkTimes, readIntakeNow } from "@/app/walk-actio
 import { customerDraft } from "@/lib/intake-scope";
 import { aiProvider } from "@/lib/ai-provider";
 import { walkStatus } from "@/lib/job-walk";
+import { ContactCheckNote } from "@/components/ContactCheckNote";
+import { confirmContact, resendContactCheck } from "@/app/contact-check-actions";
 
 const { leads, contacts, users, jobs } = schema;
 
@@ -179,6 +181,7 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
           <button className="btn">Update</button>
         </form>
       </div>
+      <ContactCheckNote check={lead.contactCheck} confirm={confirmContact.bind(null, b.slug, lead.id, false)} resend={resendContactCheck.bind(null, b.slug, lead.id)} />
       {(needsName(c) || isPlaceholderTitle(lead.title)) && (
         <section className="card border-amber-400/50 bg-amber-500/5">
           <div className="card-title">Who is this?</div>

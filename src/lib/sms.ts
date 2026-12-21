@@ -12,6 +12,7 @@ import { notify } from "./alerts";
 import { smsSafe } from "./sms-cost";
 import { allow } from "./rate-limit";
 import { isBlocked, noteBlocked, textAllowed, textBackAllowed } from "./spam-guard";
+import { handleConfirmReply } from "./contact-check";
 
 /*
  * Text messaging and missed-call handling for each business's Twilio number.
@@ -21,7 +22,7 @@ import { isBlocked, noteBlocked, textAllowed, textBackAllowed } from "./spam-gua
 
 const { businesses, contacts, leads, chatConversations, inboxMessages } = schema;
 
-export const DEFAULT_PHONE: Required<Omit<PhoneSettings, "number" | "forwardTo" | "whatsapp" | "whatsappNumber" | "blocked" | "aiPerDay">> = {
+export const DEFAULT_PHONE: Required<Omit<PhoneSettings, "number" | "forwardTo" | "whatsapp" | "whatsappNumber" | "blocked" | "aiPerDay" | "confirmLeads">> = {
   ringSeconds: 20,
   whisper: true,
   voicemail: true,
@@ -199,6 +200,19 @@ export async function handleInboundSms(b: Business, rawFrom: string, body: strin
   // What they said about the job goes into the request's draft job description (after the reply is sent).
   if (!flooded) readLater(b, aboutLead ?? leadId);
 
+  // Their answer to "Reply YES to confirm, or NO if this wasn't you" (anti-prank check on web requests).
+  if (channel === "sms") {
+    const answer = await handleConfirmReply(b, contact, body);
+    if (answer === "confirmed") {
+      await sendBusinessSms(b, phone, "Thanks, you're confirmed! We'll be in touch soon. You can reply here any time with questions or photos of the job.", { conversationId: conv.id, contactId: contact.id, author: "system" });
+      return { replied: true, reason: "confirmed" };
+    }
+    if (answer === "denied" && !OPT_OUT.test(body)) {
+      await sendBusinessSms(b, phone, "Sorry about that! We've cancelled the request and won't text this number again.", { conversationId: conv.id, contactId: contact.id, author: "system" });
+      await db.update(contacts).set({ smsOptOut: true }).where(eq(contacts.id, contact.id));
+      return { replied: true, reason: "denied" };
+    }
+  }
   // Twilio sends the carrier-required STOP/START confirmations itself; we just record the choice.
   // (WhatsApp has its own block/opt-out, so this is for texts only.)
   if (channel === "sms" && OPT_OUT.test(body)) {

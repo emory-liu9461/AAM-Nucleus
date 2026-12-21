@@ -340,6 +340,8 @@ export const leads = pgTable(
     walkOffer: jsonb("walk_offer").$type<WalkOffer>(),
     // Answers from the website intake form (timeline, budget, property, contact preferences…).
     intake: jsonb("intake").$type<Intake>(),
+    // Anti-prank check: the customer confirmed (by text or email) that the request, address and visit are theirs.
+    contactCheck: jsonb("contact_check").$type<ContactCheck>(),
     createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
     // The customer who referred this request (their referral link, or picked on the request).
     referredById: uuid("referred_by_id").references(() => contacts.id, { onDelete: "set null" }),
@@ -955,6 +957,19 @@ export type EmailSettings = {
   signature?: string;
 };
 
+/** Confirmation that a web request's phone/email (and the address and visit in it) belong to the person who asked. */
+export type ContactCheck = {
+  status: "pending" | "confirmed" | "denied" | "unsent";
+  via?: "text" | "email" | "staff";
+  to?: string; // the number or email it went to
+  sentAt?: string;
+  at?: string; // when they answered (or staff marked it)
+  reply?: string; // what they replied, for a denial
+  token?: string; // email confirm link
+  by?: string; // staff name, when marked by hand
+  note?: string; // why it couldn't be sent
+};
+
 export type PhoneSettings = {
   number?: string; // the business's Twilio number, E.164 (+15551234567)
   forwardTo?: string[]; // phones that ring for incoming calls, E.164
@@ -970,6 +985,7 @@ export type PhoneSettings = {
   whatsappNumber?: string; // the WhatsApp sender, E.164, if it isn't the business number
   blocked?: string[]; // spam protection: numbers whose calls are rejected and texts ignored, E.164
   aiPerDay?: number; // spam protection: most AI replies a day across chat, texts, email and Messenger
+  confirmLeads?: boolean; // ask website customers to confirm by text/email that the request is theirs (on unless false)
 };
 
 /** Page views on the public websites (no cookies; a per-tab session id groups a visit). */

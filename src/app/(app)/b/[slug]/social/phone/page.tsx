@@ -163,6 +163,13 @@ export default async function InboxSettings({ params }: { params: Promise<{ slug
             : <span className="text-muted">Nothing stopped in the last 24 hours.</span>}
         </p>
         <ActionForm action={updateSpamProtection.bind(null, b.slug)} submit="Save spam protection" className="grid gap-3 sm:grid-cols-2">
+          <label className="flex items-start gap-2 text-sm sm:col-span-2">
+            <input type="checkbox" name="confirmLeads" defaultChecked={b.phoneSettings?.confirmLeads !== false} className="mt-1" />
+            <span>
+              Ask website customers to confirm it&apos;s really them
+              <span className="block text-xs text-muted">After a quote request or chat booking, one text goes to the number they gave (&ldquo;We got a request from you for a quote at 12 Oak St… Reply YES to confirm, or NO if this wasn&apos;t you&rdquo;), or an email with a confirm button if there&apos;s no phone. A NO cancels the visit and alerts you. Requests show &ldquo;Unconfirmed&rdquo; until they answer.</span>
+            </span>
+          </label>
           <label className="field">
             AI replies per day, all channels
             <input className="input" type="number" name="aiPerDay" min={10} max={5000} defaultValue={b.phoneSettings?.aiPerDay ?? ""} placeholder={String(GUARD.aiPerDay)} />

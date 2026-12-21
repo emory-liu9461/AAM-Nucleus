@@ -11,6 +11,7 @@ import { deepseekTurn } from "./deepseek";
 import { formQuestions } from "./job-scope";
 import { readLater } from "./intake-scope";
 import { aiBudget } from "./spam-guard";
+import { requestContactCheck } from "./contact-check";
 
 /*
  * Website AI assistant: answers customer questions from the business's own content
@@ -251,6 +252,9 @@ async function runTool(b: Business, state: TurnState, name: string, input: Recor
       path: result.leadId ? `/b/${b.slug}/leads/${result.leadId}` : `/b/${b.slug}/schedule`,
     });
     await db.update(schema.chatConversations).set({ status: "booked", eventId: result.eventId, leadId: result.leadId ?? state.conv.leadId }).where(eq(schema.chatConversations.id, state.conv.id));
+    // Anti-prank: the person at that number confirms the request, address and visit time (website chat only;
+    // someone texting or messaging in is already who they say).
+    if (state.conv.channel === "web") await requestContactCheck(b, result.leadId, { visit: label });
     return { content: JSON.stringify({ booked: true, appointment_type: kind, when: label, time_zone: tz }) };
   }
 
@@ -259,6 +263,7 @@ async function runTool(b: Business, state: TurnState, name: string, input: Recor
       ? await ensureLead(b, state.conv, { name: str("name") || "Website visitor", phone: str("phone"), email: str("email"), address: "", service: "Chat follow-up", message: `${str("reason")}: ${str("summary")}`, timeline: "", budget: "" }, ip)
       : null;
     state.handedOff = true;
+    if (leadId && state.conv.channel === "web") await requestContactCheck(b, leadId);
     await notify(b, "needsReply", {
       title: `Customer needs a person: ${str("name") || "website visitor"}`,
       detail: [str("reason"), str("summary"), str("phone"), str("email")].filter(Boolean).join(" · "),

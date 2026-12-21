@@ -640,7 +640,7 @@ export async function updateSpamProtection(slug: string, _: { error?: string; ok
   const raw = str(form, "aiPerDay");
   const n = raw ? Number(raw) : NaN;
   if (raw && (!Number.isFinite(n) || n < 10 || n > 5000)) return { error: "The daily AI limit should be between 10 and 5000" };
-  const phoneSettings: PhoneSettings = { ...(b.phoneSettings ?? {}), blocked: [...new Set(blocked as string[])].slice(0, 500), aiPerDay: raw ? Math.round(n) : undefined };
+  const phoneSettings: PhoneSettings = { ...(b.phoneSettings ?? {}), blocked: [...new Set(blocked as string[])].slice(0, 500), aiPerDay: raw ? Math.round(n) : undefined, confirmLeads: form.get("confirmLeads") === "on" ? undefined : false };
   await db.update(businesses).set({ phoneSettings }).where(eq(businesses.id, b.id));
   revalidatePath(`/b/${slug}/social/phone`);
   return { ok: `Spam protection saved${blocked.length ? `: ${blocked.length} blocked number${blocked.length === 1 ? "" : "s"}` : ""}` };

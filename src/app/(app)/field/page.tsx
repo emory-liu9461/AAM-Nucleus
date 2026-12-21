@@ -12,6 +12,8 @@ import { hm12, myTasksOn, progressFor } from "@/lib/checklist";
 import { tasksForVisits, visitKey } from "@/lib/block-tasks";
 import { BlockTasks } from "@/components/BlockTasks";
 import type { ChecklistItem } from "@/db/schema";
+import { fieldWalks, type FieldWalk } from "@/lib/field-walks";
+import { checkBadge } from "@/lib/contact-check";
 
 export const metadata = { title: "Field app" };
 
@@ -71,6 +73,10 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
   const card = (v: Visit) => (
     <VisitCard key={v.eventId + v.day} v={v} tz={businessTz(v.business)} replied={waiting.has(v.work.id) || waiting.has(v.leadId ?? "")} tasks={cardTasks.get(visitKey(v)) ?? []} today={v.day === today} approved={approved.has(v.work.id)} picks={v.type === "materials" ? pickCounts.get(v.work.id) ?? null : null} at={`${localDay(now, businessTz(v.business))}T${localTime(now, businessTz(v.business))}`} />
   );
+  // Walkthroughs before quoting: to write up, coming up, ready to quote (and, for the office, requests not booked yet).
+  const { walks, unbooked } = await fieldWalks(s, { mine: view === "mine" });
+  const walkOrder = { write_up: 0, todo: 1, walked: 2, ready: 3 } as const;
+  walks.sort((a, b) => walkOrder[a.state] - walkOrder[b.state] || a.start.getTime() - b.start.getTime());
   const byDay = new Map<string, Visit[]>();
   for (const v of later) (byDay.get(v.day) ?? byDay.set(v.day, []).get(v.day)!).push(v);
 
@@ -142,6 +148,39 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
         </section>
       )}
 
+      {(walks.length > 0 || unbooked.length > 0) && (
+        <section className="card space-y-3 text-sm" data-field-walks={walks.length}>
+          <div>
+            <div className="card-title mb-0">Walkthroughs before quoting</div>
+            <p className="text-xs text-muted">Walk the job with the customer, then fill in the job description so the office can quote.</p>
+          </div>
+          {walks.length > 0 && (
+            <ul className="divide-y divide-line">
+              {walks.map((w) => <WalkRow key={w.leadId} w={w} />)}
+            </ul>
+          )}
+          {unbooked.length > 0 && (
+            <div className="space-y-1 border-t border-line pt-2" data-walks-unbooked={unbooked.length}>
+              <div className="text-xs font-semibold uppercase tracking-wide text-muted">New requests with no walkthrough booked · {unbooked.length === 10 ? "newest 10" : unbooked.length}</div>
+              <ul className="space-y-1">
+                {unbooked.map((l) => {
+                  const b = s.businesses.find((x) => x.id === l.businessId)!;
+                  const badge = checkBadge(l.check);
+                  return (
+                    <li key={l.id}>
+                      <Link href={`/b/${b.slug}/leads/${l.id}#site-visit`} className="flex items-center justify-between gap-2 hover:text-accent">
+                        <span className="min-w-0 truncate">{l.number && <span className="mr-1.5 rounded bg-bg px-1.5 font-mono text-xs font-semibold">{l.number}</span>}{[/^[+(\d]/.test(l.first) ? "" : l.first, l.last].filter(Boolean).join(" ") || "Customer"} · {l.title}</span>
+                        <span className="shrink-0 text-xs text-muted">{badge && badge.tone !== "good" ? <span className="mr-1 text-amber-700 dark:text-amber-300">{badge.label} ·</span> : null}Book a time →</span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+        </section>
+      )}
+
       <section className="space-y-2">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">Today · {todays.length}</h2>
         {todays.length === 0 ? <p className="card text-sm text-muted">Nothing scheduled today.</p> : todays.map(card)}
@@ -158,6 +197,33 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
         ))}
       </section>
     </div>
+  );
+}
+
+const WALK_STATE = {
+  write_up: { label: "Visited: write it up", cls: "bg-amber-500/15 text-amber-700 dark:text-amber-300" },
+  todo: { label: "To do", cls: "bg-violet-500/15 text-violet-700 dark:text-violet-300" },
+  walked: { label: "Walked: finish the description", cls: "bg-accent/10 text-accent" },
+  ready: { label: "Ready to quote", cls: "bg-green-500/15 text-green-700 dark:text-green-300" },
+};
+
+function WalkRow({ w }: { w: FieldWalk }) {
+  const tz = businessTz(w.business);
+  const st = WALK_STATE[w.state];
+  const badge = checkBadge(w.check);
+  return (
+    <li data-walk-row={w.state}>
+      <Link href={`/field/${w.leadId}${w.state === "todo" ? "" : "#describe"}`} className="block space-y-0.5 py-2 hover:text-accent">
+        <div className="flex items-center gap-2">
+          <span className="font-medium">{fmtDay(w.start, tz)} {fmtTime(w.start, tz)}</span>
+          <span className={`pill text-[10px] ${st.cls}`}>{st.label}</span>
+          <span className="ml-auto truncate text-xs text-muted">{w.business.name}</span>
+        </div>
+        <div className="truncate">{w.number && <span className="mr-1.5 rounded bg-bg px-1.5 font-mono text-xs font-semibold">{w.number}</span>}{w.customer} · {w.title}</div>
+        {w.address && <div className="truncate text-xs text-muted">📍 {w.address}</div>}
+        {badge && badge.tone !== "good" && w.state === "todo" && <div className={`text-xs font-semibold ${badge.tone === "bad" ? "text-red-600" : "text-amber-700 dark:text-amber-300"}`} data-walk-unconfirmed>{badge.tone === "bad" ? "✕" : "!"} {badge.label}: call them before driving out</div>}
+      </Link>
+    </li>
   );
 }
 

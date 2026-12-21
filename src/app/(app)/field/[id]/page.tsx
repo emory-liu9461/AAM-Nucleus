@@ -31,6 +31,8 @@ import { JobWalkBox } from "@/components/JobWalkBox";
 import { JobScopeBox } from "@/components/JobScopeBox";
 import { walkthrough } from "@/lib/job-scope";
 import { walkStatus } from "@/lib/job-walk";
+import { ContactCheckNote } from "@/components/ContactCheckNote";
+import { confirmContact } from "@/app/contact-check-actions";
 import { workflowSettings } from "@/lib/workflow";
 import { ProgressForm } from "@/components/ProgressForm";
 import { TeamThread } from "@/components/TeamThread";
@@ -205,6 +207,7 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
         </a>
       )}
 
+      {lead && !job && <ContactCheckNote check={lead.contactCheck} confirm={confirmContact.bind(null, b.slug, lead.id, true)} compact />}
       {walk && lead && <section className="card">{<JobWalkBox id={lead.id} status={walk} tz={businessTz(b)} canSkip={!isCrew(user)} compact />}</section>}
       {walk && lead && <section className="card" id="describe"><JobScopeBox id={lead.id} scope={lead.scope ?? null} walk={walkthrough(b)} tz={businessTz(b)} startOpen /></section>}
 

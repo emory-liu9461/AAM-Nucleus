@@ -5,6 +5,7 @@ import { and, eq, gte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Attribution, Business, Intake } from "@/db/schema";
 import { notify } from "./alerts";
+import { requestContactCheck } from "./contact-check";
 
 /*
  * Website lead intake, shared by the hosted/embedded form (/f/[key]) and the
@@ -226,6 +227,8 @@ export async function createWebsiteLead(
       detail: [data.service || "Quote request", data.phone, data.email, `via ${source === "website" ? "website" : source}`].filter(Boolean).join(" · "),
       path: `/b/${business.slug}/leads/${lead.id}`,
     });
+    // Anti-prank: ask the person at that number (or email) to confirm it was them.
+    await requestContactCheck(business, lead.id);
   }
   return { ok: true, leadId: lead.id };
 }
