@@ -224,5 +224,5 @@ export async function saveJobScope(id: string, _: FormState, form: FormData): Pr
   }
   revalidatePath(`/field/${id}`);
   revalidatePath(`/b/${b.slug}`, "layout");
-  return { ok: scope.ready ? "Saved and marked ready for the quote." : "Saved. Tick \u201cReady for the quote\u201d when it's complete." };
+  return { ok: scope.ready ? "Saved and marked ready for the quote." : "Saved. Tick \u201cScope complete, ready to quote\u201d when it's complete." };
 }

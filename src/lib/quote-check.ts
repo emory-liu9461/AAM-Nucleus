@@ -225,7 +225,7 @@ export async function quoteSendChecks(b: Business, q: Quote, place?: string | nu
       key: "scope_built",
       ok: canQuote(js),
       label: "Job description",
-      detail: js && !js.ready && canQuote(js) ? `Standard job from the customer's answers: priced on your default rates, no walkthrough` : js?.ready ? `Ready: ${js.areas.length} area${js.areas.length === 1 ? "" : "s"}, ${n} item${n === 1 ? "" : "s"} (${js.byName})` : n ? `In progress (${js!.byName}), not marked ready for the quote` : "Not built yet: measure each area on the walkthrough, on the request page or in the Field app",
+      detail: js && !js.ready && canQuote(js) ? `Standard job from the customer's answers: priced on your default rates, no walkthrough` : js?.ready ? `Ready: ${js.areas.length} area${js.areas.length === 1 ? "" : "s"}, ${n} item${n === 1 ? "" : "s"} (${js.byName})` : n ? `In progress (${js!.byName}), not marked ready for the quote` : "Not defined yet: describe the work on the request page or in the Field app (a walkthrough is optional)",
     });
   }
   const days = quoteDays(q);

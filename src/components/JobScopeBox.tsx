@@ -21,10 +21,10 @@ export function JobScopeBox({ id, scope, walk, tz, startOpen = false, readNow }:
         <div className="font-semibold">{scope?.ready ? "📝 Job description: ready to quote" : standard ? "📝 Standard job: ready to quote from the customer's answers" : fromCustomer ? "📝 Job description: what the customer told us" : filled ? "📝 Job description: in progress" : "📝 Build the job description"}</div>
         {scope && <span className="text-xs text-muted">{fromCustomer ? `From ${scope.sources?.join(", ") || "the customer"}` : scope.byName} · {when}{n ? ` · ${scope.areas.length} area${scope.areas.length === 1 ? "" : "s"}, ${n} item${n === 1 ? "" : "s"}` : ""}</span>}
       </div>
-      {standard && <p className="text-xs" data-scope-standard>A standard job: it can be quoted on your default rates from what the customer told us, without a walkthrough. Book one only if something needs a look.</p>}
-      {fromCustomer && !standard && <p className="text-xs text-muted" data-scope-from-customer>Filled in from what the customer said. Check it with them on the walkthrough, measure, and save it as yours.</p>}
+      {standard && <p className="text-xs" data-scope-standard>A standard job: it can be quoted on your default rates from what the customer told us.</p>}
+      {fromCustomer && !standard && <p className="text-xs text-muted" data-scope-from-customer>Filled in from what the customer said. Check it (with them, on a walkthrough if it needs one), complete it, and save it as yours.</p>}
       {readNow}
-      {!filled && <p className="text-xs text-muted">Before anyone prices the job, go through each area with the customer and answer the walkthrough questions (set up in Settings → Walkthrough). The quote starts from it: the scope for the customer and a labour line per task.</p>}
+      {!filled && <p className="text-xs text-muted">Define the work before anyone prices it: each area with the walkthrough questions (Settings → Walkthrough), on a site visit or from what the customer sent. The quote starts from it.</p>}
       {filled && scope && (
         <div className="space-y-1.5 text-xs" data-scope-summary>
           {scope.summary && <p className="whitespace-pre-wrap">{scope.summary}</p>}
@@ -49,7 +49,7 @@ export function JobScopeBox({ id, scope, walk, tz, startOpen = false, readNow }:
           <label className="field">Materials and finishes the customer chose<textarea className="input" name="finishes" rows={2} maxLength={2000} defaultValue={scope?.finishes} placeholder="Products, colours, sheen, brands, who supplies what" /></label>
           <label className="field">Site conditions<textarea className="input" name="conditions" rows={2} maxLength={2000} defaultValue={scope?.conditions} placeholder="Access, parking, power and water, repairs found, furniture, pets, risks" /></label>
           <label className="field">Not included<input className="input" name="exclusions" maxLength={1000} defaultValue={scope?.exclusions} placeholder="e.g. Closets, exterior, moving heavy furniture" /></label>
-          <label className="flex items-center gap-2 font-medium"><input type="checkbox" name="ready" defaultChecked={Boolean(scope?.ready)} data-scope-ready /> Ready for the quote (tells the office)</label>
+          <label className="flex items-center gap-2 font-medium"><input type="checkbox" name="ready" defaultChecked={Boolean(scope?.ready)} data-scope-ready /> Scope complete, ready to quote (tells the office)</label>
         </ActionForm>
       </details>
     </div>

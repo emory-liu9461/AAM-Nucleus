@@ -37,7 +37,7 @@ export async function createQuote(slug: string, leadId: string) {
   const { business: b, user } = await requireBusiness(slug, "view_financials");
   const [lead] = await db.select().from(leads).where(and(eq(leads.id, leadId), eq(leads.businessId, b.id)));
   if (!lead) throw new Error("Lead not found");
-  // Quoting waits for a defined job: the description marked ready after the walkthrough, or a standard job
+  // Quoting waits for a defined job: the work scope marked complete (with or without a walkthrough), or a standard job
   // (house cleaning: 2,000 sq ft, light clean) the customer's own answers cover.
   if (!canQuote(lead.scope)) redirect(`/b/${slug}/leads/${lead.id}?quote=describe#describe`);
   const js = lead.scope!;
