@@ -8,6 +8,8 @@ import { Transcript } from "@/components/Transcript";
 import { availableSlots, bookingSettings } from "@/lib/availability";
 import { fmtDateTime } from "@/lib/format";
 import { requireBusinessPage } from "@/lib/session";
+import { aiProviderName } from "@/lib/ai-provider";
+import { websiteBaseUrl } from "@/lib/app-settings";
 
 const CHAT_STATUS = {
   booked: { label: "Booked", tone: "bg-green-500/15 text-green-700 dark:text-green-300" },
@@ -44,7 +46,17 @@ export default async function AssistantPage({ params }: { params: Promise<{ slug
     db.select().from(schema.chatConversations).where(eq(schema.chatConversations.businessId, b.id)).orderBy(desc(schema.chatConversations.updatedAt)).limit(30),
     availableSlots(b, { limit: 6 }),
   ]);
-  const live = Boolean(b.assistant?.enabled && keySet && b.formEnabled);
+  const live = Boolean(b.assistant?.enabled && keySet && b.formEnabled && !b.archived);
+  const previewBase = await websiteBaseUrl();
+  const siteLink = b.domain ? `https://${b.domain}` : previewBase ? `${previewBase}/?site=${b.slug}` : null;
+  // Everything the chat bubble needs, so it's clear why it isn't on the website.
+  const checks: [boolean, string, React.ReactNode][] = [
+    [Boolean(b.assistant?.enabled), "Switched on", "Tick “Show the assistant on this business's website” below and save."],
+    [keySet, keySet ? `AI key set (${aiProviderName()})` : "AI key", <>Add <code>DEEPSEEK_API_KEY</code> (or <code>ANTHROPIC_API_KEY</code>) to this Nucleus project in Vercel, then redeploy Nucleus.</>],
+    [b.formEnabled, "Accepting quote requests", <>Quote requests are paused on <Link className="text-accent hover:underline" href={`/b/${b.slug}/social`}>Social → Website</Link>; the chat is hidden while they are.</>],
+    [!b.archived, "Business active", "This business is archived."],
+    [Boolean(siteLink), siteLink ? "Website linked" : "Website", <>Link your website project on <Link className="text-accent hover:underline" href={`/b/${b.slug}/social`}>Social → Website</Link>, or set a domain.</>],
+  ];
 
   return (
     <div className="max-w-4xl space-y-5">
@@ -56,16 +68,21 @@ export default async function AssistantPage({ params }: { params: Promise<{ slug
         <span className={`pill ${live ? "bg-green-500/15 text-green-700 dark:text-green-300" : "bg-gray-500/15 text-muted"}`}>{live ? "Live on website" : "Off"}</span>
       </div>
 
-      {!keySet && (
-        <div className="card border-amber-500/40 text-sm">
-          <div className="card-title">Add an Anthropic API key to turn it on</div>
-          <p className="text-muted">
-            The assistant runs on DeepSeek (or Claude). Create a key at platform.deepseek.com, then add it in Vercel to this Nucleus project as <code>DEEPSEEK_API_KEY</code> and redeploy. (Claude: <code>ANTHROPIC_API_KEY</code> from console.anthropic.com.)
-            You can set everything else up now.
-          </p>
-        </div>
-      )}
-      {!b.formEnabled && <div className="card text-sm text-muted">Website requests are paused on the Social tab, so the assistant is hidden too.</div>}
+      <section className={`card space-y-2 text-sm ${live && siteLink ? "" : "border-amber-500/40"}`} data-chat-checks>
+        <div className="card-title mb-0">{live && siteLink ? "The chat bubble is on your website" : live ? "Ready: it shows on your website once it's linked" : "Why the chat bubble isn't on your website"}</div>
+        <ul className="space-y-1">
+          {checks.map(([ok, label, fix]) => (
+            <li key={label} className="flex gap-2" data-check={ok ? "ok" : "missing"}>
+              <span className={ok ? "text-good" : "text-bad"}>{ok ? "✓" : "✗"}</span>
+              <span><span className="font-medium">{label}</span>{!ok && <span className="text-muted"> · {fix}</span>}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="text-xs text-muted">
+          The website checks for changes about once a minute: after saving, wait a minute and reload it. The bubble sits at the bottom right (“Questions? Chat with us”, or “Chat” on phones).
+          {siteLink && <> <a className="text-accent hover:underline" href={siteLink} target="_blank" rel="noreferrer">Open the website ↗</a></>} Still missing with every box ticked? Redeploy the website project in Vercel so it has the latest template, and check its <code>NUCLEUS_URL</code> points at this Nucleus.
+        </p>
+      </section>
 
       <ActionForm action={updateAssistantSettings.bind(null, b.slug)} submit="Save assistant settings" className="space-y-5">
         <section className="card space-y-4">
