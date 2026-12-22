@@ -14,6 +14,7 @@ import { appBase } from "@/lib/twilio";
 import { photoCleanupDaily } from "@/lib/photo-archive";
 import { localDay } from "@/lib/calendar";
 import { unconfirmedVisitsSoon } from "@/lib/contact-check";
+import { runRecurringDaily } from "@/lib/recurring";
 
 /* Daily jobs (Vercel Cron, see vercel.json): social stats sync, review reminders and customer "see you tomorrow" reminders. */
 export const maxDuration = 300;
@@ -27,6 +28,7 @@ export async function GET(req: Request) {
   const social: Record<string, unknown> = {};
   for (const b of list) social[b.id] = await syncBusinessSocial(b);
   const reviews = await sendReviewReminders();
+  const recurring = await runRecurringDaily(appBase(req.headers)).catch((e) => ({ error: String(e) }));
   const customerReminders = await sendReminders();
   const jobsStarted = await advanceStartedJobs();
   const startedMessages = await sendStartedMessages();
@@ -47,5 +49,5 @@ export async function GET(req: Request) {
   const photos = await photoCleanupDaily(localDay(new Date(), "America/Toronto")).catch((e) => ({ error: String(e) }));
   // Site visits in the next day and a half whose customer hasn't confirmed the request (anti-prank).
   const unconfirmed = await unconfirmedVisitsSoon().catch((e) => String(e));
-  return Response.json({ ok: true, unconfirmed, social, reviews, customerReminders, jobsStarted, startedMessages, socialPosts, marketing, planner, intake, photos });
+  return Response.json({ ok: true, unconfirmed, recurring, social, reviews, customerReminders, jobsStarted, startedMessages, socialPosts, marketing, planner, intake, photos });
 }

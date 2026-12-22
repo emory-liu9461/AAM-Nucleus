@@ -45,6 +45,8 @@ import { JobInvoices } from "@/components/JobInvoices";
 import { CopyButton } from "@/components/CopyButton";
 import { appBase } from "@/lib/twilio";
 import { headers } from "next/headers";
+import { RecurringBox } from "@/components/RecurringBox";
+import { recurringOffered, upcomingVisits } from "@/lib/recurring";
 import { updateJob } from "@/app/actions";
 import { jobStatus } from "@/db/schema";
 import { currentBill, isDone, jobBills } from "@/lib/job-paid";
@@ -79,6 +81,8 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
   const jobCrew = await jobCrewIds(job.id, list);
   const workCrew = await workCrewIds(job.id);
   const staff = await db.select({ id: staffMembers.id, name: staffMembers.name, color: staffMembers.color }).from(staffMembers).where(and(eq(staffMembers.businessId, b.id), eq(staffMembers.active, true))).orderBy(asc(staffMembers.name));
+  const showRecurring = Boolean(job.recurring) || (recurringOffered(b) && !["closed", "cancelled"].includes(job.status));
+  const recurringVisits = job.recurring ? await upcomingVisits(job.id) : [];
   const needed = await workHoursNeeded(job);
   const booked = await bookedCrewHours(b, job.id);
   const perPerson = await crewHoursByPerson(job.id, tz);
@@ -324,6 +328,8 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
         )}
         </details>
       </section>
+
+      {showRecurring && <RecurringBox slug={b.slug} job={job} visits={recurringVisits} staff={staff} tz={tz} today={today} />}
 
       {(review.stage === "ready" || review.stage === "checked") && <section className="card" id="review">{reviewBox}</section>}
 

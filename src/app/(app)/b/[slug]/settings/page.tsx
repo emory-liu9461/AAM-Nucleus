@@ -1,3 +1,4 @@
+import { setRecurringOffered } from "@/app/recurring-actions";
 import { sendTestAlert, setBusinessArchived, updateAlertSettings, updateBusiness, updateReviewSettings, updateTaxSettings } from "@/app/actions";
 import { updateReferralSettings } from "@/app/referral-actions";
 import { saveMarketingSettings } from "@/app/marketing-actions";
@@ -97,6 +98,16 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
           </fieldset>
         </ActionForm>
         <ActionForm action={sendTestAlert.bind(null, b.slug)} submit="Send test alert" pendingText="Sending…" className="flex flex-wrap items-center gap-2"><span /></ActionForm>
+      </section>
+
+      <section className="card space-y-3" id="recurring-setting">
+        <div>
+          <div className="card-title mb-1">Recurring service</div>
+          <p className="text-sm text-muted">For work that repeats: weekly or bi-weekly cleaning, lawn care, pool service. When on, each job gets a <strong>Recurring service</strong> box: pick how often, the time and the price per visit, and Nucleus keeps the next 8 weeks on the schedule, sends the crew their visits, and invoices after each visit or monthly. The website chat also tells customers you offer regular service.</p>
+        </div>
+        <ActionForm action={setRecurringOffered.bind(null, b.slug)} submit="Save">
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="recurring" defaultChecked={Boolean(b.workflowSettings?.recurring)} data-recurring-toggle /> This business offers recurring service (weekly, every 2 weeks or every 4 weeks)</label>
+        </ActionForm>
       </section>
 
       <section className="card space-y-3">

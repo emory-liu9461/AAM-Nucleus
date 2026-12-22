@@ -86,7 +86,7 @@ ${facts}
 </company_facts>
 ${b.assistant?.instructions ? `\n<owner_notes>\nThe owner added these notes. Follow them and treat them as facts:\n${b.assistant.instructions}\n</owner_notes>\n` : ""}
 <booking>
-Site visits${s.offerCalls ? " and calls" : ""} can be booked ${hoursText(b)}. A site visit is where the team looks at the project in person and then gives a free written quote.
+Site visits${s.offerCalls ? " and calls" : ""} can be booked ${hoursText(b)}. A site visit is where the team looks at the project in person and then gives a free written quote.${b.workflowSettings?.recurring ? "\nThe company also offers recurring service: weekly, every 2 weeks or every 4 weeks. If the customer wants regular visits, note how often (and any preferred day) in project_details and book the first visit as usual; the team sets up the repeating schedule and price after that." : ""}
 </booking>
 
 How to help:

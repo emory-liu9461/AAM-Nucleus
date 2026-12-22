@@ -423,6 +423,7 @@ export const jobs = pgTable(
     endDate: date("end_date"),
     // Closed out because the customer cancelled part way: what was collected and how the balance is settled.
     closeout: jsonb("closeout").$type<JobCloseout>(),
+    recurring: jsonb("recurring").$type<Recurring>(), // repeating visits (weekly service)
     // Secret in the customer's project page link (/p/<token>): schedule, prep guide, progress photos.
     portalToken: text("portal_token")
       .notNull()
@@ -630,6 +631,7 @@ export const scheduleEvents = pgTable(
     // Multi-day work: the same daily hours (startsAt's time to endsAt's time) for this many
     // days in a row, starting on startsAt's date. endsAt is the end of the last day.
     days: integer("days").notNull().default(1),
+    recurring: boolean("recurring").notNull().default(false), // made by the job's recurring plan
     // Bumped on every change so calendar apps replace the old copy of an emailed invite.
     sequence: integer("sequence").notNull().default(0),
     createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
@@ -1180,6 +1182,24 @@ export type WorkflowSettings = {
   // Quiet updates (default on): progress, schedule changes and repeat reminders go on the customer's
   // project page instead of a text. Texts only when it matters (see lib/workflow.ts).
   quiet?: boolean;
+  recurring?: boolean; // the business offers recurring service (weekly, every 2 or 4 weeks)
+};
+
+/** A job's repeating visits. Dates are the business's local YYYY-MM-DD; money in cents. */
+export type Recurring = {
+  every: 1 | 2 | 4; // weeks between visits
+  firstDate: string;
+  time: string; // "09:00"
+  minutes: number;
+  perVisit: number;
+  billing: "visit" | "month" | "none"; // invoice after each visit, once a month, or by hand
+  until?: string; // last day (inclusive); none = ongoing
+  staffIds?: string[];
+  paused?: boolean;
+  stoppedAt?: string;
+  skipped?: string[];
+  filledTo?: string; // visits are on the schedule up to this day
+  billedTo?: string; // visits on or before this day are billed
 };
 
 /** Before/after and finished-project photos shown on the business website. */
