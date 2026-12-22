@@ -60,3 +60,44 @@ export async function addRequestForCustomer(slug: string, leadId: string, _: Sta
   revalidatePath(`/b/${slug}`, "layout");
   redirect(`/b/${slug}/leads/${n.id}`);
 }
+
+/** Junk that slipped in (an account email, a robot): remove the request and its messages, optionally block the sender. */
+export async function removeNotCustomer(slug: string, leadId: string, form: FormData) {
+  const { business: b } = await requireBusiness(slug);
+  const [l] = await db.select().from(schema.leads).where(and(eq(schema.leads.id, leadId), eq(schema.leads.businessId, b.id)));
+  if (!l) return;
+  const [q] = await db.select({ id: schema.quotes.id }).from(schema.quotes).where(eq(schema.quotes.leadId, l.id)).limit(1);
+  const [j] = await db.select({ id: schema.jobs.id }).from(schema.jobs).where(eq(schema.jobs.leadId, l.id)).limit(1);
+  if (q || j) return; // real work hangs off it: not junk
+  const [c] = await db.select().from(schema.contacts).where(eq(schema.contacts.id, l.contactId));
+  const block = form.get("block") === "domain" && c?.email ? `@${c.email.split("@")[1]}` : form.get("block") === "address" ? c?.email?.toLowerCase() : null;
+  await db.transaction(async (tx) => {
+    await tx.delete(schema.inboxMessages).where(eq(schema.inboxMessages.leadId, l.id));
+    await tx.delete(schema.scheduleEvents).where(eq(schema.scheduleEvents.leadId, l.id));
+    await tx.update(schema.chatConversations).set({ leadId: null }).where(eq(schema.chatConversations.leadId, l.id));
+    await tx.delete(schema.leads).where(eq(schema.leads.id, l.id));
+    if (block) {
+      const [cur] = await tx.select({ e: schema.businesses.emailSettings }).from(schema.businesses).where(eq(schema.businesses.id, b.id));
+      await tx.update(schema.businesses).set({ emailSettings: { ...cur?.e, blockedSenders: [...new Set([...(cur?.e?.blockedSenders ?? []), block])] } }).where(eq(schema.businesses.id, b.id));
+    }
+  });
+  // The contact too, if nothing else of theirs is left (their email thread goes with it).
+  if (c) {
+    const [other] = await db.select({ id: schema.leads.id }).from(schema.leads).where(eq(schema.leads.contactId, c.id)).limit(1);
+    if (!other) {
+      try {
+        await db.transaction(async (tx) => {
+          const convs = await tx.select({ id: schema.chatConversations.id }).from(schema.chatConversations).where(eq(schema.chatConversations.contactId, c.id));
+          for (const cv of convs) await tx.delete(schema.inboxMessages).where(eq(schema.inboxMessages.conversationId, cv.id));
+          await tx.delete(schema.inboxMessages).where(eq(schema.inboxMessages.contactId, c.id));
+          await tx.delete(schema.chatConversations).where(eq(schema.chatConversations.contactId, c.id));
+          await tx.delete(schema.contacts).where(eq(schema.contacts.id, c.id));
+        });
+      } catch {
+        /* still referenced somewhere (an invoice, say): keep the contact */
+      }
+    }
+  }
+  revalidatePath(`/b/${slug}`, "layout");
+  redirect(`/b/${slug}/leads`);
+}

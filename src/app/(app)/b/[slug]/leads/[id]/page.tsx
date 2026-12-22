@@ -40,7 +40,7 @@ import { walkStatus } from "@/lib/job-walk";
 import { ContactCheckNote } from "@/components/ContactCheckNote";
 import { confirmContact, resendContactCheck } from "@/app/contact-check-actions";
 import { DUP_DAYS, duplicatesAmong, jobsToSplit } from "@/lib/lead-hints";
-import { addRequestForCustomer, mergeIntoThis, notDuplicate, oneJob, splitIntoJobs } from "@/app/lead-hint-actions";
+import { addRequestForCustomer, mergeIntoThis, notDuplicate, oneJob, removeNotCustomer, splitIntoJobs } from "@/app/lead-hint-actions";
 
 const { leads, contacts, users, jobs } = schema;
 
@@ -548,6 +548,22 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
         </section>
       )}
 
+      {!leadQuotes.length && !job && (
+        <details className="card text-sm" data-not-customer>
+          <summary className="cursor-pointer text-muted">Not a customer? (a login alert, a code, a sales email…)</summary>
+          <form action={removeNotCustomer.bind(null, b.slug, lead.id)} className="mt-3 flex flex-wrap items-center gap-3">
+            {c.email && (
+              <select name="block" className="input w-auto" defaultValue="address">
+                <option value="address">Also block {c.email}</option>
+                <option value="domain">Also block everyone @{c.email.split("@")[1]}</option>
+                <option value="">Don&apos;t block</option>
+              </select>
+            )}
+            <button className="btn-ghost text-bad">Remove this request</button>
+          </form>
+          <p className="mt-2 text-xs text-muted">Deletes this request and its messages{c.email ? "; blocked senders never become leads again (Social → Phone & email to undo)" : ""}.</p>
+        </details>
+      )}
       <section className="card" data-other-requests>
         <div className="card-title">{others.length > 1 ? `Other requests from ${c.firstName}` : `Another job for ${c.firstName}?`}</div>
         {others.length > 1 && (

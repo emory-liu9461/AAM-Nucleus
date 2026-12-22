@@ -969,6 +969,7 @@ export type EmailSettings = {
   fromName?: string;
   aiReplies?: boolean;
   signature?: string;
+  blockedSenders?: string[]; // never customers: "someone@x.com" or "@x.com"
 };
 
 /** Confirmation that a web request's phone/email (and the address and visit in it) belong to the person who asked. */

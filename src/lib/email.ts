@@ -1,3 +1,4 @@
+import { noteFilteredEmail } from "./app-settings";
 import { readLater } from "./intake-scope";
 import { apiBase } from "@/lib/test-hooks";
 import { threadLead } from "./thread-lead";
@@ -192,6 +193,21 @@ export function isAutomatedEmail(p: InboundEmail, from: string, ourAddresses: (s
   );
 }
 
+// Accounts and platforms that email the business about itself (logins, codes, billing), never customers.
+const PLATFORM_DOMAINS = /(^|\.)(instagram\.com|facebookmail\.com|facebook\.com|meta\.com|accounts\.google\.com|google\.com|youtube\.com|microsoft\.com|microsoftonline\.com|office\.com|apple\.com|amazon\.(com|ca)|amazonses\.com|paypal\.(com|ca)|stripe\.com|squareup\.com|intuit\.com|quickbooks\.com|godaddy\.com|secureserver\.net|vercel\.com|github\.com|postmarkapp\.com|twilio\.com|buffer\.com|canva\.com|linkedin\.com|tiktok\.com|x\.com|twitter\.com|pinterest\.com|yelp\.(com|ca)|homestars\.com|zoom\.us|dropbox\.com|docusign\.net|shopify\.com|wix\.com|squarespace\.com|mailchimp\.com|hubspot\.com|indeed\.com|uber\.com|doordash\.com|interac\.ca)$/i;
+const ROBOT_SENDERS = /^(security|account|accounts|alerts?|verify|verification|notify|notification|notifications|newsletters?|news|marketing|promotions?|updates?|billing|invoices?|receipts?|statements?|support-noreply|info-noreply|automated|system|admin-noreply)[@+.-]/i;
+const ROBOT_SUBJECTS = /\b(verification code|security code|login code|sign[- ]?in code|one[- ]time (pass)?code|your code|is your .{0,30}code|confirm your (email|account)|verify your (email|account|identity)|new (login|sign[- ]?in)|unusual (login|sign[- ]?in|activity)|security alert|password reset|reset your password|two[- ]factor|2fa|welcome to|your (receipt|invoice|statement|order|subscription|trial)|payment (received|failed|confirmation)|unsubscribe)\b/i;
+
+/** Why an email isn't from a customer (so it never becomes a lead), or null if it may be. */
+export function notCustomerReason(p: InboundEmail, from: string, subject: string, blocked: string[]): string | null {
+  const domain = from.split("@")[1] ?? "";
+  if (blocked.some((x) => (x.startsWith("@") ? domain === x.slice(1) || domain.endsWith(`.${x.slice(1)}`) : x === from))) return "blocked sender";
+  if (PLATFORM_DOMAINS.test(domain)) return "account or platform email";
+  if (ROBOT_SENDERS.test(from)) return "automated sender";
+  if (!/^(re|fwd?|aw):/i.test(subject) && ROBOT_SUBJECTS.test(subject)) return "login, code or account email";
+  return null;
+}
+
 /** Handle one incoming email: log it, then (if on) let the AI reply in the same thread. */
 export async function handleInboundEmail(b: Business, p: InboundEmail) {
   const from = cleanEmail(p.FromFull?.Email ?? p.From);
@@ -202,6 +218,17 @@ export async function handleInboundEmail(b: Business, p: InboundEmail) {
   if (/^(accepted|declined|tentative|tentatively accepted|new time proposed)\b/i.test(subject)) {
     const [crew] = await db.select({ id: schema.staffMembers.id }).from(schema.staffMembers).where(and(eq(schema.staffMembers.businessId, b.id), sql`lower(${schema.staffMembers.email}) = ${from}`)).limit(1);
     if (crew) return { replied: false, reason: "calendar-reply" };
+  }
+  // Not a customer (logins, codes, newsletters, robots, blocked senders): keep it out of Leads and the Inbox.
+  const automated = isAutomatedEmail(p, from, [s.inboundAddress, s.fromAddress]);
+  const why = notCustomerReason(p, from, subject, b.emailSettings?.blockedSenders ?? []) ?? (automated ? "automated email" : null);
+  if (why) {
+    // An out-of-office or bounce on a thread with someone we already know still belongs on that thread.
+    const [known] = automated && why === "automated email" ? await db.select({ id: schema.contacts.id }).from(schema.contacts).where(and(eq(schema.contacts.businessId, b.id), sql`lower(${schema.contacts.email}) = ${from}`)).limit(1) : [];
+    if (!known) {
+      await noteFilteredEmail(b.id, { from, subject: subject || "(no subject)", why });
+      return { replied: false, reason: "not-customer" };
+    }
   }
   const body = (p.StrippedTextReply?.trim() || p.TextBody?.trim() || "").slice(0, 8000);
   const contact = await contactForEmail(b, from, p.FromFull?.Name ?? p.FromName ?? "");
@@ -215,7 +242,7 @@ export async function handleInboundEmail(b: Business, p: InboundEmail) {
   });
   await db.update(chatConversations).set({ updatedAt: new Date() }).where(eq(chatConversations.id, conv.id));
 
-  if (isAutomatedEmail(p, from, [s.inboundAddress, s.fromAddress])) return { replied: false, reason: "automated" };
+  if (automated) return { replied: false, reason: "automated" };
   readLater(b, lead.id);
   if (!body) return { replied: false, reason: "empty" };
   const aiOff = !s.aiReplies || conv.aiPaused || !assistantConfigured();

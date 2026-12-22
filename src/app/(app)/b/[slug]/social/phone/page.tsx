@@ -9,7 +9,7 @@ import { emailSettings, postmarkConfigured } from "@/lib/email";
 import { requireBusinessPage } from "@/lib/session";
 import { DEFAULT_PHONE, phoneSettings } from "@/lib/sms";
 import { appBase, prettyPhone, twilioConfigured } from "@/lib/twilio";
-import { unmatchedEmails } from "@/lib/app-settings";
+import { filteredEmails, unmatchedEmails } from "@/lib/app-settings";
 import { businessTz } from "@/lib/calendar";
 import { businessTexting, twilioBillThisMonth } from "@/lib/twilio-usage";
 import { AI_REPLIES_PER_HOUR } from "@/lib/sms";
@@ -29,7 +29,7 @@ export default async function InboxSettings({ params }: { params: Promise<{ slug
   const [bill, use] = twilioConfigured() ? await Promise.all([twilioBillThisMonth(), businessTexting(b.id, monthStart)]) : [{ error: "" }, null as never];
   const inboundToken = process.env.POSTMARK_INBOUND_TOKEN;
   const stopped = await blockedToday(b);
-  const unmatched = await unmatchedEmails();
+  const [unmatched, filtered] = await Promise.all([unmatchedEmails(), filteredEmails(b.id)]);
   const stoppedTotal = stopped.chat + stopped.text + stopped.call + stopped.ai;
 
   return (
@@ -217,8 +217,25 @@ export default async function InboxSettings({ params }: { params: Promise<{ slug
           <label className="field sm:col-span-2">Signature (added to every email)
             <textarea className="input" name="signature" rows={3} defaultValue={b.emailSettings?.signature ?? ""} placeholder={e.signature} />
           </label>
+          <label className="field sm:col-span-2">Never treat these senders as customers
+            <textarea className="input font-mono text-xs" name="blockedSenders" rows={2} defaultValue={(b.emailSettings?.blockedSenders ?? []).join("\n")} placeholder={"supplier@example.com\n@newsletter-company.com"} data-blocked-senders />
+            <span className="font-normal">One per line. A whole address, or <code>@domain.com</code> for everyone there. Their emails never become leads.</span>
+          </label>
         </ActionForm>
-        <p className="text-xs text-muted">The AI never replies to newsletters, out-of-office notices, other automated mail, or itself.</p>
+        <p className="text-xs text-muted">Only customers become leads. Logins, verification codes, security alerts, receipts, newsletters and other automated mail (Instagram, Google, Microsoft, banks, suppliers&apos; systems…) are kept out of Leads and the Inbox, and the AI never answers them.</p>
+        {filtered.length > 0 && (
+          <details className="rounded-lg border border-line p-3 text-sm" data-filtered-emails>
+            <summary className="cursor-pointer font-medium">Recent emails kept out of Leads ({filtered.length})</summary>
+            <p className="mt-1 text-xs text-muted">If a real customer ended up here (rare), reply to them from your own mailbox.</p>
+            <ul className="mt-2 space-y-1">
+              {filtered.map((m) => (
+                <li key={m.at} className="rounded-md bg-bg p-2 text-xs">
+                  <span className="font-medium">{m.subject}</span> · {m.from} · <span className="text-muted">{m.why} · {new Date(m.at).toLocaleString("en-CA", { timeZone: businessTz(b), dateStyle: "medium", timeStyle: "short" })}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         {unmatched.length > 0 && (
           <div className="rounded-lg border border-amber-400/50 bg-amber-500/5 p-3 text-sm" data-unmatched-emails>
             <div className="font-medium">Emails that reached Nucleus but matched no business</div>

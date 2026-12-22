@@ -32,6 +32,25 @@ export async function noteUnmatchedEmail(e: Omit<UnmatchedEmail, "at">) {
   await db.insert(schema.appSettings).values({ key: UNMATCHED_KEY, value }).onConflictDoUpdate({ target: schema.appSettings.key, set: { value, updatedAt: new Date() } });
 }
 
+/** Per business: emails kept out of Leads because they aren't from customers (logins, codes, newsletters, blocked). */
+export type FilteredEmail = { at: string; from: string; subject: string; why: string };
+const filteredKey = (businessId: string) => `email_filtered:${businessId}`;
+
+export async function noteFilteredEmail(businessId: string, e: Omit<FilteredEmail, "at">) {
+  const list = [{ ...e, at: new Date().toISOString() }, ...(await filteredEmails(businessId))].slice(0, 15);
+  const value = JSON.stringify(list);
+  await db.insert(schema.appSettings).values({ key: filteredKey(businessId), value }).onConflictDoUpdate({ target: schema.appSettings.key, set: { value, updatedAt: new Date() } });
+}
+
+export async function filteredEmails(businessId: string): Promise<FilteredEmail[]> {
+  const [row] = await db.select().from(schema.appSettings).where(eq(schema.appSettings.key, filteredKey(businessId)));
+  try {
+    return row ? (JSON.parse(row.value) as FilteredEmail[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function unmatchedEmails(): Promise<UnmatchedEmail[]> {
   const [row] = await db.select().from(schema.appSettings).where(eq(schema.appSettings.key, UNMATCHED_KEY));
   try {

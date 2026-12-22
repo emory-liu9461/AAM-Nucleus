@@ -689,6 +689,7 @@ export async function updateEmailSettings(slug: string, _: { error?: string; ok?
     fromName: str(form, "fromName") ?? undefined,
     aiReplies: form.get("aiReplies") === "on",
     signature: (str(form, "signature") ?? "").slice(0, 600) || undefined,
+    blockedSenders: parseBlocked(String(form.get("blockedSenders") ?? "")),
   };
   await db.update(businesses).set({ emailSettings }).where(eq(businesses.id, b.id));
   revalidatePath(`/b/${slug}/inbox`, "layout");
@@ -1013,4 +1014,10 @@ export async function saveWalkTimes(slug: string, shown: string[], _: { error?: 
   await db.update(businesses).set({ assistant: { ...cur?.assistant, walkTimes } }).where(eq(businesses.id, b.id));
   revalidatePath(`/b/${slug}`, "layout");
   return { ok: `Saved. ${ticked.length} walkthrough time${ticked.length === 1 ? "" : "s"} open in these days.` };
+}
+
+/** "someone@x.com" or "@x.com" (a whole domain), one per line or comma-separated. */
+function parseBlocked(raw: string) {
+  const list = raw.toLowerCase().split(/[\s,;]+/).map((x) => x.trim()).filter((x) => /^([^\s@]+)?@[^\s@]+\.[^\s@]+$/.test(x));
+  return list.length ? [...new Set(list)].slice(0, 200) : undefined;
 }
