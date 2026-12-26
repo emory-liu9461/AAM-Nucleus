@@ -258,7 +258,9 @@ export function publicSite(b: Business) {
       slug: b.slug,
       trade: b.trade,
       color: b.color,
-      phone: b.phone,
+      // The number customers call: the listed phone, or the Twilio number (it rings the team's
+      // phones and takes voicemail) when no separate phone is listed.
+      phone: b.phone || (b.phoneSettings?.number ? prettyPhone(b.phoneSettings.number) : null),
       // The number customers can text: the business's Twilio number (where texts reach the Inbox
       // and the AI), or the listed phone when there's no Twilio number.
       textPhone: b.phoneSettings?.number ? prettyPhone(b.phoneSettings.number) : b.phone,
