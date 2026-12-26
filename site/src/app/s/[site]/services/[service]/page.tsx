@@ -63,7 +63,7 @@ export default async function ServicePage({ params }: Props) {
             </ul>
           </div>
           <aside className="h-fit rounded-2xl border border-line bg-raised p-6 lg:sticky lg:top-24">
-            <QuoteForm businessName={s.business.name} endpoint={endpointFor(s)} services={c.services.map((x) => x.name)} defaultService={svc.name} compact heading={`Get ${/^[aeiou]/i.test(svc.name) ? "an" : "a"} ${svc.name.toLowerCase()} quote`} />
+            <QuoteForm businessName={s.business.name} recurring={Boolean(s.business.recurring)} endpoint={endpointFor(s)} services={c.services.map((x) => x.name)} defaultService={svc.name} compact heading={`Get ${/^[aeiou]/i.test(svc.name) ? "an" : "a"} ${svc.name.toLowerCase()} quote`} />
           </aside>
         </div>
       </section>

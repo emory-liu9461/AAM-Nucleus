@@ -60,6 +60,7 @@ export function normalize(raw: Record<string, unknown>) {
     jobAnswers: Object.fromEntries(Object.entries(raw).filter(([k, v]) => /^job_[a-z0-9_]{1,40}$/.test(k) && (typeof v === "string" || typeof v === "number") && String(v).trim()).slice(0, 30).map(([k, v]) => [k.slice(4), String(v).slice(0, 300)])) as Record<string, string>,
     intake: {
       timeline: get("timeline", "when").slice(0, 100) || undefined,
+      frequency: get("frequency", "how_often").slice(0, 50) || undefined,
       startDate: /^\d{4}-\d{2}-\d{2}$/.test(get("start_date", "ideal_start_date")) ? get("start_date", "ideal_start_date") : undefined,
       budgetRange: get("budget_range", "budgetrange").slice(0, 100) || undefined,
       propertyType: get("property_type", "propertytype").slice(0, 100) || undefined,

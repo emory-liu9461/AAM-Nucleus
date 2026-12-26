@@ -102,7 +102,7 @@ export function Hero({ site }: { site: Site }) {
           </ul>}
         </div>
         <div className={`rounded-2xl border border-line bg-raised p-6 text-ink`} id="quote">
-          <QuoteForm businessName={site.business.name} endpoint={endpointFor(site)} services={c.services.map((s) => s.name)} compact heading="Request your free quote" />
+          <QuoteForm businessName={site.business.name} recurring={Boolean(site.business.recurring)} endpoint={endpointFor(site)} services={c.services.map((s) => s.name)} compact heading="Request your free quote" />
         </div>
       </div>
     </section>

@@ -730,6 +730,7 @@ export type SiteSectionText = { show?: boolean; eyebrow?: string; title?: string
 export type Intake = {
   marketingConsent?: string; // "yes" = ticked "send me offers and tips"
   timeline?: string;
+  frequency?: string; // "One time", "Weekly", "Every 2 weeks", "Every 4 weeks" (businesses offering recurring service)
   startDate?: string; // ideal start date (YYYY-MM-DD), if they picked one
   budgetRange?: string;
   propertyType?: string;
@@ -1198,6 +1199,7 @@ export type Recurring = {
   paused?: boolean;
   stoppedAt?: string;
   skipped?: string[];
+  moved?: string[]; // usual days whose visit was moved to another day (kept out of the top-up, like skipped)
   filledTo?: string; // visits are on the schedule up to this day
   billedTo?: string; // visits on or before this day are billed
 };

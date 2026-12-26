@@ -21,7 +21,11 @@ const HEARD = ["Google search", "Google Maps", "Facebook / Instagram", "Friend o
 
 const STEPS = ["Your project", "The property", "How to reach you"];
 
-export function IntakeForm({ endpoint, services, defaultService, businessName = "us", questions = [] }: { endpoint: string | null; services: string[]; defaultService?: string; businessName?: string; questions?: JobQuestion[] }) {
+export const FREQUENCIES = ["One time", "Weekly", "Every 2 weeks", "Every 4 weeks"];
+
+export function IntakeForm({ endpoint, services, defaultService, businessName = "us", questions: allQuestions = [], recurring = false }: { endpoint: string | null; services: string[]; defaultService?: string; businessName?: string; questions?: JobQuestion[]; recurring?: boolean }) {
+  // With recurring service, "How often?" is asked once (below), not again among the job questions.
+  const questions = recurring ? allQuestions.filter((q) => !/how often|frequency/i.test(q.label)) : allQuestions;
   const router = useRouter();
   const sitePath = useSitePath();
   const formRef = useRef<HTMLFormElement>(null);
@@ -138,6 +142,7 @@ export function IntakeForm({ endpoint, services, defaultService, businessName = 
             })}
           </div>
         )}
+        {recurring && <Choice name="frequency" label="How often do you need this?" options={FREQUENCIES} required hint="Regular visits are booked on a repeating schedule" />}
         <Choice name="timeline" label="When would you like the work to start?" options={TIMELINES} required />
         <label className="field">Ideal start date <span className="text-xs font-normal text-muted">(optional)</span><input className="input" type="date" name="start_date" min={minDate} /></label>
         <Choice name="budget_range" label="Rough budget" options={BUDGETS} hint="Helps us suggest the right options" />

@@ -65,7 +65,7 @@ export default async function AreaPage({ params }: Props) {
             )}
           </div>
           <aside className="h-fit rounded-2xl border border-line bg-raised p-6 lg:sticky lg:top-24">
-            <QuoteForm businessName={s.business.name} endpoint={endpointFor(s)} services={c.services.map((x) => x.name)} compact heading={`Free quote in ${area.name}`} />
+            <QuoteForm businessName={s.business.name} recurring={Boolean(s.business.recurring)} endpoint={endpointFor(s)} services={c.services.map((x) => x.name)} compact heading={`Free quote in ${area.name}`} />
           </aside>
         </div>
       </section>

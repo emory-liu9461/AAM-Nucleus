@@ -48,7 +48,7 @@ const viewerItems = (s: Site, ph: Photo[]): ViewerPhoto[] =>
 const zoom = (i: number) => ({ "data-photo": i, role: "button", tabIndex: 0, "aria-label": "View larger" });
 
 function Form({ site, heading }: { site: Site; heading: string }) {
-  return <QuoteForm businessName={site.business.name} endpoint={endpointFor(site)} services={site.content.services.map((s) => s.name)} compact heading={heading} />;
+  return <QuoteForm businessName={site.business.name} recurring={Boolean(site.business.recurring)} endpoint={endpointFor(site)} services={site.content.services.map((s) => s.name)} compact heading={heading} />;
 }
 
 function Head({ title, intro, center, light }: { title: string; intro?: string; center?: boolean; light?: boolean }) {

@@ -10,8 +10,9 @@ import { useRouter } from "next/navigation";
  * visitor's landing page (saved by <TrackAttribution/>) are sent with the lead.
  */
 export function QuoteForm({
-  endpoint, services, defaultService, compact = false, heading, businessName = "us",
+  endpoint, services, defaultService, compact = false, heading, businessName = "us", recurring = false,
 }: {
+  recurring?: boolean;
   businessName?: string;
   endpoint: string | null;
   services: string[];
@@ -58,6 +59,13 @@ export function QuoteForm({
           <option>Something else</option>
         </select>
       </label>
+      {recurring && (
+        <label className="field sm:col-span-2">How often do you need this?
+          <select className="input" name="frequency" defaultValue="One time" data-frequency>
+            {["One time", "Weekly", "Every 2 weeks", "Every 4 weeks"].map((f) => <option key={f}>{f}</option>)}
+          </select>
+        </label>
+      )}
       <label className="field sm:col-span-2">When would you like the work to start?
         <select className="input" name="timeline" defaultValue="">
           <option value="">Choose one</option>

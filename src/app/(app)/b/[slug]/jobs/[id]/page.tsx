@@ -83,6 +83,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
   const staff = await db.select({ id: staffMembers.id, name: staffMembers.name, color: staffMembers.color }).from(staffMembers).where(and(eq(staffMembers.businessId, b.id), eq(staffMembers.active, true))).orderBy(asc(staffMembers.name));
   const showRecurring = Boolean(job.recurring) || (recurringOffered(b) && !["closed", "cancelled"].includes(job.status));
   const recurringVisits = job.recurring ? await upcomingVisits(job.id) : [];
+  const wantsOften = showRecurring && job.leadId ? (await db.select({ i: schema.leads.intake }).from(schema.leads).where(eq(schema.leads.id, job.leadId)))[0]?.i?.frequency : undefined;
   const needed = await workHoursNeeded(job);
   const booked = await bookedCrewHours(b, job.id);
   const perPerson = await crewHoursByPerson(job.id, tz);
@@ -329,7 +330,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
         </details>
       </section>
 
-      {showRecurring && <RecurringBox slug={b.slug} job={job} visits={recurringVisits} staff={staff} tz={tz} today={today} />}
+      {showRecurring && <RecurringBox slug={b.slug} job={job} visits={recurringVisits} staff={staff} tz={tz} today={today} wants={wantsOften} />}
 
       {(review.stage === "ready" || review.stage === "checked") && <section className="card" id="review">{reviewBox}</section>}
 

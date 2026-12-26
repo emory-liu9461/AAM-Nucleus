@@ -5,7 +5,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Recurring } from "@/db/schema";
 import { requireBusiness } from "@/lib/session";
-import { businessTz, localDay } from "@/lib/calendar";
+import { atLocal, businessTz, localDay } from "@/lib/calendar";
 import { dollarsToCents } from "@/lib/format";
 import { clearUpcoming, fillSeries } from "@/lib/recurring";
 import { postTeamNote } from "@/lib/team-chat";
@@ -50,7 +50,7 @@ export async function saveRecurring(slug: string, jobId: string, _: State, form:
   const prev = job.recurring;
   const r: Recurring = {
     every: every as Recurring["every"], firstDate, time, minutes, perVisit, billing, until: until || undefined, staffIds,
-    skipped: prev?.skipped, billedTo: prev?.billedTo,
+    skipped: prev?.skipped?.filter((d) => !prev.moved?.includes(d)), billedTo: prev?.billedTo,
   };
   await clearUpcoming(job.id);
   const first = !prev;
@@ -85,5 +85,25 @@ export async function setRecurringState(slug: string, jobId: string, state: "pau
   await db.update(jobs).set({ recurring: r }).where(eq(jobs.id, job.id));
   if (state === "resume") await fillSeries(b, { ...job, recurring: r });
   await postTeamNote(b.id, { jobId: job.id, leadId: job.leadId }, state === "pause" ? "⏸ Recurring service paused: upcoming visits taken off the schedule." : state === "resume" ? "▶ Recurring service resumed." : "⏹ Recurring service stopped.");
+  revalidatePath(`/b/${slug}`, "layout");
+}
+
+/** Move one visit (this week only): the plan keeps its usual day for every other week. */
+export async function moveVisit(slug: string, jobId: string, eventId: string, form: FormData) {
+  const { b, job } = await loadJob(slug, jobId);
+  const date = String(form.get("date") ?? "");
+  const time = String(form.get("time") ?? "");
+  if (!job.recurring || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return;
+  const [ev] = await db.select().from(scheduleEvents).where(and(eq(scheduleEvents.id, eventId), eq(scheduleEvents.jobId, job.id), eq(scheduleEvents.recurring, true)));
+  if (!ev) return;
+  const tz = businessTz(b);
+  const startsAt = atLocal(date, time, tz);
+  if (startsAt <= new Date()) return;
+  const from = localDay(ev.startsAt, tz);
+  await db.update(scheduleEvents).set({ startsAt, endsAt: new Date(startsAt.getTime() + (ev.endsAt.getTime() - ev.startsAt.getTime())), title: ev.title.includes("(moved)") ? ev.title : `${ev.title} (moved)`, sequence: ev.sequence + 1 }).where(eq(scheduleEvents.id, ev.id));
+  // Its usual day stays empty (the daily top-up won't put a second visit there); a plan change resets moves.
+  const r = job.recurring;
+  if (from !== date) await db.update(jobs).set({ recurring: { ...r, skipped: [...new Set([...(r.skipped ?? []), from])].sort().slice(-200), moved: [...new Set([...(r.moved ?? []), from])].slice(-200) } }).where(eq(jobs.id, job.id));
+  await postTeamNote(b.id, { jobId: job.id, leadId: job.leadId }, `📅 One visit moved: ${from} → ${date} at ${time} (this week only).`);
   revalidatePath(`/b/${slug}`, "layout");
 }

@@ -457,7 +457,7 @@ async function Detail({ i }: { i: MessageItem }) {
     const it = lead?.intake ?? {};
     const answers: [string, string | undefined][] = [
       ["When to start", it.timeline], ["Ideal start date", it.startDate ? fmtDate(it.startDate) : undefined], ["Budget", it.budgetRange], ["Property", it.propertyType], ["Owns it", it.homeowner],
-      ["Preferred visit day", it.preferredDate], ["Best way to reach", it.contactMethod], ["Best time", it.bestTime],
+      ["Preferred visit day", it.preferredDate], ["Best way to reach", it.contactMethod], ["Best time", it.bestTime], ["How often", it.frequency],
       ["Heard about you", it.heardAbout], ["Address", [c?.address, c?.city, it.zip ?? c?.zip].filter(Boolean).join(", ") || undefined],
       ["Offers and tips", it.marketingConsent === "yes" ? "Yes, OK to send" : undefined],
     ];

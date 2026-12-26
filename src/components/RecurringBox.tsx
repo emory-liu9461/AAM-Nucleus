@@ -1,13 +1,15 @@
 import type { Job, ScheduleEvent } from "@/db/schema";
 import { ActionForm } from "@/components/ActionForm";
-import { saveRecurring, setRecurringState, skipVisit } from "@/app/recurring-actions";
+import { moveVisit, saveRecurring, setRecurringState, skipVisit } from "@/app/recurring-actions";
 import { EVERY_LABEL, nextBillingDay, seriesActive } from "@/lib/recurring";
-import { fmtDay, fmtTime } from "@/lib/calendar";
+import { fmtDay, fmtTime, localDay, localTime } from "@/lib/calendar";
 import { moneyExact } from "@/lib/format";
 
 /** Job page: the repeating-visit plan, its next visits (skip one), pause / resume / stop. */
-export function RecurringBox({ slug, job, visits, staff, tz, today }: { slug: string; job: Job; visits: ScheduleEvent[]; staff: { id: string; name: string }[]; tz: string; today: string }) {
+export function RecurringBox({ slug, job, visits, staff, tz, today, wants }: { slug: string; job: Job; visits: ScheduleEvent[]; staff: { id: string; name: string }[]; tz: string; today: string; wants?: string }) {
   const r = job.recurring;
+  // What the customer picked on the website form ("Weekly", "Every 2 weeks"…), as the default.
+  const asked = wants === "Weekly" ? 1 : wants === "Every 2 weeks" ? 2 : wants === "Every 4 weeks" ? 4 : null;
   const on = seriesActive(r);
   const cents = (n: number) => (n / 100).toFixed(2);
   return (
@@ -20,6 +22,7 @@ export function RecurringBox({ slug, job, visits, staff, tz, today }: { slug: st
           </span>
         )}
       </div>
+      {!r && asked && <p className="rounded-lg bg-accent/10 p-2 text-sm" data-wants-recurring>The customer asked for <strong>{wants!.toLowerCase()}</strong> service on the website form.</p>}
       {!r && <p className="text-sm text-muted">Repeat this job on a schedule (weekly cleaning, lawn care…). Visits go on the schedule 8 weeks ahead and are topped up every day; the crew get them like any other booking.</p>}
 
       {r && on && (
@@ -31,10 +34,19 @@ export function RecurringBox({ slug, job, visits, staff, tz, today }: { slug: st
           {visits.length === 0 ? <p className="text-sm text-muted">No upcoming visits on the schedule.</p> : (
             <ul className="divide-y divide-line text-sm" data-recurring-visits>
               {visits.map((v) => (
-                <li key={v.id} className="flex items-center gap-3 py-1.5">
+                <li key={v.id} className="flex flex-wrap items-center gap-3 py-1.5">
                   <span className="w-32">{fmtDay(v.startsAt, tz)}</span>
                   <span className="text-muted">{fmtTime(v.startsAt, tz)}–{fmtTime(v.endsAt, tz)}</span>
-                  <form action={skipVisit.bind(null, slug, job.id, v.id)} className="ml-auto"><button className="text-xs text-muted hover:text-bad hover:underline" title="Takes it off the schedule; it isn't billed">Skip this visit</button></form>
+                  {v.title.includes("(moved)") && <span className="pill bg-amber-500/15 text-amber-700 dark:text-amber-300">moved</span>}
+                  <details className="ml-auto">
+                    <summary className="cursor-pointer text-xs text-accent hover:underline">Move</summary>
+                    <form action={moveVisit.bind(null, slug, job.id, v.id)} className="mt-1 flex items-center gap-1.5">
+                      <input className="input py-1 text-xs" type="date" name="date" defaultValue={localDay(v.startsAt, tz)} min={today} required />
+                      <input className="input py-1 text-xs" type="time" name="time" step={900} defaultValue={localTime(v.startsAt, tz)} required />
+                      <button className="btn py-1 text-xs">Move this week only</button>
+                    </form>
+                  </details>
+                  <form action={skipVisit.bind(null, slug, job.id, v.id)}><button className="text-xs text-muted hover:text-bad hover:underline" title="Takes it off the schedule; it isn't billed">Skip</button></form>
                 </li>
               ))}
             </ul>
@@ -46,7 +58,7 @@ export function RecurringBox({ slug, job, visits, staff, tz, today }: { slug: st
         <summary className="cursor-pointer text-sm font-medium text-accent">{r ? "Change the plan" : "Set up recurring visits"}</summary>
         <ActionForm action={saveRecurring.bind(null, slug, job.id)} submit={r ? "Save and rebuild upcoming visits" : "Start recurring service"} className="mt-3 grid gap-3 sm:grid-cols-3">
           <label className="field">How often
-            <select className="input" name="every" defaultValue={r?.every ?? 1}>
+            <select className="input" name="every" defaultValue={r?.every ?? asked ?? 1}>
               {([1, 2, 4] as const).map((n) => <option key={n} value={n}>{EVERY_LABEL[n]}</option>)}
             </select>
           </label>
@@ -69,7 +81,7 @@ export function RecurringBox({ slug, job, visits, staff, tz, today }: { slug: st
               </div>
             </fieldset>
           )}
-          <p className="text-xs text-muted sm:col-span-3">Invoices are texted and emailed to the customer with their pay link. Skipped visits aren&apos;t billed. Saving changes rebuilds upcoming visits; skipped days stay skipped.</p>
+          <p className="text-xs text-muted sm:col-span-3">Invoices are texted and emailed to the customer with their pay link. Skipped visits aren&apos;t billed. Each week is its own booking: move or skip one visit without changing the rest. Saving plan changes rebuilds upcoming visits (moves are reset to the new plan; skipped days stay skipped).</p>
         </ActionForm>
       </details>
 

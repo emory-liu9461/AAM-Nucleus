@@ -47,6 +47,7 @@ const { leads, contacts, users, jobs } = schema;
 const INTAKE_LABELS: [keyof NonNullable<typeof leads.$inferSelect.intake>, string][] = [
   ["timeline", "When to start"],
   ["startDate", "Ideal start date"],
+  ["frequency", "How often"],
   ["budgetRange", "Budget"],
   ["propertyType", "Property type"],
   ["homeowner", "Owns the property"],

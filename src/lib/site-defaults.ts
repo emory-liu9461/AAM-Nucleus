@@ -271,6 +271,8 @@ export function publicSite(b: Business) {
       logoVersion: logoVersion(b.name, logoAccent(b)),
       // Show the AI chat on the website only when it's switched on and an API key is set.
       assistant: Boolean(b.assistant?.enabled && b.formEnabled && aiProvider()),
+      // Offers weekly / every-2-weeks service: the quote form asks "How often?".
+      recurring: Boolean(b.workflowSettings?.recurring),
     },
     content: {
       tagline: c.tagline || `${b.trade}${primaryCity ? ` in ${primaryCity}` : ""}`,
