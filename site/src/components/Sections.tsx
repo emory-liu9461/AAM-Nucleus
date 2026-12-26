@@ -92,7 +92,7 @@ export function Hero({ site }: { site: Site }) {
           <p className={`lead mt-5 max-w-xl ${h.dark ? "!text-on-night/80" : ""}`}>{c.heroSubheadline}</p>
           <div className="mt-7 flex flex-wrap gap-3">
             <Link href="/quote" className={`btn-primary text-base ${onBrand ? "!bg-raised !text-brand-dark hover:!bg-raised/90" : ""}`}>Get a free quote <Icon name="arrow" className="h-4 w-4" /></Link>
-            {b.phone && <a href={telHref(b.phone)} className={`btn-outline text-base ${h.dark ? "!border-on-night/30 !bg-transparent !text-on-night hover:!border-on-night" : ""}`}><Icon name="phone" className="h-4 w-4" />{b.phone}</a>}
+            {b.phone && <a href={telHref(b.phone)} className={`btn-outline text-base ${h.dark ? "!border-on-night/30 !bg-transparent !text-on-night hover:!border-on-night" : ""}`}><Icon name="phone" className="h-4 w-4" />Call {b.phone}</a>}
             {textNumber(b) && <a href={smsHref(textNumber(b))} className={`btn-outline text-base ${h.dark ? "!border-on-night/30 !bg-transparent !text-on-night hover:!border-on-night" : ""}`} data-text-us><Icon name="chat" className="h-4 w-4" />Text us</a>}
           </div>
           {section(site, "trust", { eyebrow: "", title: "", intro: "" }).show && <ul className={`mt-8 grid max-w-lg grid-cols-2 gap-3 text-sm font-medium ${h.dark ? "text-on-night/90" : ""}`}>
@@ -233,7 +233,7 @@ export function CtaBand({ site, title }: { site: Site; title?: string }) {
         </div>
         <div className="flex flex-wrap gap-3">
           <Link href="/quote" className="inline-flex items-center gap-2 rounded-lg bg-raised px-5 py-3 font-semibold text-brand-dark hover:bg-raised/90">Get a free quote</Link>
-          {b.phone && <a href={telHref(b.phone)} className="inline-flex items-center gap-2 rounded-lg border border-on-night/40 px-5 py-3 font-semibold text-on-night hover:bg-raised/10"><Icon name="phone" className="h-4 w-4" />{b.phone}</a>} {textNumber(b) && <a href={smsHref(textNumber(b))} data-text-us className="inline-flex items-center gap-2 rounded-lg border border-on-night/40 px-5 py-3 font-semibold text-on-night hover:bg-raised/10"><Icon name="chat" className="h-4 w-4" />Text us</a>}
+          {b.phone && <a href={telHref(b.phone)} className="inline-flex items-center gap-2 rounded-lg border border-on-night/40 px-5 py-3 font-semibold text-on-night hover:bg-raised/10"><Icon name="phone" className="h-4 w-4" />Call {b.phone}</a>} {textNumber(b) && <a href={smsHref(textNumber(b))} data-text-us className="inline-flex items-center gap-2 rounded-lg border border-on-night/40 px-5 py-3 font-semibold text-on-night hover:bg-raised/10"><Icon name="chat" className="h-4 w-4" />Text us</a>}
         </div>
       </div>
     </section>

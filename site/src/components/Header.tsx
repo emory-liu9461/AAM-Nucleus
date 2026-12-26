@@ -72,8 +72,8 @@ function ContactBar({ site }: { site: Site }) {
       <div className="wrap flex flex-wrap items-center justify-center gap-x-4 gap-y-0.5 py-1.5 text-center text-sm">
         {b.phone && text === b.phone ? (
           <span>
-            <Icon name="chat" className="mr-1.5 inline h-4 w-4 align-[-3px]" />
-            Questions? <a href={smsHref(text)} className={link}>Text</a> or <a href={telHref(b.phone)} className={link}>call</a> us at <a href={telHref(b.phone)} className={`${link} whitespace-nowrap`}>{b.phone}</a>
+            <Icon name="phone" className="mr-1.5 inline h-4 w-4 align-[-3px]" />
+            Questions? <a href={telHref(b.phone)} className={link}>Call</a> or <a href={smsHref(text)} className={link}>text</a> us at <a href={telHref(b.phone)} className={`${link} whitespace-nowrap`}>{b.phone}</a>
           </span>
         ) : (
           <>
@@ -124,7 +124,7 @@ function BoldHeader({ site }: { site: Site }) {
           {navFor(site).map(([href, label]) => <Link key={href} href={href} className="hover:text-on-night">{label}</Link>)}
         </nav>
         <div className="ml-auto flex items-center gap-4 lg:ml-0">
-          {b.phone && <a href={telHref(b.phone)} className="hidden font-head text-xl font-bold hover:text-brand md:block">{b.phone}</a>}
+          {b.phone && <a href={telHref(b.phone)} className="hidden font-head text-xl font-bold hover:text-brand md:block">Call {b.phone}</a>}
           {textNumber(b) && <a href={smsHref(textNumber(b))} className="hidden font-head text-lg font-semibold uppercase tracking-wide text-on-night/70 hover:text-brand md:block" data-text-us>Text</a>}
           <Link href="/quote" className="btn-primary shrink-0 whitespace-nowrap px-4 py-2 text-sm">Free quote</Link>
         </div>
@@ -160,7 +160,7 @@ function ElegantHeader({ site }: { site: Site }) {
   return (
     <header className="site-header sticky top-0 z-40 border-b border-line bg-raised/95 backdrop-blur">
       <div className="header-row wrap grid h-20 grid-cols-[1fr_auto_1fr] items-center gap-4">
-        <div>{b.phone && <a href={telHref(b.phone)} className="hidden text-sm text-muted hover:text-brand md:inline">{b.phone}</a>}{textNumber(b) && <a href={smsHref(textNumber(b))} className="ml-3 hidden text-sm text-muted hover:text-brand md:inline" data-text-us>Text us</a>}</div>
+        <div>{b.phone && <a href={telHref(b.phone)} className="hidden text-sm text-muted hover:text-brand md:inline">Call {b.phone}</a>}{textNumber(b) && <a href={smsHref(textNumber(b))} className="ml-3 hidden text-sm text-muted hover:text-brand md:inline" data-text-us>Text us</a>}</div>
         <Logo site={site} className="justify-center" />
         <div className="flex justify-end"><Link href="/quote" className="btn-outline whitespace-nowrap px-3 py-2 text-sm sm:px-4">Book a consultation</Link></div>
       </div>

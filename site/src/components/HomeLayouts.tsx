@@ -148,7 +148,7 @@ export function HomeBold({ site: s }: { site: Site }) {
           <p className="mt-6 max-w-2xl text-lg text-on-night/75">{c.heroSubheadline}</p>
           <div className="mt-9 flex flex-wrap gap-3">
             <a href="#quote" className="btn-primary text-base">Get a free quote <Icon name="arrow" className="h-4 w-4" /></a>
-            {b.phone && <a href={telHref(b.phone)} className="btn-outline !border-on-night/30 !bg-transparent text-base !text-on-night hover:!border-on-night"><Icon name="phone" className="h-4 w-4" />{b.phone}</a>} {textNumber(b) && <a href={smsHref(textNumber(b))} data-text-us className="btn-outline !border-on-night/30 !bg-transparent text-base !text-on-night hover:!border-on-night"><Icon name="chat" className="h-4 w-4" />Text us</a>}
+            {b.phone && <a href={telHref(b.phone)} className="btn-outline !border-on-night/30 !bg-transparent text-base !text-on-night hover:!border-on-night"><Icon name="phone" className="h-4 w-4" />Call {b.phone}</a>} {textNumber(b) && <a href={smsHref(textNumber(b))} data-text-us className="btn-outline !border-on-night/30 !bg-transparent text-base !text-on-night hover:!border-on-night"><Icon name="chat" className="h-4 w-4" />Text us</a>}
           </div>
         </div>
         {t.trust && (
@@ -330,7 +330,7 @@ export function HomeFresh({ site: s }: { site: Site }) {
             <p className={`lead mt-5 max-w-2xl ${heroPhoto ? "" : "mx-auto"}`}>{c.heroSubheadline}</p>
             <div className={`mt-8 flex flex-wrap gap-3 ${heroPhoto ? "" : "justify-center"}`}>
               <a href="#quote" className="btn-primary text-base">Get a free quote</a>
-              {b.phone && <a href={telHref(b.phone)} className="btn-outline text-base"><Icon name="phone" className="h-4 w-4" />{b.phone}</a>} {textNumber(b) && <a href={smsHref(textNumber(b))} data-text-us className="btn-outline text-base"><Icon name="chat" className="h-4 w-4" />Text us</a>}
+              {b.phone && <a href={telHref(b.phone)} className="btn-outline text-base"><Icon name="phone" className="h-4 w-4" />Call {b.phone}</a>} {textNumber(b) && <a href={smsHref(textNumber(b))} data-text-us className="btn-outline text-base"><Icon name="chat" className="h-4 w-4" />Text us</a>}
             </div>
             {t.trust && (
               <ul className={`mt-8 flex flex-wrap gap-2 ${heroPhoto ? "" : "justify-center"}`}>
@@ -486,7 +486,7 @@ export function HomeFresh({ site: s }: { site: Site }) {
               {t.cta.intro && <p className="relative mt-2 text-on-night/85">{t.cta.intro}</p>}
               <div className="relative mt-6 flex flex-wrap justify-center gap-3">
                 <a href="#quote" className="inline-flex items-center gap-2 rounded-full bg-raised px-6 py-3 font-semibold text-brand-dark hover:bg-raised/90">Get a free quote</a>
-                {b.phone && <a href={telHref(b.phone)} className="inline-flex items-center gap-2 rounded-full border border-on-night/40 px-6 py-3 font-semibold hover:bg-raised/10"><Icon name="phone" className="h-4 w-4" />{b.phone}</a>} {textNumber(b) && <a href={smsHref(textNumber(b))} data-text-us className="inline-flex items-center gap-2 rounded-full border border-on-night/40 px-6 py-3 font-semibold hover:bg-raised/10"><Icon name="chat" className="h-4 w-4" />Text us</a>}
+                {b.phone && <a href={telHref(b.phone)} className="inline-flex items-center gap-2 rounded-full border border-on-night/40 px-6 py-3 font-semibold hover:bg-raised/10"><Icon name="phone" className="h-4 w-4" />Call {b.phone}</a>} {textNumber(b) && <a href={smsHref(textNumber(b))} data-text-us className="inline-flex items-center gap-2 rounded-full border border-on-night/40 px-6 py-3 font-semibold hover:bg-raised/10"><Icon name="chat" className="h-4 w-4" />Text us</a>}
               </div>
             </div>
           </div>
@@ -515,7 +515,7 @@ export function HomeElegant({ site: s }: { site: Site }) {
             <p className="lead mt-6 max-w-xl">{c.heroSubheadline}</p>
             <div className="mt-9 flex flex-wrap items-center gap-6">
               <a href="#quote" className="btn-primary">Book a consultation</a>
-              {b.phone && <a href={telHref(b.phone)} className="border-b border-ink/40 pb-0.5 tracking-wide hover:border-brand hover:text-brand">{b.phone}</a>} {textNumber(b) && <a href={smsHref(textNumber(b))} className="ml-3 border-b border-ink/40 pb-0.5 tracking-wide hover:border-brand hover:text-brand" data-text-us>Text us</a>}
+              {b.phone && <a href={telHref(b.phone)} className="border-b border-ink/40 pb-0.5 tracking-wide hover:border-brand hover:text-brand">Call {b.phone}</a>} {textNumber(b) && <a href={smsHref(textNumber(b))} className="ml-3 border-b border-ink/40 pb-0.5 tracking-wide hover:border-brand hover:text-brand" data-text-us>Text us</a>}
             </div>
           </div>
           {ph[0] ? (
@@ -718,7 +718,7 @@ export function HomeModern({ site: s }: { site: Site }) {
           <p className="mx-auto mt-6 max-w-2xl text-lg text-on-night/80">{c.heroSubheadline}</p>
           <div className="mt-9 flex flex-wrap justify-center gap-3">
             <a href="#quote" className="btn-primary !rounded-full !bg-raised text-base !text-brand-dark hover:!bg-raised/90">Get a free quote <Icon name="arrow" className="h-4 w-4" /></a>
-            {b.phone && <a href={telHref(b.phone)} className="btn-outline !rounded-full !border-on-night/30 !bg-raised/5 text-base !text-on-night hover:!border-on-night"><Icon name="phone" className="h-4 w-4" />{b.phone}</a>} {textNumber(b) && <a href={smsHref(textNumber(b))} data-text-us className="btn-outline !rounded-full !border-on-night/30 !bg-raised/5 text-base !text-on-night hover:!border-on-night"><Icon name="chat" className="h-4 w-4" />Text us</a>}
+            {b.phone && <a href={telHref(b.phone)} className="btn-outline !rounded-full !border-on-night/30 !bg-raised/5 text-base !text-on-night hover:!border-on-night"><Icon name="phone" className="h-4 w-4" />Call {b.phone}</a>} {textNumber(b) && <a href={smsHref(textNumber(b))} data-text-us className="btn-outline !rounded-full !border-on-night/30 !bg-raised/5 text-base !text-on-night hover:!border-on-night"><Icon name="chat" className="h-4 w-4" />Text us</a>}
           </div>
         </div>
       </section>
@@ -864,7 +864,7 @@ export function HomeModern({ site: s }: { site: Site }) {
               </div>
               <div className="flex flex-wrap gap-3">
                 <a href="#quote" className="inline-flex items-center gap-2 rounded-full bg-raised px-6 py-3 font-semibold text-brand-dark hover:bg-raised/90">Get a free quote</a>
-                {b.phone && <a href={telHref(b.phone)} className="inline-flex items-center gap-2 rounded-full border border-on-night/30 px-6 py-3 font-semibold hover:bg-raised/10"><Icon name="phone" className="h-4 w-4" />{b.phone}</a>} {textNumber(b) && <a href={smsHref(textNumber(b))} data-text-us className="inline-flex items-center gap-2 rounded-full border border-on-night/30 px-6 py-3 font-semibold hover:bg-raised/10"><Icon name="chat" className="h-4 w-4" />Text us</a>}
+                {b.phone && <a href={telHref(b.phone)} className="inline-flex items-center gap-2 rounded-full border border-on-night/30 px-6 py-3 font-semibold hover:bg-raised/10"><Icon name="phone" className="h-4 w-4" />Call {b.phone}</a>} {textNumber(b) && <a href={smsHref(textNumber(b))} data-text-us className="inline-flex items-center gap-2 rounded-full border border-on-night/30 px-6 py-3 font-semibold hover:bg-raised/10"><Icon name="chat" className="h-4 w-4" />Text us</a>}
               </div>
             </div>
           </div>
