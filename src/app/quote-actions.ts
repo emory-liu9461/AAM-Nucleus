@@ -13,6 +13,7 @@ import { db, schema } from "@/db";
 import type { FormState } from "@/app/auth-actions";
 import type { QuoteSettings } from "@/db/schema";
 import { requireBusiness } from "@/lib/session";
+import { buildQuote } from "@/lib/auto-quote";
 import { canQuote, scopeItems, scopeText } from "@/lib/job-scope";
 import { PAYMENT_PRESETS, cleanItems, cleanPaymentPlan, paymentSchedule, quoteTotals } from "@/lib/quote-math";
 import { acceptQuote, canApproveRevision, nextQuoteNumber, quoteSettings, revisionNumber, repairAcceptedQuote, splitQuoteJob } from "@/lib/quotes";
@@ -40,29 +41,7 @@ export async function createQuote(slug: string, leadId: string) {
   // Quoting waits for a defined job: the work scope marked complete (with or without a walkthrough), or a standard job
   // (house cleaning: 2,000 sq ft, light clean) the customer's own answers cover.
   if (!canQuote(lead.scope)) redirect(`/b/${slug}/leads/${lead.id}?quote=describe#describe`);
-  const js = lead.scope!;
-  const s = quoteSettings(b);
-  // Labour hours and materials per measured item (rates from the walkthrough, scaled by the area's adjusters), a line per task.
-  const fromScope = scopeItems(js, s.hourlyCost);
-  const items: QuoteItems = { labour: fromScope.labour.length ? fromScope.labour : [{ description: "Labour", workers: 2, hours: 8, rate: s.hourlyCost }], materials: fromScope.materials, other: [] };
-  // The customer gave the job address (website form or on file): the travel starts out measured from it.
-  const place = await projectPlace({ leadId: lead.id, contactId: lead.contactId });
-  if (place) items.travel = await travelFor(b, items, place);
-  // A referral discount they've earned comes off this quote.
-  const reward = await availableReward(lead.contactId);
-  const discount = reward ? rewardDiscount(reward) : { discountType: "percent" as const, discountValue: "0" };
-  const t = quoteTotals(items, { marginType: "percent", marginValue: s.marginPercent, ...discount, taxRate: b.taxRate, includeTax: true });
-  const valid = new Date(Date.now() + s.validDays * 864e5).toISOString().slice(0, 10);
-  const [q] = await db
-    .insert(quotes)
-    .values({
-      businessId: b.id, leadId: lead.id, contactId: lead.contactId, number: await nextQuoteNumber(b), title: lead.title,
-      scope: scopeText(js) || lead.notes, items, paymentPlan: s.paymentPlan, marginType: "percent", marginValue: String(s.marginPercent), ...discount,
-      cost: t.cost, listPrice: t.listPrice, price: t.price, discount: t.discount, taxLabel: b.taxRate ? `${b.taxLabel || "Tax"} ${Number(b.taxRate)}%` : null, taxAmount: t.tax, total: t.total,
-      validUntil: valid, createdById: user.id,
-    })
-    .returning({ id: quotes.id });
-  if (reward) await reserveReward(reward.id, q.id);
+  const q = await buildQuote(b, lead, { userId: user.id });
   refresh(slug);
   redirect(`/b/${slug}/quotes/${q.id}`);
 }
@@ -290,6 +269,7 @@ export async function saveQuoteSettings(slug: string, _: FormState, form: FormDa
     materials: materials.length ? materials : undefined,
     validDays: num("validDays", 365),
     terms: String(form.get("terms") ?? "").trim().slice(0, 2000) || undefined,
+    autoDraft: form.get("autoDraft") === "on",
   };
   await db.update(businesses).set({ quoteSettings: s }).where(eq(businesses.id, b.id));
   refresh(slug);

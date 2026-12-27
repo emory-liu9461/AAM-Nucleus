@@ -8,6 +8,7 @@ import { aiProvider } from "./ai-provider";
 import { deepseekTurn } from "./deepseek";
 import { aiBudget } from "./spam-guard";
 import { noteJobs } from "./lead-hints";
+import { autoQuoteLater } from "./auto-quote";
 
 /*
  * Job intake before the walkthrough: what the customer tells us (website form, AI chat, texts, emails, Facebook
@@ -56,6 +57,8 @@ export async function applyCustomerAnswers(b: Business, leadId: string, answers:
   // A standard job (house cleaning: 2,000 sq ft, light clean) is quoted from these answers, no walkthrough needed.
   if (standardReady(t, scope)) scope.standard = true;
   await db.update(schema.leads).set({ scope }).where(and(eq(schema.leads.id, leadId), sql`(${schema.leads.scope} is null or ${schema.leads.scope}->>'byId' = ${CUSTOMER_ID})`));
+  // Enough to price a standard job from the customer's answers: the quote is drafted for a manager to approve.
+  if (scope.standard) autoQuoteLater(b, leadId);
   return true;
 }
 

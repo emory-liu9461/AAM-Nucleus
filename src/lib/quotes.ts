@@ -261,7 +261,7 @@ export async function splitQuoteJob(b: Business, q: Quote) {
 /** Latest quote per lead (for the Leads tab totals and the customer profile). */
 export async function latestQuotes(businessId: string) {
   return db
-    .selectDistinctOn([quotes.leadId], { leadId: quotes.leadId, id: quotes.id, status: quotes.status, price: quotes.price, cost: quotes.cost, total: quotes.total, number: quotes.number })
+    .selectDistinctOn([quotes.leadId], { leadId: quotes.leadId, id: quotes.id, status: quotes.status, price: quotes.price, cost: quotes.cost, total: quotes.total, number: quotes.number, auto: quotes.autoDraftedAt })
     .from(quotes)
     .where(and(eq(quotes.businessId, businessId), sql`${quotes.leadId} is not null`, sql`${quotes.status} <> 'declined'`))
     .orderBy(quotes.leadId, desc(quotes.createdAt));

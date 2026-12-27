@@ -13,7 +13,7 @@ import { alertTextAllowed } from "./spam-guard";
  * own Twilio number and email address. Alerts never block or break the main action.
  */
 
-export type AlertKind = "newLead" | "booking" | "voicemail" | "needsReply" | "payment" | "marketing";
+export type AlertKind = "newLead" | "booking" | "voicemail" | "needsReply" | "payment" | "marketing" | "quote";
 
 export const ALERT_KINDS: [AlertKind, string][] = [
   ["newLead", "New lead (website form, chat, text, email, call)"],
@@ -22,6 +22,7 @@ export const ALERT_KINDS: [AlertKind, string][] = [
   ["needsReply", "Customer message the AI isn't answering (paused, off or handed off)"],
   ["payment", "Invoice paid online by card"],
   ["marketing", "Marketing: a post ready to approve, or a poor review to follow up"],
+  ["quote", "A quote drafted automatically, ready to check and approve"],
 ];
 
 /** Settings with defaults: all alert types on; emails default to the business's owners. */
@@ -41,6 +42,7 @@ export async function alertSettings(b: Pick<Business, "alertSettings">) {
     needsReply: a.needsReply ?? true,
     payment: a.payment ?? true,
     marketing: a.marketing ?? true,
+    quote: a.quote ?? true,
   };
 }
 

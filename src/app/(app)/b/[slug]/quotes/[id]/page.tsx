@@ -74,6 +74,11 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   const jobMissing = q.status === "accepted" && !q.revisesJob && (!ownJob || (ownJob.status === "cancelled" && !ownJob.closeout));
   return (
     <div className="space-y-5">
+      {q.autoDraftedAt && q.status === "draft" && (
+        <section className="card border-accent/40 bg-accent/5 text-sm" data-auto-drafted>
+          <b>🧾 Drafted automatically on {fmtDate(q.autoDraftedAt)}</b> from the job description, using your quote defaults (rates, materials, margin, travel). Check the scope and prices, change anything that&apos;s off, then approve and send it below. Nothing has gone to the customer.
+        </section>
+      )}
       {jobMissing && (
         <form action={fixQuoteJob.bind(null, b.slug, q.id)} className="card flex flex-wrap items-center justify-between gap-3 border-bad/50 bg-bad/5 text-sm" data-quote-no-job>
           <span><b>⚠️ This quote was accepted but {ownJob ? "its job was cancelled" : "no job was made"}.</b> Create the job to schedule and plan the work.</span>

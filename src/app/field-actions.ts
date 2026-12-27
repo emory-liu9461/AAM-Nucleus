@@ -1,5 +1,6 @@
 "use server";
 
+import { autoQuoteLater } from "@/lib/auto-quote";
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray, or } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -236,6 +237,7 @@ export async function saveJobScope(id: string, _: FormState, form: FormData): Pr
     const n = taskCount(scope);
     await postTeamNote(b.id, { jobId: null, leadId: lead.id }, `📝 ${user.name} finished the job description: ${scope.areas.length} area${scope.areas.length === 1 ? "" : "s"}, ${n} item${n === 1 ? "" : "s"}. Ready to quote.`);
   }
+  if (scope.ready) autoQuoteLater(b, lead.id);
   revalidatePath(`/field/${id}`);
   revalidatePath(`/b/${b.slug}`, "layout");
   return { ok: scope.ready ? "Saved and marked ready for the quote." : "Saved. Tick \u201cScope complete, ready to quote\u201d when it's complete." };

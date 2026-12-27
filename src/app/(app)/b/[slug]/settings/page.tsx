@@ -155,6 +155,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
             <textarea className="input font-normal" name="materials" rows={Math.max(6, (qs.materials?.length ?? 0) + 1)} defaultValue={(qs.materials ?? []).map((m) => `${m.name} | ${m.unit} | ${m.unitCost}`).join("\n")} />
             <span className="font-normal">Suggested in the quote builder as you type. Clear it to go back to the {b.trade.toLowerCase()} defaults.</span>
           </label>
+          <label className="flex items-start gap-2 text-sm sm:col-span-3"><input type="checkbox" name="autoDraft" defaultChecked={b.quoteSettings?.autoDraft !== false} className="mt-1" data-auto-draft /> <span><b>Draft the quote automatically</b> once a request has enough detail (the job description is marked ready, or a standard job the customer&apos;s answers cover). It waits for an owner or manager to check, approve and send it.</span></label>
           <label className="field sm:col-span-3">Terms (shown at the bottom of every quote)<textarea className="input font-normal" name="terms" rows={3} defaultValue={qs.terms} /></label>
         </ActionForm>
       </details>

@@ -923,6 +923,7 @@ export const quotes = pgTable(
     preferredTo: text("preferred_to"), // "16:00"
     preferredDays: text("preferred_days").$type<"weekdays" | "any" | "weekends">(),
     preferredNote: text("preferred_note"),
+    autoDraftedAt: timestamp("auto_drafted_at", { withTimezone: true }), // drafted by Nucleus once the request had enough detail
     createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -965,6 +966,7 @@ export type QuoteSettings = {
   materials?: { name: string; unit: string; unitCost: number }[];
   validDays?: number;
   terms?: string;
+  autoDraft?: boolean; // draft a quote on its own once a request has enough detail (default on); a manager still approves it
 };
 export type Quote = typeof quotes.$inferSelect;
 
@@ -1273,6 +1275,7 @@ export type AlertSettings = {
   voicemail?: boolean;
   needsReply?: boolean; // a text/email the AI isn't answering (paused, off or handed off)
   marketing?: boolean; // the marketing autopilot: a post ready to approve, a poor review
+  quote?: boolean; // a quote Nucleus drafted, ready to check and approve
 };
 
 export type ReferralSettings = {

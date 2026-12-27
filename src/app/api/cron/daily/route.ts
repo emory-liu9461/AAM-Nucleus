@@ -11,6 +11,7 @@ import { runWeeklyReviews } from "@/lib/weekly-review";
 import { importReviewsAll } from "@/lib/review-import";
 import { planWeeksDue } from "@/lib/post-agent";
 import { readNewIntake } from "@/lib/intake-scope";
+import { autoQuoteSweep } from "@/lib/auto-quote";
 import { aiProvider } from "@/lib/ai-provider";
 import { appBase } from "@/lib/twilio";
 import { photoCleanupDaily } from "@/lib/photo-archive";
@@ -50,9 +51,15 @@ export async function GET(req: Request) {
       if (n) intake[b.slug] = n;
     }
   }
+  // Requests that became quotable (and the drafts that were missed): a quote for a manager to approve.
+  const autoQuotes: Record<string, number> = {};
+  for (const b of await db.select().from(schema.businesses).where(eq(schema.businesses.archived, false))) {
+    const r = await autoQuoteSweep(b).catch(() => ({ drafted: 0 }));
+    if (r.drafted) autoQuotes[b.slug] = r.drafted;
+  }
   // Old photos: reminders 30 and 7 days before the yearly clean-up, and the clean-up on its day.
   const photos = await photoCleanupDaily(localDay(new Date(), "America/Toronto")).catch((e) => ({ error: String(e) }));
   // Site visits in the next day and a half whose customer hasn't confirmed the request (anti-prank).
   const unconfirmed = await unconfirmedVisitsSoon().catch((e) => String(e));
-  return Response.json({ ok: true, unconfirmed, recurring, social, reviews, customerReminders, jobsStarted, startedMessages, socialPosts, siteReviews, marketing, weeklyReview, planner, intake, photos });
+  return Response.json({ ok: true, unconfirmed, recurring, social, reviews, customerReminders, jobsStarted, startedMessages, socialPosts, siteReviews, marketing, weeklyReview, planner, intake, autoQuotes, photos });
 }

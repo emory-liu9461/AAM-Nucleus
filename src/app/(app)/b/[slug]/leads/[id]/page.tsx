@@ -469,7 +469,7 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
             <ul className="divide-y divide-line">
               {leadQuotes.map((q) => (
                 <li key={q.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <Link className="font-medium hover:underline" href={`/b/${b.slug}/quotes/${q.id}`}>{q.number} · {q.title}</Link>
+                  <span><Link className="font-medium hover:underline" href={`/b/${b.slug}/quotes/${q.id}`}>{q.number} · {q.title}</Link>{q.autoDraftedAt && <span className="ml-2 rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-accent" data-auto-quote>Drafted automatically</span>}</span>
                   <span className="flex items-center gap-3 text-xs text-muted">
                     <span>Cost {money(q.cost)} · profit <span className={q.price - q.cost < 0 ? "text-bad" : "text-good"}>{money(q.price - q.cost)}</span></span>
                     <span className="font-semibold text-ink">{moneyExact(q.total)}{q.taxAmount ? " incl. tax" : ""}</span>

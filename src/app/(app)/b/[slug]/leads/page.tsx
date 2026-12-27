@@ -62,6 +62,9 @@ export default async function LeadsPage({ params, searchParams }: { params: Prom
     } else if (l.est) { pipe.revenue += l.est; pipe.estimated++; }
   }
 
+  // Quotes waiting for a manager (drafted by Nucleus or by the team), shown up front.
+  const toApprove = money_ ? (await db.select({ leadId: leads.id, title: leads.title }).from(leads).where(and(eq(leads.businessId, b.id), sql`${leads.stage} not in ('won','lost')`))).map((l) => ({ ...l, q: lq.get(l.leadId) })).filter((l) => l.q?.status === "draft") : [];
+
   const stageTotals = await db
     .select({ stage: leads.stage, c: sql<number>`count(*)`, v: sql<number>`coalesce(sum(${leads.estimatedValue}),0)` })
     .from(leads)
@@ -82,6 +85,18 @@ export default async function LeadsPage({ params, searchParams }: { params: Prom
           );
         })}
       </section>
+
+      {toApprove.length > 0 && (
+        <section className="card space-y-2 border-accent/40 bg-accent/5" data-quotes-to-approve>
+          <div className="card-title mb-0">🧾 {toApprove.length} quote{toApprove.length === 1 ? "" : "s"} ready to approve</div>
+          <ul className="space-y-1 text-sm">
+            {toApprove.slice(0, 6).map((l) => (
+              <li key={l.q!.id}><Link className="font-medium text-accent hover:underline" href={`/b/${b.slug}/quotes/${l.q!.id}`}>{l.q!.number} · {l.title} · {money(l.q!.total)}</Link>{l.q!.auto && <span className="ml-2 text-xs text-muted">drafted automatically</span>}</li>
+            ))}
+          </ul>
+          <p className="text-xs text-muted">Check the prices and scope, approve, then send. Nothing goes to the customer until then.</p>
+        </section>
+      )}
 
       {money_ && (
         <details data-lead-money>
