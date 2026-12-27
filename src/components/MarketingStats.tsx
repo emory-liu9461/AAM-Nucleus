@@ -26,7 +26,7 @@ function Bars({ rows, empty }: { rows: [string, number][]; empty: string }) {
 }
 
 /** Marketing section of the dashboard: website traffic, calls, texts, email and where leads come from. */
-export function MarketingStats({ m, per, list, social }: { m: MarketingMetrics; per: MarketingMetrics[]; list: Business[]; social: SocialSummary }) {
+export function MarketingStats({ m, per, list, social, hideSocial = false }: { m: MarketingMetrics; per: MarketingMetrics[]; list: Business[]; social?: SocialSummary; hideSocial?: boolean }) {
   const conversion = m.visits ? m.websiteLeads / m.visits : null;
   const answerRate = m.calls ? m.callsAnswered / m.calls : null;
   // Website names (angi.com) keep their spelling; tags (google, newsletter) get capitalized.
@@ -45,7 +45,7 @@ export function MarketingStats({ m, per, list, social }: { m: MarketingMetrics; 
         <Kpi label="Call answer rate" value={pct(answerRate)} sub={m.callsMissed ? `${m.callsMissed} missed calls to follow up` : "of incoming calls"} tone={answerRate !== null && answerRate < 0.6 ? "bad" : answerRate !== null ? "good" : undefined} />
         <Kpi label="Visit → lead rate" value={pct(conversion)} sub="website leads ÷ website visits" />
       </div>
-      <div>
+      {!hideSocial && social && <div>
         <div className="mb-2 flex items-center justify-between">
           <h3 className="text-sm font-semibold text-muted">Social media &amp; reviews</h3>
           {list.length === 1 && <Link href={`/b/${list[0].slug}/social/stats`} className="text-xs text-accent hover:underline">Social stats →</Link>}
@@ -56,7 +56,7 @@ export function MarketingStats({ m, per, list, social }: { m: MarketingMetrics; 
           <Kpi label="New reviews" value={social.newReviews.toLocaleString()} sub={social.newReviews ? `${social.newReviewRating?.toFixed(1) ?? "—"} ★ · ${social.unreplied} need a reply` : "in this period"} tone={social.unreplied ? "bad" : undefined} />
           <Kpi label="New comments" value={social.newComments.toLocaleString()} sub={`in this period${social.likes !== null ? ` · ${social.likes.toLocaleString()} recent likes` : ""}`} />
         </div>
-      </div>
+      </div>}
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="card">
           <div className="card-title">Where website visitors come from</div>

@@ -815,6 +815,21 @@ export const inboxMessages = pgTable(
 );
 
 /** Phone calls to a business number. */
+/** What the business spent on marketing, per month and channel (entered by the owner), for cost per lead and return. */
+export const marketingSpend = pgTable(
+  "marketing_spend",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    businessId: uuid("business_id").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+    month: text("month").notNull(), // YYYY-MM
+    source: text("source").notNull(), // a lead source key: google, facebook, instagram, angi, website, other…
+    amount: integer("amount").notNull(), // cents
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("marketing_spend_business_month_idx").on(t.businessId, t.month)],
+);
+
 export const calls = pgTable(
   "calls",
   {
@@ -1267,6 +1282,7 @@ export type MarketingSettings = {
   followUps?: boolean; // sent quote with no answer → text day 3, email day 10, text day 30
   winback?: boolean; // ~11 months after a job → offer text
   summary?: boolean; // monthly marketing summary email to the alert list
+  weeklyReview?: boolean; // Monday review: last week's numbers + AI "do this week" list (on unless false)
   referralMessage?: string;
   winbackMessage?: string;
   followUpMessages?: [string?, string?, string?];

@@ -175,6 +175,79 @@ export async function monthlyCollected(businessIds: string[]) {
   return { months, series };
 }
 
+/** Per month for the last 12 months (all the given businesses together): sales won, new leads, leads won. */
+export async function monthlyTrends(businessIds: string[]) {
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth() - 11, 1);
+  const months: string[] = [];
+  for (let i = 0; i < 12; i++) {
+    const d = new Date(start.getFullYear(), start.getMonth() + i, 1);
+    months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+  }
+  const zero = () => months.map(() => 0);
+  const out = { months, won: zero(), wonCount: zero(), newLeads: zero() };
+  if (!businessIds.length) return out;
+  const [won, created] = await Promise.all([
+    db.select({ month: sql<string>`to_char(date_trunc('month', ${leads.closedAt}), 'YYYY-MM')`, value: sql`coalesce(sum(${leads.estimatedValue}),0)`, count: sql`count(*)` })
+      .from(leads).where(and(inArray(leads.businessId, businessIds), eq(leads.stage, "won"), gte(leads.closedAt, start))).groupBy(sql`1`),
+    db.select({ month: sql<string>`to_char(date_trunc('month', ${leads.createdAt}), 'YYYY-MM')`, count: sql`count(*)` })
+      .from(leads).where(and(inArray(leads.businessId, businessIds), gte(leads.createdAt, start))).groupBy(sql`1`),
+  ]);
+  for (const r of won) { const i = months.indexOf(r.month); if (i >= 0) { out.won[i] = n(r.value); out.wonCount[i] = n(r.count); } }
+  for (const r of created) { const i = months.indexOf(r.month); if (i >= 0) out.newLeads[i] = n(r.count); }
+  return out;
+}
+
+/** How new leads reached the business (website form, chat, text, call, email, added by the team), with wins. */
+export async function leadsByChannel(businessIds: string[], from: Date, to: Date) {
+  if (!businessIds.length) return [];
+  const rows = await db
+    .select({ channel: LEAD_CHANNEL_SQL, count: sql`count(*)`, won: sql`count(*) filter (where ${leads.stage} = 'won')`, wonValue: sql`coalesce(sum(${leads.estimatedValue}) filter (where ${leads.stage} = 'won'),0)` })
+    .from(leads)
+    .where(and(inArray(leads.businessId, businessIds), gte(leads.createdAt, from), lt(leads.createdAt, to)))
+    .groupBy(sql`1`);
+  return rows.map((r) => ({ channel: r.channel, count: n(r.count), won: n(r.won), wonValue: n(r.wonValue) })).sort((a, b) => b.count - a.count);
+}
+
+/** A lead's marketing source: ad click ids win over the picked source (a Google Ads click is "google"). */
+export const LEAD_SOURCE_SQL = sql<string>`case
+  when ${leads.attribution}->>'gclid' is not null then 'google'
+  when ${leads.attribution}->>'fbclid' is not null then 'facebook'
+  else ${leads.source}::text end`;
+
+export const SPEND_SOURCES: [string, string][] = [
+  ["google", "Google (Ads, Local Services, Business Profile)"], ["facebook", "Facebook ads"], ["instagram", "Instagram ads"],
+  ["angi", "Angi / HomeStars / lead sites"], ["website", "Website & SEO"], ["referral", "Referral rewards"], ["other", "Flyers, signs, other"],
+];
+
+export type EfficiencyRow = { source: string; spend: number; leads: number; won: number; wonValue: number };
+/** Marketing spend against the leads and sales each source brought in (spend counts whole months in the range). */
+export async function marketingEfficiency(businessIds: string[], from: Date, to: Date) {
+  if (!businessIds.length) return { rows: [] as EfficiencyRow[], spend: 0, paidLeads: 0, paidWon: 0, paidValue: 0, freeLeads: 0, freeValue: 0 };
+  const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  const last = new Date(to.getTime() - 1);
+  const [spend, got] = await Promise.all([
+    db.select({ source: schema.marketingSpend.source, total: sql`sum(${schema.marketingSpend.amount})` }).from(schema.marketingSpend)
+      .where(and(inArray(schema.marketingSpend.businessId, businessIds), gte(schema.marketingSpend.month, ym(from)), sql`${schema.marketingSpend.month} <= ${ym(last)}`))
+      .groupBy(schema.marketingSpend.source),
+    db.select({ source: LEAD_SOURCE_SQL, count: sql`count(*)`, won: sql`count(*) filter (where ${leads.stage} = 'won')`, wonValue: sql`coalesce(sum(${leads.estimatedValue}) filter (where ${leads.stage} = 'won'),0)` })
+      .from(leads).where(and(inArray(leads.businessId, businessIds), gte(leads.createdAt, from), lt(leads.createdAt, to))).groupBy(sql`1`),
+  ]);
+  const by = new Map<string, EfficiencyRow>();
+  const row = (k: string) => by.get(k) ?? (by.set(k, { source: k, spend: 0, leads: 0, won: 0, wonValue: 0 }), by.get(k)!);
+  for (const r of spend) row(r.source).spend = n(r.total);
+  for (const r of got) Object.assign(row(r.source), { leads: n(r.count), won: n(r.won), wonValue: n(r.wonValue) });
+  const rows = [...by.values()].sort((a, b) => b.spend - a.spend || b.leads - a.leads);
+  const paid = rows.filter((r) => r.spend > 0);
+  const free = rows.filter((r) => r.spend === 0);
+  return {
+    rows,
+    spend: paid.reduce((s, r) => s + r.spend, 0),
+    paidLeads: paid.reduce((s, r) => s + r.leads, 0), paidWon: paid.reduce((s, r) => s + r.won, 0), paidValue: paid.reduce((s, r) => s + r.wonValue, 0),
+    freeLeads: free.reduce((s, r) => s + r.leads, 0), freeValue: free.reduce((s, r) => s + r.wonValue, 0),
+  };
+}
+
 export async function leadsBySource(businessIds: string[], from: Date, to: Date) {
   if (!businessIds.length) return [];
   const rows = await db

@@ -3,30 +3,28 @@ import type { Business } from "@/db/schema";
 import { money, pct, label, fmtDateTime } from "@/lib/format";
 import {
   avgJob, businessMetrics, closeRate, grossMargin, leadsBySource, monthlyCollected, resolveRange,
-  marketingMetrics, sumMarketing, sumMetrics, upcomingEvents,
+  leadsByChannel, marketingEfficiency, monthlyTrends, sumMetrics, upcomingEvents,
 } from "@/lib/metrics";
-import { MarketingStats } from "./MarketingStats";
-import { socialSummary } from "@/lib/social-stats";
+import { LeadSources, MarketingEfficiency, RevenueTrends } from "./BizInsights";
 import { Kpi } from "./Kpi";
 import { RangePicker } from "./RangePicker";
-import { RevenueChart } from "./RevenueChart";
 
 /** Used by both the all-businesses overview and a single business's dashboard. */
 export async function Dashboard({ title, subtitle, list, range }: { title: string; subtitle?: string; list: Business[]; range?: string }) {
   const r = resolveRange(range);
   const ids = list.map((b) => b.id);
-  const [per, monthly, sources, events, mkt, social] = await Promise.all([
+  const [per, monthly, trends, sources, channels, efficiency, events] = await Promise.all([
     Promise.all(list.map((b) => businessMetrics(b.id, r.from, r.to))),
     monthlyCollected(ids),
+    monthlyTrends(ids),
     leadsBySource(ids, r.from, r.to),
+    leadsByChannel(ids, r.from, r.to),
+    marketingEfficiency(ids, r.from, r.to),
     upcomingEvents(ids, 7),
-    Promise.all(list.map((b) => marketingMetrics(b.id, r.from, r.to))),
-    socialSummary(ids, r.from, r.to),
   ]);
   const t = sumMetrics(per);
   const byId = Object.fromEntries(list.map((b) => [b.id, b]));
   const multi = list.length > 1;
-  const maxSource = Math.max(1, ...sources.map((s) => s.count));
 
   return (
     <div className="space-y-6">
@@ -49,15 +47,11 @@ export async function Dashboard({ title, subtitle, list, range }: { title: strin
         <Kpi label="Gross margin" value={pct(grossMargin(t))} sub={`${money(t.completedRevenue - t.completedCost)} gross profit`} tone={(grossMargin(t) ?? 1) < 0.2 ? "bad" : "good"} />
       </section>
 
-      <MarketingStats m={sumMarketing(mkt)} per={mkt} list={list} social={social} />
+      <RevenueTrends list={list} monthly={monthly} trends={trends} />
 
-      <section className="card">
-        <div className="card-title">Cash collected · last 12 months</div>
-        <RevenueChart
-          months={monthly.months}
-          series={list.map((b) => ({ id: b.id, name: b.name, color: b.color, values: monthly.series[b.id] ?? [] }))}
-        />
-      </section>
+      <MarketingEfficiency e={efficiency} spendHref={multi ? undefined : `/b/${list[0].slug}/social/stats#spend`} />
+
+      <LeadSources sources={sources} channels={channels} />
 
       {multi && (
         <section className="card overflow-x-auto p-0">
@@ -108,26 +102,7 @@ export async function Dashboard({ title, subtitle, list, range }: { title: strin
         </section>
       )}
 
-      <section className="grid gap-4 lg:grid-cols-2">
-        <div className="card">
-          <div className="card-title">Leads by source</div>
-          {sources.length === 0 && <p className="text-sm text-muted">No leads in this period.</p>}
-          <div className="space-y-2">
-            {sources.map((s) => (
-              <div key={s.source} className="text-sm">
-                <div className="flex justify-between">
-                  <span>{label(s.source)}</span>
-                  <span className="text-muted">
-                    {s.count} leads · {s.won} won · {money(s.wonValue, true)}
-                  </span>
-                </div>
-                <div className="mt-1 h-1.5 rounded-full bg-bg">
-                  <div className="h-1.5 rounded-full bg-accent" style={{ width: `${(s.count / maxSource) * 100}%` }} />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+      <section className="grid gap-4">
         <div className="card">
           <div className="card-title">Next 7 days</div>
           {events.length === 0 && <p className="text-sm text-muted">Nothing scheduled.</p>}

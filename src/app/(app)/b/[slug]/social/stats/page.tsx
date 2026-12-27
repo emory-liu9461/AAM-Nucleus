@@ -12,15 +12,23 @@ import { SOCIAL_CHANNELS, socialChannel } from "@/lib/social";
 import { latestSocial, recentSocialItems, socialSummary } from "@/lib/social-stats";
 import { googleConfigured, metaConfigured, youtubeConfigured } from "@/lib/social-sync";
 import { appBase } from "@/lib/twilio";
+import { marketingEfficiency, marketingMetrics, resolveRange } from "@/lib/metrics";
+import { MarketingStats } from "@/components/MarketingStats";
+import { MarketingEfficiency } from "@/components/BizInsights";
+import { SpendCard, WeeklyReviewCard } from "@/components/MarketingPanels";
+import { OptimizePanel } from "@/components/OptimizePanel";
+import { RangePicker } from "@/components/RangePicker";
 
 const fmt = (v: number | null | undefined) => (v === null || v === undefined ? "—" : v.toLocaleString());
 const stars = (r: number | null) => (r ? "★".repeat(r) + "☆".repeat(5 - r) : "");
 const NAME = (k: string) => socialChannel(k)?.name ?? k;
 
-export default async function SocialStatsPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ connected?: string; error?: string; choose?: string }> }) {
+export default async function SocialStatsPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ connected?: string; error?: string; choose?: string; range?: string }> }) {
   const [{ slug }, flash] = await Promise.all([params, searchParams]);
   const { business: b } = await requireBusinessPage(slug, "manage_business");
   const since = new Date(Date.now() - 30 * 864e5);
+  const r = resolveRange(flash.range);
+  const [mkt, eff] = await Promise.all([marketingMetrics(b.id, r.from, r.to), marketingEfficiency([b.id], r.from, r.to)]);
   const [rows, summary, reviews, comments, accounts] = await Promise.all([
     latestSocial([b.id]),
     socialSummary([b.id], since, new Date(Date.now() + 1000)),
@@ -37,15 +45,19 @@ export default async function SocialStatsPage({ params, searchParams }: { params
     <div className="max-w-5xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-xl font-semibold">Social stats</h1>
-          <p className="text-sm text-muted">Reviews, followers, views, likes and comments across your channels. Connected accounts update every morning.</p>
+          <h1 className="text-xl font-semibold">Stats &amp; optimize</h1>
+          <p className="text-sm text-muted">Social media, reviews, website traffic, calls and marketing spend in one place, with what to improve. Connected accounts update every morning.</p>
         </div>
+        <div className="flex flex-wrap items-center gap-2"><RangePicker value={r.key} /></div>
         {accounts.length > 0 && <ActionForm action={syncSocialNow.bind(null, b.slug)} submit="Update now" pendingText="Updating…" className="flex flex-wrap items-center gap-2"><span /></ActionForm>}
       </div>
 
       {flash.connected && <div className="card border-good/40 text-sm">Connected {flash.connected === "meta" ? "Facebook" : flash.connected === "google" ? "Google Business Profile" : flash.connected}.{flash.choose && " You manage more than one, so check the one being tracked below."}</div>}
       {flash.error && <div className="card border-bad/40 text-sm text-bad">Couldn&apos;t connect: {flash.error}</div>}
 
+      <WeeklyReviewCard b={b} />
+
+      <h2 className="text-lg font-semibold">Social media &amp; reviews <span className="text-sm font-normal text-muted">(last 30 days)</span></h2>
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <Kpi label="Followers" value={fmt(summary.followers)} sub={summary.followerGrowth !== null ? `${summary.followerGrowth >= 0 ? "+" : ""}${summary.followerGrowth.toLocaleString()} in 30 days` : "across all channels"} tone={summary.followerGrowth !== null ? (summary.followerGrowth >= 0 ? "good" : "bad") : undefined} />
         <Kpi label="Reviews" value={fmt(summary.reviews)} sub={summary.rating ? `${summary.rating.toFixed(1)} ★ average` : "no ratings yet"} />
@@ -81,6 +93,13 @@ export default async function SocialStatsPage({ params, searchParams }: { params
           </p>
         )}
       </section>
+
+      <MarketingStats m={mkt} per={[mkt]} list={[b]} hideSocial />
+
+      <MarketingEfficiency e={eff} />
+      <SpendCard b={b} />
+
+      <OptimizePanel b={b} />
 
       <section className="grid gap-4 lg:grid-cols-2">
         <div className="card">

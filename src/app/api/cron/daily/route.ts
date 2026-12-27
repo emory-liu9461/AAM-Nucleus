@@ -7,6 +7,7 @@ import { sendReminders, sendStartedMessages } from "@/lib/workflow";
 import { advanceStartedJobs } from "@/lib/jobs";
 import { publishDuePosts } from "@/lib/social-posts";
 import { runMarketingAll } from "@/lib/marketing";
+import { runWeeklyReviews } from "@/lib/weekly-review";
 import { planWeeksDue } from "@/lib/post-agent";
 import { readNewIntake } from "@/lib/intake-scope";
 import { aiProvider } from "@/lib/ai-provider";
@@ -35,6 +36,7 @@ export async function GET(req: Request) {
   const socialPosts = await publishDuePosts(appBase(req.headers));
   // Marketing autopilot: post drafts, reviews, referral reminders, quote follow-ups, win-backs, monthly summary.
   const marketing = await runMarketingAll(appBase(req.headers)).catch((e) => ({ error: String(e) }));
+  const weeklyReview = await runWeeklyReviews().catch((e) => ({ error: String(e) }));
   // Weekly post planner (Claude + Buffer) for businesses that switched it on.
   const planner = await planWeeksDue().catch((e) => ({ error: String(e) }));
   // Job intake catch-up: new customer messages on early requests read into their draft job descriptions.
@@ -49,5 +51,5 @@ export async function GET(req: Request) {
   const photos = await photoCleanupDaily(localDay(new Date(), "America/Toronto")).catch((e) => ({ error: String(e) }));
   // Site visits in the next day and a half whose customer hasn't confirmed the request (anti-prank).
   const unconfirmed = await unconfirmedVisitsSoon().catch((e) => String(e));
-  return Response.json({ ok: true, unconfirmed, recurring, social, reviews, customerReminders, jobsStarted, startedMessages, socialPosts, marketing, planner, intake, photos });
+  return Response.json({ ok: true, unconfirmed, recurring, social, reviews, customerReminders, jobsStarted, startedMessages, socialPosts, marketing, weeklyReview, planner, intake, photos });
 }

@@ -519,6 +519,13 @@
       "when": 1799300100000,
       "tag": "0073_recurring",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1799300200000,
+      "tag": "0074_marketing_spend",
+      "breakpoints": true
     }
   ]
 }

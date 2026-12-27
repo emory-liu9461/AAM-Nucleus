@@ -9,9 +9,11 @@ import { draftReviewReply, writeSuggestions } from "@/lib/optimize";
 import { graph, metaConnected, metaSettings, pageToken } from "@/lib/meta";
 import { googleAccess } from "@/lib/social-sync";
 import { googleReplyReview } from "@/lib/social-sync/google";
+import { SPEND_SOURCES } from "@/lib/metrics";
+import { buildWeeklyReview } from "@/lib/weekly-review";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
-const path = (slug: string) => revalidatePath(`/b/${slug}/social/optimize`);
+const path = (slug: string) => revalidatePath(`/b/${slug}/social/stats`);
 
 export async function refreshSuggestions(slug: string, _: FormState): Promise<FormState> {
   const { business: b } = await requireBusiness(slug, "manage_business");
@@ -74,4 +76,39 @@ export async function postReviewReply(slug: string, itemId: string, _: FormState
   await db.update(schema.socialItems).set({ replied: true }).where(eq(schema.socialItems.id, r.id));
   path(slug);
   return { ok: "Reply posted on Google." };
+}
+
+/** Record marketing spend for a month and channel (adds to what's there). */
+export async function addSpend(slug: string, _: FormState, form: FormData): Promise<FormState> {
+  const { business: b } = await requireBusiness(slug, "manage_business");
+  const month = str(form, "month");
+  const source = str(form, "source");
+  const amount = Math.round(Number(str(form, "amount").replace(/[$,\s]/g, "")) * 100);
+  if (!/^\d{4}-\d{2}$/.test(month)) return { error: "Pick a month." };
+  if (!SPEND_SOURCES.some(([k]) => k === source)) return { error: "Pick where the money went." };
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 100_000_000) return { error: "Enter the amount spent, e.g. 450" };
+  await db.insert(schema.marketingSpend).values({ businessId: b.id, month, source, amount, note: str(form, "note").slice(0, 200) || null });
+  path(slug);
+  revalidatePath(`/b/${slug}`);
+  return { ok: "Saved." };
+}
+
+export async function deleteSpend(slug: string, id: string) {
+  const { business: b } = await requireBusiness(slug, "manage_business");
+  await db.delete(schema.marketingSpend).where(and(eq(schema.marketingSpend.id, id), eq(schema.marketingSpend.businessId, b.id)));
+  path(slug);
+}
+
+/** Build this week's marketing review now (it also runs by itself every Monday). */
+export async function runReviewNow(slug: string, _: FormState): Promise<FormState> {
+  const { business: b } = await requireBusiness(slug, "manage_business");
+  const r = await buildWeeklyReview(b);
+  path(slug);
+  return { ok: r.ai ? "This week's review is ready." : "Review ready (written from rules: add an AI key in Vercel for tailored advice)." };
+}
+
+export async function setWeeklyReview(slug: string, on: boolean) {
+  const { business: b } = await requireBusiness(slug, "manage_business");
+  await db.update(schema.businesses).set({ marketingSettings: { ...(b.marketingSettings ?? {}), weeklyReview: on } }).where(eq(schema.businesses.id, b.id));
+  path(slug);
 }

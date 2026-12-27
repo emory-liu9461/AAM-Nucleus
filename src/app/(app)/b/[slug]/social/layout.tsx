@@ -5,8 +5,7 @@ import { can, requireBusiness, type Permission } from "@/lib/session";
 const SUB: [string, string, Permission][] = [
   ["", "Website", "manage_business"],
   ["/posts", "Posts", "manage_social"],
-  ["/stats", "Stats", "manage_business"],
-  ["/optimize", "Optimize", "manage_business"],
+  ["/stats", "Stats & optimize", "manage_business"],
   ["/content", "Website content", "manage_business"],
   ["/photos", "Project photos", "manage_business"],
   ["/assistant", "AI assistant", "manage_business"],
