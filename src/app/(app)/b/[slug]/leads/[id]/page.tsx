@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { setLeadTest } from "@/app/test-actions";
 import { QuoteMedia } from "@/components/QuoteMedia";
 import { mediaList } from "@/lib/lead-media";
 import { setReferredBy } from "@/app/referral-actions";
@@ -177,10 +178,13 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <Link href={`/b/${b.slug}/leads`} className="text-sm text-muted hover:text-ink">← Leads</Link>
-          <h1 className="text-2xl font-semibold">{fullName(c) || c.firstName} {fullName(c) ? "" : <span className="text-base font-normal text-muted">(no name yet)</span>}</h1>
+          <h1 className="text-2xl font-semibold">{fullName(c) || c.firstName} {fullName(c) ? "" : <span className="text-base font-normal text-muted">(no name yet)</span>}{lead.isTest && <span className="ml-2 rounded bg-warn/15 px-1.5 py-0.5 align-middle text-xs font-semibold uppercase text-warn" data-test-chip>Test customer</span>}</h1>
           <p className="text-sm text-muted">
             {lead.number && <span className="mr-1.5 rounded bg-panel px-1.5 font-mono text-xs font-semibold text-ink">{lead.number}</span>}{lead.title} · {fmtDateTime(lead.createdAt)} · {addedBy ? `added by ${addedBy}` : a ? "from the website" : "added manually"}
           </p>
+          <form action={setLeadTest.bind(null, b.slug, lead.id, !lead.isTest)} className="mt-1">
+            <button className="text-xs text-muted hover:text-ink" title={lead.isTest ? "Count this request in your numbers again" : "Leave this request out of your numbers, e.g. one you sent through your own website"} data-toggle-test>{lead.isTest ? "✓ Test customer · mark as real" : "Mark as a test customer"}</button>
+          </form>
         </div>
         <form action={setLeadStage.bind(null, b.slug, lead.id)} className="flex items-center gap-2">
           <Badge value={lead.stage} />

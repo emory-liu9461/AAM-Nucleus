@@ -58,6 +58,12 @@ export default async function BusinessLayout({ children, params }: { children: R
         <span>· {b.trade}</span>
         {b.archived && <span className="pill bg-gray-500/15">Archived</span>}
       </div>
+      {b.testSettings?.on && (
+        <div className="rounded-lg border border-warn/40 bg-warn/10 px-3 py-2 text-sm" data-test-banner>
+          <strong>Test mode is on.</strong> Emails and texts meant for customers go to you instead.{" "}
+          {can(user, "manage_business") && <Link className="text-accent hover:underline" href={`${base}/settings#testing`}>Turn it off</Link>}
+        </div>
+      )}
       <nav className="-mx-1 flex gap-1 overflow-x-auto border-b border-line pb-2">
         {TABS.filter(([, , perm]) => !perm || [perm].flat().some((p) => can(user, p))).map(([path, name]) => (
           // Social opens on Stats & optimize (or on Posts for someone who only manages posts).

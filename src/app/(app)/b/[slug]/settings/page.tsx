@@ -1,4 +1,6 @@
 import { OpenHash } from "@/components/OpenHash";
+import { addTestCustomer, removeTestCustomersAction, saveTestSettings } from "@/app/test-actions";
+import { testCustomerCount, testSettings } from "@/lib/test-mode";
 import { financingSettings } from "@/lib/quote-options";
 import Link from "next/link";
 import { setRecurringOffered } from "@/app/recurring-actions";
@@ -57,6 +59,8 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
   const hookUrl = `${appBase(await headers())}/api/stripe/webhook/${b.id}`;
   const qs = quoteSettings(b);
   const fin = financingSettings(b);
+  const test = testSettings(b);
+  const testCount = await testCustomerCount(b.id);
   const ms = metaSettings(b);
   const metaToken = await metaUserToken();
   let pages: PageOption[] = [];
@@ -109,6 +113,32 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
           </fieldset>
         </ActionForm>
         <ActionForm action={sendTestAlert.bind(null, b.slug)} submit="Send test alert" pendingText="Sending…" className="flex flex-wrap items-center gap-2"><span /></ActionForm>
+      </details>
+
+      <details className="card group space-y-3" id="testing" data-fold data-testing>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><span className="card-title mb-0">Testing{test.on && <span className="pill ml-2 bg-warn/15 text-warn">Test mode on</span>}</span><span className="text-muted transition-transform group-open:rotate-90" aria-hidden>›</span></summary>
+        <p className="text-sm text-muted">Try every step a customer sees (the quote, accepting it, booking, the invoice, the review request) without bothering real customers or skewing your numbers.</p>
+        <ActionForm action={saveTestSettings.bind(null, b.slug)} submit="Save test mode" className="grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-2">
+          <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="on" defaultChecked={test.on} className="mt-1" data-test-mode /> <span><strong>Test mode</strong>: every email and text meant for a customer goes to you instead, marked &ldquo;[TEST for …]&rdquo; with who it was for. Alerts to your team are unchanged. Turn it off before real customers start contacting you.</span></label>
+          <label className="field">Send test emails to<input className="input" name="email" type="email" defaultValue={b.testSettings?.email ?? ""} placeholder={b.email ?? "you@example.com"} /></label>
+          <label className="field">Send test texts to<input className="input" name="phone" defaultValue={b.testSettings?.phone ? prettyPhone(b.testSettings.phone) : ""} placeholder={test.phone ? prettyPhone(test.phone) : "(416) 555-0199"} /></label>
+        </ActionForm>
+        <div className="space-y-2 rounded-lg border border-line p-3">
+          <div className="text-sm font-medium">Add a test customer</div>
+          <p className="text-xs text-muted">A pretend customer with your own email and phone, so you receive what a customer would. It&apos;s tagged TEST and left out of the dashboard and marketing numbers. You can also tick &ldquo;Test customer&rdquo; on any request, e.g. one you sent through your own website.</p>
+          <ActionForm action={addTestCustomer.bind(null, b.slug)} submit="Add test customer" pendingText="Adding…" className="grid gap-2 sm:grid-cols-2">
+            <label className="field">Name<input className="input" name="name" defaultValue="Test Customer" /></label>
+            <label className="field">What they need<input className="input" name="title" placeholder={`Test ${b.trade.toLowerCase()} request`} /></label>
+            <label className="field">Email<input className="input" name="email" type="email" placeholder={test.email || "you@example.com"} /></label>
+            <label className="field">Phone<input className="input" name="phone" placeholder={test.phone ? prettyPhone(test.phone) : "(416) 555-0199"} /></label>
+            <label className="field sm:col-span-2">Address <span className="font-normal text-muted">(optional, for travel and the map)</span><input className="input" name="address" /></label>
+          </ActionForm>
+        </div>
+        {testCount > 0 && (
+          <ActionForm action={removeTestCustomersAction.bind(null, b.slug)} submit={`Remove ${testCount} test customer${testCount === 1 ? "" : "s"}`} pendingText="Removing…" confirm="Delete every test customer with their quotes, jobs, invoices and payments?" buttonClassName="btn-ghost text-bad" className="flex items-center gap-2">
+            <span className="text-xs text-muted">Deletes them with their quotes, jobs, invoices and payments.</span>
+          </ActionForm>
+        )}
       </details>
 
       <details className="card group space-y-3" id="recurring-setting" data-fold>

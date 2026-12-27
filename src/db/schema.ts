@@ -270,6 +270,8 @@ export const businesses = pgTable("businesses", {
   workflowSettings: jsonb("workflow_settings").$type<WorkflowSettings>(),
   // Quote defaults: worker cost per hour, profit margin, materials price list, terms.
   quoteSettings: jsonb("quote_settings").$type<QuoteSettings>(),
+  // Test mode: customer emails and texts go to the owner instead (see lib/test-mode.ts).
+  testSettings: jsonb("test_settings").$type<{ on?: boolean; email?: string; phone?: string }>(),
   // Facebook Page + Instagram account this business posts to and gets messages from (token encrypted).
   metaSettings: jsonb("meta_settings").$type<MetaSettings>(),
   // Online payments: Stripe keys (encrypted) and e-Transfer instructions.
@@ -336,6 +338,7 @@ export const leads = pgTable(
     source: leadSource("source").notNull().default("other"),
     estimatedValue: integer("estimated_value").notNull().default(0),
     notes: text("notes"),
+    isTest: boolean("is_test").notNull().default(false), // a pretend customer for trying things out: kept out of stats
     revivedAt: timestamp("revived_at", { withTimezone: true }), // the one "still looking?" check-in (marketing autopilot)
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     closedAt: timestamp("closed_at", { withTimezone: true }),

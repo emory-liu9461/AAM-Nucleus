@@ -1,3 +1,4 @@
+import { testSmsTarget } from "./test-mode";
 import { readLater } from "./intake-scope";
 import { nameFromOtherBusinesses } from "./contact-match";
 import { randomBytes } from "node:crypto";
@@ -149,7 +150,10 @@ export async function sendBusinessSms(
   let status = "sent";
   let error: string | undefined;
   try {
-    sid = await sendTwilioSms(twilioAddr(from, channel), twilioAddr(to, channel), text, { statusCallback: opts.statusCallback, automated: opts.author !== "staff" });
+    // Test mode: it goes to the owner's test phone instead, marked with who it was for.
+    const target = testSmsTarget(b, to, text);
+    if (!target) throw new Error("Test mode is on: add your test phone (Settings → Testing) to receive customer texts.");
+    sid = await sendTwilioSms(twilioAddr(from, channel), twilioAddr(target.to, channel), target.body, { statusCallback: opts.statusCallback, automated: opts.author !== "staff" });
   } catch (e) {
     status = "failed";
     error = e instanceof Error ? e.message : "send failed";

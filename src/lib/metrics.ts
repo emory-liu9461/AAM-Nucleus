@@ -1,3 +1,4 @@
+import { realInvoice, realJob, realLead, realPayment } from "./test-mode";
 import { and, asc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Business } from "@/db/schema";
@@ -66,7 +67,7 @@ export async function businessMetrics(businessId: string, from: Date, to: Date):
     db
       .select({ v: sql`coalesce(sum(${payments.amount}),0)` })
       .from(payments)
-      .where(and(eq(payments.businessId, businessId), gte(payments.receivedAt, from), lt(payments.receivedAt, to))),
+      .where(and(eq(payments.businessId, businessId), gte(payments.receivedAt, from), lt(payments.receivedAt, to), realPayment)),
     db
       .select({ v: sql`coalesce(sum(${invoices.amount}),0)` })
       .from(invoices)
@@ -75,6 +76,7 @@ export async function businessMetrics(businessId: string, from: Date, to: Date):
           eq(invoices.businessId, businessId),
           sql`${invoices.status} <> 'void'`,
           sql`${invoices.issuedAt} between ${fromD} and ${toD}`,
+          realInvoice,
         ),
       ),
     db
@@ -84,18 +86,19 @@ export async function businessMetrics(businessId: string, from: Date, to: Date):
         lostCount: sql`count(*) filter (where ${leads.stage} = 'lost' and ${leads.closedAt} >= ${fromTs} and ${leads.closedAt} < ${toTs})`,
       })
       .from(leads)
-      .where(eq(leads.businessId, businessId)),
+      .where(and(eq(leads.businessId, businessId), realLead)),
     db
       .select({ c: sql`count(*)`, v: sql`coalesce(sum(${leads.estimatedValue}),0)` })
       .from(leads)
-      .where(and(eq(leads.businessId, businessId), sql`${leads.stage} not in ('won','lost')`)),
+      .where(and(eq(leads.businessId, businessId), sql`${leads.stage} not in ('won','lost')`, realLead)),
     db.execute(sql`
       select
         coalesce(sum(i.amount - coalesce(p.paid,0)),0) as outstanding,
         coalesce(sum(i.amount - coalesce(p.paid,0)) filter (where i.due_at < ${today}),0) as overdue
       from invoices i
       left join (select invoice_id, sum(amount) paid from payments group by invoice_id) p on p.invoice_id = i.id
-      where i.business_id = ${businessId} and i.status in ('sent','partial')`),
+      where i.business_id = ${businessId} and i.status in ('sent','partial')
+        and not exists (select 1 from jobs tj join leads tl on tl.id = tj.lead_id where tj.id = i.job_id and tl.is_test)`),
     db
       .select({
         active: sql`count(*) filter (where ${jobs.status} in ('scheduled','in_progress'))`,
@@ -105,7 +108,7 @@ export async function businessMetrics(businessId: string, from: Date, to: Date):
         cost: sql`coalesce(sum(${jobs.actualCost}) filter (where ${jobs.status} in ('completed','closed') and ${jobs.endDate} between ${fromD} and ${toD}),0)`,
       })
       .from(jobs)
-      .where(eq(jobs.businessId, businessId)),
+      .where(and(eq(jobs.businessId, businessId), realJob)),
   ]);
 
   const arRow = (ar as unknown as Record<string, unknown>[])[0] ?? {};
@@ -159,7 +162,7 @@ export async function monthlyCollected(businessIds: string[]) {
       total: sql`sum(${payments.amount})`,
     })
     .from(payments)
-    .where(and(inArray(payments.businessId, businessIds), gte(payments.receivedAt, start)))
+    .where(and(inArray(payments.businessId, businessIds), gte(payments.receivedAt, start), realPayment))
     .groupBy(payments.businessId, sql`2`);
   const months: string[] = [];
   for (let i = 0; i < 12; i++) {
@@ -189,9 +192,9 @@ export async function monthlyTrends(businessIds: string[]) {
   if (!businessIds.length) return out;
   const [won, created] = await Promise.all([
     db.select({ month: sql<string>`to_char(date_trunc('month', ${leads.closedAt}), 'YYYY-MM')`, value: sql`coalesce(sum(${leads.estimatedValue}),0)`, count: sql`count(*)` })
-      .from(leads).where(and(inArray(leads.businessId, businessIds), eq(leads.stage, "won"), gte(leads.closedAt, start))).groupBy(sql`1`),
+      .from(leads).where(and(inArray(leads.businessId, businessIds), eq(leads.stage, "won"), gte(leads.closedAt, start), realLead)).groupBy(sql`1`),
     db.select({ month: sql<string>`to_char(date_trunc('month', ${leads.createdAt}), 'YYYY-MM')`, count: sql`count(*)` })
-      .from(leads).where(and(inArray(leads.businessId, businessIds), gte(leads.createdAt, start))).groupBy(sql`1`),
+      .from(leads).where(and(inArray(leads.businessId, businessIds), gte(leads.createdAt, start), realLead)).groupBy(sql`1`),
   ]);
   for (const r of won) { const i = months.indexOf(r.month); if (i >= 0) { out.won[i] = n(r.value); out.wonCount[i] = n(r.count); } }
   for (const r of created) { const i = months.indexOf(r.month); if (i >= 0) out.newLeads[i] = n(r.count); }
@@ -204,7 +207,7 @@ export async function leadsByChannel(businessIds: string[], from: Date, to: Date
   const rows = await db
     .select({ channel: LEAD_CHANNEL_SQL, count: sql`count(*)`, won: sql`count(*) filter (where ${leads.stage} = 'won')`, wonValue: sql`coalesce(sum(${leads.estimatedValue}) filter (where ${leads.stage} = 'won'),0)` })
     .from(leads)
-    .where(and(inArray(leads.businessId, businessIds), gte(leads.createdAt, from), lt(leads.createdAt, to)))
+    .where(and(inArray(leads.businessId, businessIds), gte(leads.createdAt, from), lt(leads.createdAt, to), realLead))
     .groupBy(sql`1`);
   return rows.map((r) => ({ channel: r.channel, count: n(r.count), won: n(r.won), wonValue: n(r.wonValue) })).sort((a, b) => b.count - a.count);
 }
@@ -231,7 +234,7 @@ export async function marketingEfficiency(businessIds: string[], from: Date, to:
       .where(and(inArray(schema.marketingSpend.businessId, businessIds), gte(schema.marketingSpend.month, ym(from)), sql`${schema.marketingSpend.month} <= ${ym(last)}`))
       .groupBy(schema.marketingSpend.source),
     db.select({ source: LEAD_SOURCE_SQL, count: sql`count(*)`, won: sql`count(*) filter (where ${leads.stage} = 'won')`, wonValue: sql`coalesce(sum(${leads.estimatedValue}) filter (where ${leads.stage} = 'won'),0)` })
-      .from(leads).where(and(inArray(leads.businessId, businessIds), gte(leads.createdAt, from), lt(leads.createdAt, to))).groupBy(sql`1`),
+      .from(leads).where(and(inArray(leads.businessId, businessIds), gte(leads.createdAt, from), lt(leads.createdAt, to), realLead)).groupBy(sql`1`),
   ]);
   const by = new Map<string, EfficiencyRow>();
   const row = (k: string) => by.get(k) ?? (by.set(k, { source: k, spend: 0, leads: 0, won: 0, wonValue: 0 }), by.get(k)!);
@@ -258,7 +261,7 @@ export async function leadFunnel(businessIds: string[], from: Date, to: Date): P
   const run = (key: typeof LEAD_SOURCE_SQL) => db.execute(sql`
     with l as (
       select ${leads.id} as id, ${key} as k from ${leads}
-      where ${inArray(leads.businessId, businessIds)} and ${leads.createdAt} >= ${from.toISOString()}::timestamptz and ${leads.createdAt} < ${to.toISOString()}::timestamptz
+      where ${inArray(leads.businessId, businessIds)} and ${leads.createdAt} >= ${from.toISOString()}::timestamptz and ${leads.createdAt} < ${to.toISOString()}::timestamptz and not ${leads.isTest}
     ), j as (
       select j.id, j.lead_id, j.contract_value from jobs j where j.lead_id in (select id from l)
     )
@@ -286,7 +289,7 @@ export async function leadsBySource(businessIds: string[], from: Date, to: Date)
       wonValue: sql`coalesce(sum(${leads.estimatedValue}) filter (where ${leads.stage} = 'won'),0)`,
     })
     .from(leads)
-    .where(and(inArray(leads.businessId, businessIds), gte(leads.createdAt, from), lt(leads.createdAt, to)))
+    .where(and(inArray(leads.businessId, businessIds), gte(leads.createdAt, from), lt(leads.createdAt, to), realLead))
     .groupBy(leads.source);
   return rows
     .map((r) => ({ source: r.source, count: n(r.count), won: n(r.won), wonValue: n(r.wonValue) }))
