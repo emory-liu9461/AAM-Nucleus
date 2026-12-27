@@ -43,11 +43,17 @@ export default async function PhotosPage({ params }: { params: Promise<{ slug: s
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={`/api/public/photos/${p.id}`} alt={p.caption ?? "Project photo"} className="aspect-[4/3] w-full rounded-lg object-cover" loading="lazy" />
               <form action={updatePhoto.bind(null, b.slug, p.id)} className="space-y-2 text-sm">
-                <input className="input" name="caption" defaultValue={p.caption ?? ""} placeholder="Caption" maxLength={200} />
-                <div className="grid grid-cols-3 gap-2">
-                  <select className="input px-1" name="kind" defaultValue={p.kind}><option value="photo">Finished</option><option value="before">Before</option><option value="after">After</option></select>
-                  <select className="input px-1" name="service" defaultValue={p.serviceSlug ?? ""}><option value="">Service</option>{services.map((s) => <option key={s.slug} value={s.slug}>{s.name}</option>)}</select>
-                  <select className="input px-1" name="area" defaultValue={p.areaSlug ?? ""}><option value="">Area</option>{areas.map((a) => <option key={a.slug} value={a.slug}>{a.name}</option>)}</select>
+                <input className="input" name="caption" defaultValue={p.caption ?? ""} placeholder="Caption, e.g. Living room and hallway repaint, Oshawa" maxLength={200} title="Shown under the photo and read by Google" />
+                <div className="grid grid-cols-2 gap-2 text-xs text-muted">
+                  <label className="col-span-2">Type
+                    <select className="input mt-0.5 px-2" name="kind" defaultValue={p.kind}><option value="photo">Finished work</option><option value="before">Before (pair with an after)</option><option value="after">After (pair with a before)</option></select>
+                  </label>
+                  <label>Service page
+                    <select className="input mt-0.5 px-2" name="service" defaultValue={p.serviceSlug ?? ""} title="Shows on this service's page"><option value="">None</option>{services.map((s) => <option key={s.slug} value={s.slug}>{s.name}</option>)}</select>
+                  </label>
+                  <label>City page
+                    <select className="input mt-0.5 px-2" name="area" defaultValue={p.areaSlug ?? ""} title="Shows on this city's page"><option value="">None</option>{areas.map((a) => <option key={a.slug} value={a.slug}>{a.name}</option>)}</select>
+                  </label>
                 </div>
                 {p.kind !== "photo" && (
                   <label className="block text-xs text-muted">
