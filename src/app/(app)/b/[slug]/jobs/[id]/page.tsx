@@ -14,7 +14,7 @@ const dollars = (cents: number) => (cents / 100).toLocaleString("en-US", { style
 import { Badge } from "@/components/Badge";
 import { ActionForm } from "@/components/ActionForm";
 import { saveJobPrepGuide } from "@/app/workflow-actions";
-import { jobPrepGuide } from "@/lib/workflow";
+import { jobPrepGuide, prepSuggestions, scheduleConfirmText } from "@/lib/workflow";
 import { ChecklistApproval } from "@/components/ChecklistApproval";
 import { QuoteChecks } from "@/components/QuoteChecks";
 import { jobQuoteChecks } from "@/lib/quote-check";
@@ -163,6 +163,8 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
   const canText = Boolean(c.phone?.trim()) && !c.smsOptOut;
   const prefers = leadRow?.intake?.contactMethod?.trim() || null;
   const prep = jobPrepGuide(b, job, leadRow);
+  const prepIdeas = prepSuggestions(b, job, leadRow);
+  const scheduleMsg = plan && job.status === "scheduled" && !job.scheduleConfirmedAt ? await scheduleConfirmText(b, job.id, plan) : "";
   const wantsEmail = /mail/i.test(prefers ?? "");
   const sendBy: "sms" | "email" | null = wantsEmail && c.email ? "email" : canText ? "sms" : c.email ? "email" : null;
   // Sending the schedule to the customer: up top and highlighted while it's the next step, in the plan once confirmed.
@@ -191,6 +193,17 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
                 {canPlan(user, job) && (
                   <div className="flex flex-wrap items-center gap-3">
                     <ActionForm action={sendScheduleToCustomer.bind(null, b.slug, job.id)} submit={job.scheduleSentAt ? "Send the schedule again" : "📨 Send the schedule to the customer"} pendingText="Sending…" className="flex flex-wrap items-center gap-3">
+                      <div className="grid w-full gap-2 text-sm" data-schedule-homeowner>
+                        <label className="field">What the homeowner is told
+                          <textarea className="input w-full font-normal" name="message" rows={4} defaultValue={scheduleMsg} />
+                          <span className="font-normal">Edit it for this customer. Your default wording is in Customer workflow → Settings.</span>
+                        </label>
+                        <label className="field">Before we arrive (their prep list)
+                          <textarea className="input w-full font-normal" name="prepGuide" rows={Math.max(4, prep.rules.length + 1)} defaultValue={[...prep.rules, ...prepIdeas].join("\n")} />
+                          <span className="font-normal">Fitted to this job{prepIdeas.length ? `, with ${prepIdeas.length} suggested for its rooms` : ""}. Saved to the job and shown on their project page.</span>
+                        </label>
+                        <label className="flex items-center gap-2 font-normal"><input type="checkbox" name="includePrep" defaultChecked={sendBy === "email"} /> Add the prep list to the message{sendBy === "sms" ? " (a long text costs more; it's on their project page either way)" : ""}</label>
+                      </div>
                       <fieldset className="flex flex-wrap items-center gap-3 text-sm" data-schedule-channel>
                         <legend className="sr-only">How to send it</legend>
                         <span className="text-muted">Send by</span>
@@ -261,6 +274,13 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
         <ActionForm action={saveJobPrepGuide.bind(null, b.slug, job.id)} submit="Save for this job" className="mt-3 grid gap-2">
           <textarea className="input w-full" name="prepGuide" rows={Math.max(5, prep.rules.length + 1)} defaultValue={prep.rules.join("\n")} />
           <p className="text-xs text-muted">One per line. Shown on the customer&apos;s project page until the job is done. Edit it for anything specific to this home (e.g. &ldquo;Move the piano away from the north wall&rdquo;).</p>
+          {prepIdeas.length > 0 && (
+            <fieldset className="space-y-1 rounded-lg border border-line p-2" data-prep-suggest>
+              <legend className="px-1 text-xs font-semibold">💡 Suggested for this job ({prepIdeas.length})</legend>
+              {prepIdeas.map((r) => <label key={r} className="flex items-start gap-2 text-xs"><input type="checkbox" name="suggest" value={r} defaultChecked className="mt-0.5" /> {r}</label>)}
+              <p className="text-xs text-muted">From the {b.trade.toLowerCase()} rules for the rooms and work on this job. Ticked ones are added when you save.</p>
+            </fieldset>
+          )}
           {prep.skipped.length > 0 && !prep.custom && (
             <details className="text-xs text-muted"><summary className="cursor-pointer">Left out because they&apos;re for other kinds of work</summary><ul className="mt-1 list-disc pl-5">{prep.skipped.map((r) => <li key={r}>{r}</li>)}</ul></details>
           )}

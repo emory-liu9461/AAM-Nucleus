@@ -59,7 +59,9 @@ export async function saveWorkflowSettings(slug: string, _: FormState, form: For
 export async function saveJobPrepGuide(slug: string, jobId: string, _: FormState, form: FormData): Promise<FormState> {
   const { business: b } = await requireBusiness(slug);
   const reset = form.get("reset") === "on";
-  const rules = reset ? [] : String(form.get("prepGuide") ?? "").split("\n").map((l) => l.replace(/^[-•*\s]+/, "").trim()).filter(Boolean).slice(0, 30);
+  const lines = (k: string) => String(form.get(k) ?? "").split("\n").map((l) => l.replace(/^[-•*\s]+/, "").trim()).filter(Boolean);
+  // Ticked suggestions are added under the list.
+  const rules = reset ? [] : [...new Set([...lines("prepGuide"), ...form.getAll("suggest").map(String)])].slice(0, 30);
   await db.update(schema.jobs).set({ prepGuide: rules.length ? rules : null }).where(and(eq(schema.jobs.id, jobId), eq(schema.jobs.businessId, b.id)));
   refresh(slug);
   revalidatePath(`/p`, "layout");

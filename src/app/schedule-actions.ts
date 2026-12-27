@@ -8,7 +8,7 @@ import { db, schema } from "@/db";
 import type { FormState } from "@/app/auth-actions";
 import { requirePlanner } from "@/lib/field";
 import { planSummary, prefsFrom } from "@/lib/schedule-confirm";
-import { sendScheduleConfirm } from "@/lib/workflow";
+import { jobPrepGuide, scheduleConfirmText, sendScheduleConfirm } from "@/lib/workflow";
 import { setJobWindow } from "@/app/staff-actions";
 import { notify } from "@/lib/alerts";
 import { postTeamNote } from "@/lib/team-chat";
@@ -56,7 +56,17 @@ export async function sendScheduleToCustomer(slug: string, jobId: string, _: For
   if (!plan) return { error: "The task list has no dates yet." };
   const picked = form?.get("channel");
   const channel = picked === "sms" || picked === "email" ? picked : undefined;
-  const r = await sendScheduleConfirm(b, jobId, plan, { userId: user.id, channel });
+  // What the homeowner is told: the message as edited, and this job's "before we arrive" list.
+  let text = String(form?.get("message") ?? "").trim().slice(0, 1500);
+  if (form?.has("prepGuide")) {
+    const rules = String(form.get("prepGuide") ?? "").split("\n").map((l) => l.replace(/^[-•*\s]+/, "").trim()).filter(Boolean).slice(0, 30);
+    const [lead] = job.leadId ? await db.select({ title: schema.leads.title, scope: schema.leads.scope, notes: schema.leads.notes }).from(schema.leads).where(eq(schema.leads.id, job.leadId)) : [];
+    const auto = jobPrepGuide(b, { ...job, prepGuide: null }, lead).rules;
+    const same = rules.length === auto.length && rules.every((r, i) => r === auto[i]);
+    await db.update(jobs).set({ prepGuide: rules.length && !same ? rules : null }).where(eq(jobs.id, job.id));
+    if (rules.length && form.get("includePrep") === "on") text = `${text || (await scheduleConfirmText(b, jobId, plan))}\n\nBefore we arrive:\n${rules.map((r) => `- ${r}`).join("\n")}`;
+  }
+  const r = await sendScheduleConfirm(b, jobId, plan, { userId: user.id, channel, text: text || undefined });
   await db.update(jobs).set({ scheduleSentAt: new Date(), scheduleConfirmedAt: null, scheduleReply: null, scheduleReplyAt: null }).where(eq(jobs.id, job.id));
   await postTeamNote(b.id, { jobId, leadId: job.leadId }, `📨 ${user.name} sent the schedule to the customer to confirm${r.channels.length ? ` (by ${channelsText(r.channels)})` : ""}: ${plan.text}.`);
   refresh(slug, jobId);

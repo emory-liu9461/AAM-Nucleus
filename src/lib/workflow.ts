@@ -76,6 +76,16 @@ const PREP_GUIDES: [RegExp, string[]][] = [
     "For interior work: Take down pictures, mirrors, curtains and wall hangings in the rooms we're painting.",
     "For interior work: Clear a path to the walls, windows and trim we're working on.",
     "For cabinet painting: Empty the cabinets and drawers, and clear the counters.",
+    "In the kitchen: Clear the counters, move small appliances and take everything off the walls and the tops of the cabinets.",
+    "In the kitchen: Plan for the kitchen to be out of use while we paint (the stove and sink get covered).",
+    "In the bathroom: Take out toiletries, towels, bath mats and the shower curtain, and clear the vanity and shelves.",
+    "In the bathroom: Don't shower in that bathroom for a day after we finish, so the steam doesn't spoil the fresh paint.",
+    "In the living room: Move electronics, lamps and small furniture out, and tell us if the TV is wall-mounted.",
+    "In the bedroom: Strip the beds, clear dressers and nightstands, and empty any closet we're painting inside.",
+    "In the bedroom: Plan to air the room out before sleeping in it that night.",
+    "In the dining room: Clear the table, sideboard and china cabinet.",
+    "In the hallway: Take down photos and keep the floor along the walls and stairs clear.",
+    "In the basement: Clear storage at least 3 feet (1 m) away from the walls.",
     "For exterior work: Move patio furniture, planters and grills away from the walls.",
     "For exterior work: Turn off sprinklers the day before, and close windows on the sides we're painting.",
     "For deck or fence staining: Clear everything off the deck and keep it dry the day before.",
@@ -90,7 +100,10 @@ const PREP_GUIDES: [RegExp, string[]][] = [
     "Tell us about surfaces that need special care (natural stone, antiques, hardwood).",
     "For move-out cleaning: Empty the cupboards, closets, fridge and freezer, and have the power and water on.",
     "For deep cleaning: Clear the counters, stovetop and the tops of furniture.",
-    "In the kitchen: Run and empty the dishwasher, and clear the sink.",
+    "In the kitchen: Run and empty the dishwasher, clear the sink and put away food left on the counters.",
+    "In the bathroom: Put away toiletries and clear the counters, so we can disinfect every surface.",
+    "In the bedroom: Leave fresh sheets on the bed if you'd like it made, and pick up clothes from the floor.",
+    "In the living room: Tidy away remotes, magazines and toys so we can dust and vacuum everywhere.",
     "For carpet cleaning: Move small furniture and anything on the floor out of the rooms.",
     "For window cleaning: Clear the window sills and move furniture away from the windows.",
     "For office cleaning: Lock away confidential papers and tell us which areas are off limits.",
@@ -116,6 +129,10 @@ const PREP_GUIDES: [RegExp, string[]][] = [
   ]],
   [/.*/, [
     "Clear the work area of furniture and belongings (we can help with heavy pieces).",
+    "In the kitchen: Empty the cabinets and counters, and set up a temporary kitchen elsewhere (coffee maker, microwave) if we're working for more than a day.",
+    "In the bathroom: Plan to use another bathroom while we work, and take out toiletries, towels and anything stored under the sink.",
+    "In the basement: Clear storage away from the work area and the electrical panel.",
+    "For additions or demolition: Expect noise and dust: we seal the work area, but move anything precious out of nearby rooms.",
     "Make sure we can get in: share the door, lockbox or gate code ahead of time.",
     "Keep pets and children away from the work area.",
     "Leave a parking spot or driveway space for our trucks.",
@@ -171,19 +188,29 @@ const TOPIC_WORDS: [RegExp, RegExp][] = [
   [/\bwindow/i, /\bwindow/i],
   [/\b(office|commercial)/i, /\b(office|commercial|business|store|retail|clinic)/i],
   [/\bkitchen/i, /\bkitchen/i],
+  [/\bbath|washroom/i, /\bbath|washroom|ensuite|en-suite|powder room|lavatory/i],
+  [/\bliving/i, /\bliving|family room|great room|\bden\b|lounge/i],
+  [/\bbed/i, /\bbed ?room|nursery|guest room|primary suite|master suite|\bkids'? room/i],
+  [/\bdining/i, /\bdining/i],
+  [/\bhall|stair/i, /\bhall|stair|foyer|entry|entrance|landing/i],
+  [/\bbasement/i, /\bbasement|lower level/i],
+  [/\b(addition|demolition|demo)\b/i, /\baddition|\bdemo(lition)?\b|\bgut\b|tear[- ]out|renovat/i],
   [/\bskylight/i, /\bskylight/i],
   [/\bplant/i, /\bplant|\bgarden bed|\bflower bed|\bshrub|\btree/i],
 ];
 
-/** Kinds of work that most jobs could be, shown when the job doesn't say; specialty ones (move-out, carpet, deck…) only when it does. */
-const BROAD_TOPIC = /\b(interior|inside|indoor|exterior|outside|outdoor|kitchen)\b/i;
+/** Kinds of work that most jobs could be, shown when the job doesn't say; rooms and specialty work (move-out, deck…) only when it does. */
+const BROAD_TOPIC = /\b(interior|inside|indoor|exterior|outside|outdoor)\b/i;
 
 /** A rule's condition ("For exterior work: …" → "exterior work"), or null if it's for every job. */
 export function ruleTopic(rule: string): { topic: string; text: string } | null {
   const m = rule.match(/^(?:for|in|on|if)\s+(?:the\s+|an?\s+|any\s+)?([^:]{2,40}?)\s*:\s*(.+)$/i);
   if (!m) return null;
-  const text = m[2].trim();
-  return { topic: m[1].trim(), text: text.charAt(0).toUpperCase() + text.slice(1) };
+  const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+  const text = cap(m[2].trim());
+  // "In the kitchen: …" keeps the room so the customer knows where ("Kitchen: …"); "For exterior work: …" just drops it.
+  const room = /^in\s/i.test(rule) ? cap(m[1].trim()) : null;
+  return { topic: m[1].trim(), text: room ? `${room}: ${text}` : text };
 }
 
 function topicMatches(topic: string, jobText: string) {
@@ -219,6 +246,18 @@ export function jobPrepGuide(b: Pick<Business, "workflowSettings" | "trade">, jo
     else skipped.push(r);
   }
   return { rules: [...new Set(rules)], skipped, custom: false };
+}
+
+/**
+ * Suggested lines for this job from the trade's own defaults (room by room) that its list doesn't have yet:
+ * e.g. the bathroom lines for a bathroom repaint when the business's saved list has no bathroom rules.
+ */
+export function prepSuggestions(b: Pick<Business, "workflowSettings" | "trade">, job: Pick<Job, "name" | "prepGuide">, lead?: Parameters<typeof prepJobText>[1]) {
+  const current = jobPrepGuide(b, job, lead).rules;
+  const fromDefaults = jobPrepGuide({ trade: b.trade, workflowSettings: null }, { name: job.name, prepGuide: null }, lead).rules;
+  const norm = (l: string) => l.toLowerCase().replace(/^[a-z ]{2,20}:\s*/, "").replace(/[^a-z]/g, "");
+  const have = new Set(current.map(norm));
+  return fromDefaults.filter((r) => !have.has(norm(r)));
 }
 export const defaultMessage = (k: WorkflowStep) => DEFAULT_MESSAGES[k];
 
@@ -335,11 +374,18 @@ export async function sendWelcome(b: Business, jobId: string, opts: { userId?: s
 }
 
 /** The planned schedule, for the customer to confirm (or ask for a change) on their project page. */
-export async function sendScheduleConfirm(b: Business, jobId: string, plan: { dates: string; hours: string | null }, opts: { userId?: string | null; channel?: "sms" | "email" } = {}) {
+/** The schedule message the customer gets (from the workflow template), for showing and editing before it's sent. */
+export async function scheduleConfirmText(b: Business, jobId: string, plan: { dates: string; hours: string | null }) {
+  const ctx = await context(b, jobId);
+  return ctx ? fill(workflowSettings(b).steps.confirm_schedule.message, { ...base(ctx), dates: plan.dates, hours: plan.hours ? `, ${plan.hours} each day` : "" }) : "";
+}
+
+export async function sendScheduleConfirm(b: Business, jobId: string, plan: { dates: string; hours: string | null }, opts: { userId?: string | null; channel?: "sms" | "email"; text?: string } = {}) {
   const ctx = await context(b, jobId);
   if (!ctx) return { id: null, channels: [] as string[], error: "Job not found" };
   const s = workflowSettings(b).steps.confirm_schedule;
-  const text = fill(s.message, { ...base(ctx), dates: plan.dates, hours: plan.hours ? `, ${plan.hours} each day` : "" });
+  // The office can rewrite it for this customer before sending (the job page shows the template filled in).
+  const text = opts.text?.trim() || fill(s.message, { ...base(ctx), dates: plan.dates, hours: plan.hours ? `, ${plan.hours} each day` : "" });
   // Sent by hand with a channel picked: it goes out that way even if the step is set to the project page only.
   if (!s.enabled && !opts.channel) return pageOnly(ctx, "confirm_schedule", text, { userId: opts.userId });
   return deliver(ctx, "confirm_schedule", text, { userId: opts.userId ?? null, only: opts.channel });
