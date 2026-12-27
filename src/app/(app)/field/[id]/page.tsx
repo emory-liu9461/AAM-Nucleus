@@ -1,3 +1,4 @@
+import { toggleItem } from "@/app/checklist-actions";
 import Link from "next/link";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -144,6 +145,16 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
   const costBy = [...new Set((costing?.costs ?? []).map((x) => x.createdById).filter((x): x is string => Boolean(x)))];
   const costNames = new Map((costBy.length ? await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, costBy)) : []).map((u) => [u.id, u.name]));
 
+  // Crew who don't run the job get a simple screen: today's tasks first, everything else folded away.
+  const simple = Boolean(job && isCrew(user) && !managing);
+  const today = localDay(new Date(), tz);
+  const doesIt = (i: (typeof checklist)[number]) => (i.assigneeIds.length ? i.assigneeIds : jobCrew.filter((x) => !i.excludedIds.includes(x))).some((x) => meIds.includes(x));
+  const ordered = planOrder(checklist);
+  const datedToday = ordered.filter((i) => doesIt(i) && i.startDate && i.startDate <= today && (i.dueDate ?? i.startDate) >= today);
+  const myToday = (datedToday.length ? datedToday : ordered.filter((i) => doesIt(i) && !i.doneAt).slice(0, 3)).slice(0, 8).sort((a, z) => (a.startTime ?? "99").localeCompare(z.startTime ?? "99"));
+  const myOpen = ordered.filter((i) => doesIt(i) && !i.doneAt).length;
+  const myDone = ordered.filter((i) => doesIt(i) && i.doneAt).length;
+  const workingToday = scheduleDays.some(([d]) => d === today);
   const maps = address ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}` : null;
   const replyVia: [string, string][] = [...(c.phone ? [["sms", "Text"] as [string, string]] : []), ...(c.email ? [["email", "Email"] as [string, string]] : [])];
 
@@ -167,6 +178,54 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
           {b.name} · {job ? `Job · ${label(job.status)}` : `Request · ${label(lead!.stage)}`}
         </p>
       </div>
+
+      {simple && job && (
+        <section className="card space-y-3 border-accent/50 text-sm" id="today" data-crew-today>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div className="card-title mb-0">{workingToday ? "Today" : "Your next tasks"}</div>
+            <span className="text-xs text-muted">{myDone} done · {myOpen} to go</span>
+          </div>
+          {!job.checklistApprovedAt && <p className="text-xs text-muted">The office is still finishing the plan. Your tasks show here once it&apos;s approved.</p>}
+          {job.checklistApprovedAt && myToday.length === 0 && <p className="text-muted">Nothing on your list. 🎉 Check the team chat if you&apos;re not sure what&apos;s next.</p>}
+          <ul className="space-y-2">
+            {myToday.map((i) => (
+              <li key={i.id} className={`rounded-xl border p-3 ${i.doneAt ? "border-line bg-bg/60" : "border-line"}`} data-today-item={i.doneAt ? "done" : "open"}>
+                <div className="flex items-center gap-3">
+                  {job.checklistApprovedAt && !viewer && !(i.steps.length && !i.doneAt) ? (
+                    <form action={toggleItem.bind(null, job.id, i.id)}>
+                      <button className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 text-xl font-bold ${i.doneAt ? "border-good bg-good text-white" : "border-line bg-panel hover:border-good"}`} aria-label={i.doneAt ? `Mark "${i.label}" not done` : `Mark "${i.label}" done`}>{i.doneAt ? "✓" : ""}</button>
+                    </form>
+                  ) : (
+                    <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 text-xl ${i.doneAt ? "border-good bg-good text-white" : "border-dashed border-line text-muted"}`}>{i.doneAt ? "✓" : i.steps.length ? "☰" : ""}</span>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className={`font-medium ${i.doneAt ? "text-muted line-through" : ""}`}>{i.label}</div>
+                    <div className="text-xs text-muted">
+                      {i.startTime ? `${hm12(i.startTime)}${i.endTime ? `–${hm12(i.endTime)}` : ""}` : i.startDate && i.startDate !== today ? fmtYmd(i.startDate, { weekday: "short", month: "short", day: "numeric" }) : "Any time"}
+                      {i.returnedAt && !i.doneAt && <span className="text-bad"> · sent back: {i.returnedNote}</span>}
+                      {i.steps.length > 0 && !i.doneAt && <> · <a className="text-accent underline" href="#checklist">{i.steps.length} steps to tick</a></>}
+                    </div>
+                  </div>
+                </div>
+                {i.detail && (
+                  <details className="mt-2 text-xs">
+                    <summary className="cursor-pointer text-accent">Details</summary>
+                    <p className="mt-1 whitespace-pre-wrap">{i.detail}</p>
+                  </details>
+                )}
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap gap-2 border-t border-line pt-3">
+            <a className="btn-ghost" href="#checklist">📷 Sign off with a photo</a>
+          </div>
+          {c.phone && !viewer && (
+            <ActionForm action={fieldOnTheWay.bind(null, id)} submit="🚗 I'm on my way" pendingText="Sending…" className="flex flex-wrap items-end gap-2">
+              <label className="field w-32">Arriving in (min)<input className="input" type="number" name="eta" min={1} max={300} placeholder="20" /></label>
+            </ActionForm>
+          )}
+        </section>
+      )}
 
       <section className="card space-y-2 text-sm">
         <div className="font-semibold">{[c.firstName, c.lastName].filter(Boolean).join(" ") || "Customer"}</div>
@@ -294,7 +353,7 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
             <p className="whitespace-pre-wrap">{lead.notes}</p>
           </div>
         )}
-        {c.phone && (
+        {c.phone && !simple && (
           <ActionForm action={fieldOnTheWay.bind(null, id)} submit="I'm on my way" pendingText="Sending…" className="flex flex-wrap items-end gap-2 border-t border-line pt-3">
             <label className="field w-36">Arriving in (min)<input className="input" type="number" name="eta" min={1} max={300} placeholder="20" /></label>
           </ActionForm>
@@ -304,14 +363,12 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
       {/* Only before the work starts: once anything on the checklist is checked off, it stops asking. */}
       {job && !isDone(job.status) && !viewer && !checklist.some((i) => i.doneAt) && <BeforePhotos slug={b.slug} jobId={job.id} ids={beforeIds} />}
 
-      {job && <MaterialsList jobId={job.id} list={materials} canEdit={!viewer && canPlan(user, job)} canTick={!viewer} canAsk={!viewer} me={viewer ? null : user.id} money={can(user, "view_financials")} quoted={costing?.estimate?.quotedMaterials ?? null} who={pickers} when={(d) => d.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} />}
-
       {job && (
         <section className="card min-w-0 space-y-3 text-sm" id="checklist">
           <div className="flex items-start justify-between gap-2">
             <div>
               <div className="card-title mb-0">📋 Instructions &amp; checklist</div>
-              <p className="text-xs text-muted">Do these in order. Tick each one when it&apos;s done, or sign it off with a photo and the time you finished. Your items are highlighted. The chart shows the same items.</p>
+              <p className="text-xs text-muted">{simple ? "The full list for the job. " : ""}Do these in order. Tick each one when it&apos;s done, or sign it off with a photo and the time you finished. Your items are highlighted. The chart shows the same items.</p>
             </div>
             {!isCrew(user) && <Link className="shrink-0 text-xs text-accent hover:underline" href={`/b/${b.slug}/jobs/${job.id}`}>Edit the plan →</Link>}
           </div>
@@ -319,10 +376,13 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
           <ChecklistApproval jobId={job.id} approvedAt={job.checklistApprovedAt} approvedBy={null} canApprove={!viewer && canPlan(user, job)} canUndo={job.status === "scheduled" && !checklist.some((i) => i.doneAt)} fmt={(d) => d.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} differences={fieldChecks.filter((c) => !c.ok).length} notReady={(() => { const g = planGaps(checklist, workCrew); return g.filled ? null : `Fill in dates and crew for every task first (${g.missing.length} to go), then approve.`; })()} />
           {review?.stage !== "ready" && review?.stage !== "checked" && reviewBox}
           {managing && window && <JobWindowForm slug={b.slug} jobId={job.id} start={window.from} end={window.to} workHours={job.workHours} quoteHours={needed?.fromQuote ? needed.hours : null} />}
-          {checklist.some((i) => i.startDate) && <PlanGantt workCrew={workCrew} list={checklist} staff={crewList} today={localDay(new Date(), tz)} from={window?.from} to={window?.to} />}
+          {!simple && checklist.some((i) => i.startDate) && <PlanGantt workCrew={workCrew} list={checklist} staff={crewList} today={localDay(new Date(), tz)} from={window?.from} to={window?.to} />}
           <JobChecklist locked={!job.checklistApprovedAt} perPerson={perPerson} hours={needed ? { needed: needed.hours, booked, editHref: managing ? "#crew" : undefined } : null} jobCrew={jobCrew} workCrew={workCrew} jobId={job.id} list={checklist} canEdit={managing} people={tickedBy} staff={crewList} meStaffIds={meIds} replies={replies} slug={b.slug} tz={tz} reviewer={!viewer && canApprove(user, job)} />
         </section>
       )}
+
+      <FoldFor simple={simple} label="More: materials, receipts, progress photos, change orders">
+      {job && <MaterialsList jobId={job.id} list={materials} canEdit={!viewer && canPlan(user, job)} canTick={!viewer} canAsk={!viewer} me={viewer ? null : user.id} money={can(user, "view_financials")} quoted={costing?.estimate?.quotedMaterials ?? null} who={pickers} when={(d) => d.toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} />}
 
       {job && costing && (
         <section className="card min-w-0 space-y-2 text-sm" id="costs">
@@ -377,6 +437,8 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
         <AiPreviews work={id} trade={b.trade} visuals={visuals} />
       </section>
 
+      </FoldFor>
+
       <section className="card flex flex-col p-0 text-sm" id="customer">
         <div className="border-b border-line p-3">
           <div className="card-title mb-0">Customer messages</div>
@@ -419,5 +481,16 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
         <TeamChatForm thread={w.thread} placeholder={isCrew(user) ? "Message the office…" : "Message the crew…"} />
       </section>
     </div>
+  );
+}
+
+/** On the crew's simple screen, the extra sections sit behind one tap; everyone else sees them open. */
+function FoldFor({ simple, label, children }: { simple: boolean; label: string; children: React.ReactNode }) {
+  if (!simple) return <>{children}</>;
+  return (
+    <details className="space-y-4" data-crew-more>
+      <summary className="card cursor-pointer text-sm font-medium text-accent">{label}</summary>
+      <div className="mt-4 space-y-4">{children}</div>
+    </details>
   );
 }
