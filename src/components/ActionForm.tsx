@@ -39,7 +39,7 @@ export function ActionForm({
           {pending ? pendingText : submit}
         </button>
         {state?.error && <p className="text-sm text-bad">{state.error}</p>}
-        {state?.ok && <p className="text-sm text-good">{state.ok}</p>}
+        {state?.ok && <p className="whitespace-pre-line text-sm text-good">{state.ok}</p>}
       </div>
     </form>
   );

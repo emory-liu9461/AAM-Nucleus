@@ -5,12 +5,13 @@ import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { FormState } from "@/app/auth-actions";
 import { requireBusiness } from "@/lib/session";
-import { draftReviewReply, writeSuggestions } from "@/lib/optimize";
+import { draftReviewReply, generateSnippet, writeSuggestions } from "@/lib/optimize";
 import { graph, metaConnected, metaSettings, pageToken } from "@/lib/meta";
 import { googleAccess } from "@/lib/social-sync";
 import { googleReplyReview } from "@/lib/social-sync/google";
 import { SPEND_SOURCES } from "@/lib/metrics";
 import { buildWeeklyReview } from "@/lib/weekly-review";
+import { autoFillSeo } from "@/lib/seo-autofill";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const path = (slug: string) => revalidatePath(`/b/${slug}/social/stats`);
@@ -111,4 +112,21 @@ export async function setWeeklyReview(slug: string, on: boolean) {
   const { business: b } = await requireBusiness(slug, "manage_business");
   await db.update(schema.businesses).set({ marketingSettings: { ...(b.marketingSettings ?? {}), weeklyReview: on } }).where(eq(schema.businesses.id, b.id));
   path(slug);
+}
+
+/** Write a Google snippet that meets the rules (not saved until the owner presses Save). */
+export async function makeSnippet(slug: string): Promise<{ title: string; description: string; ai: boolean }> {
+  const { business: b } = await requireBusiness(slug, "manage_business");
+  return generateSnippet(b);
+}
+
+/** Fill in every Website SEO item that can be written from what Nucleus knows. */
+export async function fillSeo(slug: string, _: FormState): Promise<FormState> {
+  const { business: b } = await requireBusiness(slug, "manage_business");
+  const r = await autoFillSeo(b);
+  path(slug);
+  revalidatePath(`/b/${slug}/social/content`);
+  const done = r.filter((x) => x.done);
+  const left = r.filter((x) => !x.done);
+  return { ok: [`Filled in ${done.length} item${done.length === 1 ? "" : "s"}: ${done.map((x) => `${x.item} (${x.detail})`).join(" ")}`, left.length ? `Still needs you: ${left.map((x) => `${x.item}: ${x.detail}`).join(" ")}` : ""].filter(Boolean).join("\n\n") };
 }

@@ -5,11 +5,12 @@ import { ActionForm } from "./ActionForm";
 import { CopyButton } from "./CopyButton";
 import { ReviewReply } from "./ReviewReply";
 import type { Business } from "@/db/schema";
-import { auditBusiness, savedSuggestions, siteAddress, type ChannelAudit } from "@/lib/optimize";
+import { auditBusiness, mainService, savedSuggestions, siteAddress, type ChannelAudit } from "@/lib/optimize";
 import { publicSite } from "@/lib/site-defaults";
 import { metaConnected } from "@/lib/meta";
 import { aiProvider } from "@/lib/ai-provider";
-import { draftReply, postReviewReply, refreshSuggestions, saveSeo, updateFacebookPage } from "@/app/optimize-actions";
+import { draftReply, fillSeo, makeSnippet, postReviewReply, refreshSuggestions, saveSeo, updateFacebookPage } from "@/app/optimize-actions";
+import { SnippetEditor } from "./SnippetEditor";
 
 const tone = (n: number) => (n >= 80 ? "text-good" : n >= 50 ? "text-amber-600 dark:text-amber-400" : "text-bad");
 
@@ -82,16 +83,18 @@ export async function OptimizePanel({ b }: { b: Business }) {
         )}
       </section>
 
-      <Channel a={audit[0]}>
+      <Channel a={audit[0]} top={audit[0].score < 100 && (
+        <div className="rounded-lg border border-accent/30 bg-accent/5 p-3 text-sm" data-fill-seo>
+          <p className="mb-2">Nucleus can write most of these for you: main city, service areas, service descriptions, about text, hours, photo captions, title and Google snippet. It only fills empty or too-short fields and never makes up reviews or an address.</p>
+          <ActionForm action={fillSeo.bind(null, b.slug)} submit="✨ Fill in everything I can" pendingText="Writing… (up to a minute)" confirm="Fill in the empty Website SEO items now? Your website updates within a minute; you can edit anything afterwards under Website content."><span /></ActionForm>
+        </div>
+      )}>
         <div id="seo" className="space-y-2 border-t border-line pt-3">
           <h3 className="font-medium">Home page title and Google snippet</h3>
           <ActionForm action={saveSeo.bind(null, b.slug)} submit="Save to website" className="space-y-2">
-            <label className="field">Title <span className="text-xs font-normal text-muted">(under 60 characters; empty = {`${b.name} | ${site.content.tagline}`})</span>
-              <input className="input" name="title" maxLength={70} defaultValue={seo.title ?? sug?.seoTitle ?? ""} />
-            </label>
-            <label className="field">Description <span className="text-xs font-normal text-muted">(140–160 characters)</span>
-              <textarea className="input min-h-16" name="description" maxLength={170} defaultValue={seo.description ?? sug?.seoDescription ?? ""} />
-            </label>
+            <SnippetEditor slug={b.slug} generate={makeSnippet} url={url} city={site.content.primaryCity || null} service={mainService(b)}
+              fallbackTitle={`${b.name} | ${site.content.tagline}`}
+              initial={{ title: seo.title ?? sug?.seoTitle ?? "", description: seo.description ?? sug?.seoDescription ?? "" }} />
             {!seo.title && sug?.seoTitle && <p className="text-xs text-muted">Filled in from the AI suggestion; press Save to use it.</p>}
           </ActionForm>
           {url && <p className="text-xs text-muted">Your site: <a className="text-accent hover:underline" href={url} target="_blank" rel="noreferrer">{url}</a> · <a className="text-accent hover:underline" href={`https://search.google.com/test/rich-results?url=${encodeURIComponent(url)}`} target="_blank" rel="noreferrer">Test with Google ↗</a> · <a className="text-accent hover:underline" href={`https://pagespeed.web.dev/analysis?url=${encodeURIComponent(url)}`} target="_blank" rel="noreferrer">Speed test ↗</a></p>}
@@ -137,7 +140,7 @@ function FixLink({ label, href }: { label: string; href: string }) {
     : <a className="text-accent hover:underline" href={href}>{label}</a>;
 }
 
-function Channel({ a, children }: { a: ChannelAudit; children?: React.ReactNode }) {
+function Channel({ a, children, top }: { a: ChannelAudit; children?: React.ReactNode; top?: React.ReactNode }) {
   return (
     <section className="card space-y-3" id={a.key} data-channel={a.key}>
       <div className="flex items-baseline justify-between gap-2">
@@ -145,6 +148,7 @@ function Channel({ a, children }: { a: ChannelAudit; children?: React.ReactNode 
         <span className={`text-lg font-bold ${tone(a.score)}`}>{a.score}</span>
       </div>
       {a.note && <p className="text-sm text-muted">{a.note}</p>}
+      {top}
       <ul className="divide-y divide-line text-sm">
         {a.checks.map((c) => (
           <li key={c.key} className="flex gap-3 py-2" data-check={c.key} data-ok={String(c.ok)}>

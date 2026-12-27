@@ -10,6 +10,7 @@ import { googleAccess, googleConfigured } from "@/lib/social-sync";
 import { googleProfile } from "@/lib/social-sync/google";
 import { aiWrite, parseJsonReply } from "@/lib/ai-write";
 import { prettyPhone } from "@/lib/twilio";
+import { DESC_MAX, DESC_MIN, TITLE_MAX, TITLE_MIN, snippetProblems } from "@/lib/snippet";
 
 /*
  * Marketing optimizer: checks the website's SEO, the Google Business Profile, the Facebook Page and
@@ -66,8 +67,15 @@ export async function auditBusiness(b: Business): Promise<ChannelAudit[]> {
   const homeDesc = c.seo?.description || site.content.heroSubheadline || "";
   const website: Check[] = [
     { key: "domain", label: "Own domain connected", ok: Boolean(b.domain), detail: b.domain ? b.domain : "Google doesn't list preview addresses (they're hidden from search). Connect your domain.", fix: { label: "Website content", href: `${base}/social/content` } },
-    { key: "title", label: "Home page title names your service and city", ok: Boolean(cityWord) && homeTitle.toLowerCase().includes(cityWord) && homeTitle.length <= 65, detail: `"${homeTitle}" (${homeTitle.length} characters; aim for under 60 with the service and city)`, fix: { label: "Edit below", href: "#seo" } },
-    { key: "desc", label: "Google snippet (description) 120–160 characters", ok: homeDesc.length >= 110 && homeDesc.length <= 165, detail: `${homeDesc.length} characters`, fix: { label: "Edit below", href: "#seo" } },
+    ...((): Check[] => {
+      const probs = snippetProblems(homeTitle, homeDesc, { city, service: mainService(b) });
+      const tp = probs.filter((x) => x.startsWith("Title"));
+      const dp = probs.filter((x) => !x.startsWith("Title"));
+      return [
+        { key: "title", label: `Home page title: ${TITLE_MIN}–${TITLE_MAX} characters with your service and city`, ok: tp.length === 0, detail: `"${homeTitle}" (${homeTitle.length} characters)${tp.length ? ` · ${tp.join(" ")}` : ""}`, fix: { label: "Generate below", href: "#seo" } },
+        { key: "desc", label: `Google snippet: ${DESC_MIN}–${DESC_MAX} characters with your city and a call to action`, ok: dp.length === 0, detail: `${homeDesc.length} characters${dp.length ? ` · ${dp.join(" ")}` : ""}`, fix: { label: "Generate below", href: "#seo" } },
+      ];
+    })(),
     { key: "city", label: "Main city set", ok: Boolean(city), detail: city || "Used in titles, page text and Google's map listing", fix: { label: "Website content", href: `${base}/social/content` } },
     { key: "areas", label: "At least 3 service areas (each gets its own page)", ok: areas.length >= 3, detail: `${areas.length} area page${areas.length === 1 ? "" : "s"}: ${areas.map((a) => a.name).join(", ") || "none"}`, fix: { label: "Website content", href: `${base}/social/content` } },
     { key: "services", label: "At least 4 services, each with a real description", ok: services.length >= 4 && thinServices.length === 0, detail: thinServices.length ? `Short or missing descriptions: ${thinServices.map((s) => s.name).join(", ")}` : `${services.length} service pages`, fix: { label: "Website content", href: `${base}/social/content` } },
@@ -249,4 +257,81 @@ export async function draftReviewReply(b: Business, review: { author?: string | 
     { maxTokens: 400 },
   );
   return text || fallback;
+}
+
+/* ---------------- Google snippet ---------------- */
+
+/** The service a snippet leads with: the first website service, else the trade. */
+export function mainService(b: Business) {
+  const site = publicSite(b);
+  return site.content.services[0]?.name || b.trade;
+}
+
+const fit = (parts: string[], max: number) => {
+  // Join as many parts as fit within max characters.
+  let s = "";
+  for (const p of parts) { const n = s ? `${s} ${p}` : p; if (n.length <= max) s = n; }
+  return s;
+};
+
+/** A title and description built from the business details that always meets the snippet rules. */
+export function templateSnippet(b: Business): { title: string; description: string } {
+  const site = publicSite(b);
+  const city = (site.content.primaryCity || "").split(",")[0].trim();
+  const svc = mainService(b).replace(/\b\w/g, (c) => c.toUpperCase());
+  const name = b.name;
+  const titles = [
+    city && `${svc} in ${city} | ${name}`,
+    city && `${svc} ${city} | ${name}`,
+    city && `${svc} in ${city}`,
+    `${svc} | ${name}`,
+    svc,
+  ].filter(Boolean) as string[];
+  let title = titles.find((t) => t.length <= TITLE_MAX) ?? titles[titles.length - 1].slice(0, TITLE_MAX);
+  if (title.length < TITLE_MIN) title = `${title} | Free Quotes`.slice(0, TITLE_MAX);
+  const services = site.content.services.map((s) => s.name.toLowerCase()).slice(0, 3);
+  const list = services.length > 1 ? `${services.slice(0, -1).join(", ")} and ${services.at(-1)}` : services[0] || b.trade.toLowerCase();
+  const areas = site.content.serviceAreas.map((a) => a.name).filter((a) => a.toLowerCase() !== city.toLowerCase()).slice(0, 2);
+  const where = city ? ` in ${city}${areas.length ? ` and ${areas.join(", ")}` : ""}` : "";
+  const trust = [b.site?.insured && "Fully insured.", site.content.yearsInBusiness && `${site.content.yearsInBusiness}+ years of experience.`, b.workflowSettings?.recurring && "Weekly and every-2-weeks service available.", "Friendly, reliable local team.", "Fast, honest quotes."].filter(Boolean) as string[];
+  const cta = "Get a free quote today.";
+  const opener = [`${name} offers ${list}${where}.`, `${name}: ${list}${city ? ` in ${city}` : ""}.`, `${svc}${city ? ` in ${city}` : ""} by ${name}.`].find((o) => o.length + cta.length + 1 <= DESC_MAX) ?? `${svc}${city ? ` in ${city}` : ""}.`;
+  const description = fit([opener, ...trust.filter((t) => opener.length + t.length + cta.length + 2 <= DESC_MAX), cta].filter((p, i, a) => a.indexOf(p) === i), DESC_MAX);
+  // fit() drops parts that don't fit; make sure the call to action is the last thing.
+  const d = description.endsWith(cta) ? description : fit([opener, cta], DESC_MAX);
+  return { title, description: d.length >= DESC_MIN ? d : fit([d.replace(cta, "").trim(), "Serving homes and businesses near you.", cta], DESC_MAX) };
+}
+
+/** Write a Google snippet that meets the rules: AI first (checked, retried once with the problems), then the template. */
+export async function generateSnippet(b: Business): Promise<{ title: string; description: string; ai: boolean }> {
+  const site = publicSite(b);
+  const city = site.content.primaryCity || "";
+  const service = mainService(b);
+  const facts = [
+    `Business: ${b.name}. Trade: ${b.trade}. Main service: ${service}.`,
+    `Main city: ${city || "unknown"}. Also serves: ${site.content.serviceAreas.map((a) => a.name).join(", ") || "—"}.`,
+    `Services: ${site.content.services.map((s) => s.name).join(", ")}.`,
+    b.site?.insured ? "Licensed and insured." : "",
+    site.content.yearsInBusiness ? `Years in business: ${site.content.yearsInBusiness}.` : "",
+    site.content.guaranteeDays ? `${site.content.guaranteeDays}-day satisfaction guarantee.` : "",
+    b.workflowSettings?.recurring ? "Offers weekly / every-2-weeks recurring service." : "",
+    `Tagline: ${site.content.tagline}.`,
+  ].filter(Boolean).join("\n");
+  const system =
+    "You write the Google search result snippet (HTML title and meta description) for a local home-services business's home page. " +
+    `Title: ${TITLE_MIN}-${TITLE_MAX} characters, main service first, then the city, then " | " and the business name if it fits. ` +
+    `Description: ${DESC_MIN + 20}-${DESC_MAX} characters, names the main service and the city in the first sentence, one concrete reason to choose them from the facts, ends with a short call to action like "Get a free quote today." ` +
+    "Never invent facts (no prices, ratings, awards or years not given). No emoji, no ALL CAPS, no keyword stuffing. " +
+    'Reply with JSON only: {"title": "...", "description": "..."}';
+  let prompt = facts;
+  for (let i = 0; i < 2; i++) {
+    const out = parseJsonReply<{ title?: string; description?: string }>(await aiWrite(system, prompt, { maxTokens: 300, temperature: 0.4 }));
+    const t = (out?.title || "").trim();
+    const d = (out?.description || "").trim();
+    if (!t || !d) break;
+    const problems = snippetProblems(t, d, { city, service });
+    if (!problems.length) return { title: t, description: d, ai: true };
+    prompt = `${facts}\n\nYour last answer was:\nTitle: ${t}\nDescription: ${d}\nFix these problems: ${problems.join(" ")}`;
+  }
+  return { ...templateSnippet(b), ai: false };
 }
