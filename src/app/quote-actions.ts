@@ -14,6 +14,7 @@ import type { FormState } from "@/app/auth-actions";
 import type { QuoteSettings } from "@/db/schema";
 import { requireBusiness } from "@/lib/session";
 import { buildQuote } from "@/lib/auto-quote";
+import { cleanOptions, optionTotals, withOption } from "@/lib/quote-options";
 import { canQuote, scopeItems, scopeText } from "@/lib/job-scope";
 import { PAYMENT_PRESETS, cleanItems, cleanPaymentPlan, paymentSchedule, quoteTotals } from "@/lib/quote-math";
 import { acceptQuote, canApproveRevision, nextQuoteNumber, quoteSettings, revisionNumber, repairAcceptedQuote, splitQuoteJob } from "@/lib/quotes";
@@ -226,7 +227,18 @@ export async function customerAcceptQuote(token: string, form: FormData) {
     const p = prefsFrom(form);
     const prefs = "error" in p ? {} : p;
     if (!row.q.revisesJob && Object.keys(prefs).length) await db.update(quotes).set(prefs).where(eq(quotes.id, row.q.id));
-    const jobId = await acceptQuote(row.b, { ...row.q, ...prefs });
+    // Good / Better / Best: the upgrade they picked becomes part of the quote (its line, price and tax) before the job is made.
+    let q = { ...row.q, ...prefs };
+    const pick = Number(form.get("option"));
+    const opt = Number.isInteger(pick) && pick >= 0 ? (row.q.options ?? [])[pick] : undefined;
+    if (opt) {
+      const t = optionTotals(row.q, row.b, opt);
+      const items = withOption(row.q.items, opt);
+      const scope = `${row.q.scope ?? ""}\n\nUpgrade chosen: ${opt.name}${opt.summary ? `: ${opt.summary}` : ""}`.trim();
+      const [u] = await db.update(quotes).set({ ...t, items, scope, chosenOption: pick, updatedAt: new Date() }).where(eq(quotes.id, row.q.id)).returning();
+      q = { ...u, ...prefs };
+    }
+    const jobId = await acceptQuote(row.b, q);
     // A work provider priced it: the job is theirs now.
     if (jobId && !row.q.revisesJob) await awardProvider(row.b, row.q.id, jobId, appBase(await headers()));
   }
@@ -270,6 +282,13 @@ export async function saveQuoteSettings(slug: string, _: FormState, form: FormDa
     validDays: num("validDays", 365),
     terms: String(form.get("terms") ?? "").trim().slice(0, 2000) || undefined,
     autoDraft: form.get("autoDraft") === "on",
+    financing: {
+      on: form.get("financingOn") === "on",
+      apr: num("financingApr", 40),
+      months: num("financingMonths", 240),
+      minTotal: num("financingMin", 1e6),
+      note: String(form.get("financingNote") ?? "").trim().slice(0, 300) || undefined,
+    },
   };
   await db.update(businesses).set({ quoteSettings: s }).where(eq(businesses.id, b.id));
   refresh(slug);
@@ -388,4 +407,18 @@ export async function fixQuoteJob(slug: string, quoteId: string) {
   const jobId = await repairAcceptedQuote(b, q);
   refresh(slug);
   redirect(jobId ? `/b/${slug}/jobs/${jobId}#setup` : `/b/${slug}/quotes/${quoteId}`);
+}
+
+/** Good / Better / Best: the upgrades a customer can choose on this quote. Changing them on an approved quote needs approving again. */
+export async function saveQuoteOptions(slug: string, quoteId: string, _: FormState, form: FormData): Promise<FormState> {
+  const { business: b } = await requireBusiness(slug, "view_financials");
+  const [q] = await db.select().from(quotes).where(and(eq(quotes.id, quoteId), eq(quotes.businessId, b.id)));
+  if (!q) return { error: "Quote not found" };
+  if (q.status !== "draft" && q.status !== "approved") return { error: "This quote was already sent. Copy it to a new quote to change the choices." };
+  const { base, options } = cleanOptions(form);
+  await db.update(quotes).set({ options: options.length ? options : null, baseOptionName: base ?? null, status: "draft", approvedAt: null, approvedById: null, updatedAt: new Date() }).where(eq(quotes.id, q.id));
+  refresh(slug);
+  if (!options.length) return { ok: "Saved: no upgrades, the customer sees one price." };
+  const totals = options.map((o) => `${o.name} ${moneyExact(optionTotals(q, b, o).total)}`).join(", ");
+  return { ok: `Saved. The customer picks ${base || "Standard"} ${moneyExact(q.total)}, ${totals}.${q.status === "approved" ? " It needs approving again." : ""}` };
 }

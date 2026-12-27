@@ -1,4 +1,5 @@
 import { OpenHash } from "@/components/OpenHash";
+import { financingSettings } from "@/lib/quote-options";
 import Link from "next/link";
 import { setRecurringOffered } from "@/app/recurring-actions";
 import { sendTestAlert, setBusinessArchived, updateAlertSettings, updateBusiness, updateReviewSettings, updateTaxSettings } from "@/app/actions";
@@ -55,6 +56,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
   const key = stripeKey(b);
   const hookUrl = `${appBase(await headers())}/api/stripe/webhook/${b.id}`;
   const qs = quoteSettings(b);
+  const fin = financingSettings(b);
   const ms = metaSettings(b);
   const metaToken = await metaUserToken();
   let pages: PageOption[] = [];
@@ -155,6 +157,16 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
             <textarea className="input font-normal" name="materials" rows={Math.max(6, (qs.materials?.length ?? 0) + 1)} defaultValue={(qs.materials ?? []).map((m) => `${m.name} | ${m.unit} | ${m.unitCost}`).join("\n")} />
             <span className="font-normal">Suggested in the quote builder as you type. Clear it to go back to the {b.trade.toLowerCase()} defaults.</span>
           </label>
+          <fieldset className="space-y-2 rounded-lg border border-line p-3 sm:col-span-3" data-financing>
+            <legend className="px-1 text-sm font-semibold">Pay over time (financing)</legend>
+            <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="financingOn" defaultChecked={fin.on} className="mt-1" /> <span>Show customers an estimated monthly payment on quotes (&ldquo;or about $X/month&rdquo;). Only turn this on if you offer financing through a lender.</span></label>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <label className="field">Interest rate (APR %)<input className="input" name="financingApr" type="number" min={0} max={40} step={0.01} defaultValue={fin.apr} /></label>
+              <label className="field">Months<input className="input" name="financingMonths" type="number" min={1} max={240} step={1} defaultValue={fin.months} /></label>
+              <label className="field">Only on quotes over ($)<input className="input" name="financingMin" type="number" min={0} step={100} defaultValue={fin.minTotal} /></label>
+            </div>
+            <label className="field">Fine print shown under the payment<input className="input" name="financingNote" maxLength={300} defaultValue={fin.note} /></label>
+          </fieldset>
           <label className="flex items-start gap-2 text-sm sm:col-span-3"><input type="checkbox" name="autoDraft" defaultChecked={b.quoteSettings?.autoDraft !== false} className="mt-1" data-auto-draft /> <span><b>Draft the quote automatically</b> once a request has enough detail (the job description is marked ready, or a standard job the customer&apos;s answers cover). It waits for an owner or manager to check, approve and send it.</span></label>
           <label className="field sm:col-span-3">Terms (shown at the bottom of every quote)<textarea className="input font-normal" name="terms" rows={3} defaultValue={qs.terms} /></label>
         </ActionForm>

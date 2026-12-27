@@ -923,6 +923,10 @@ export const quotes = pgTable(
     preferredTo: text("preferred_to"), // "16:00"
     preferredDays: text("preferred_days").$type<"weekdays" | "any" | "weekends">(),
     preferredNote: text("preferred_note"),
+    // Good / Better / Best: upgrades the customer can pick when accepting (priced with this quote's margin and tax).
+    options: jsonb("options").$type<QuoteOption[]>(),
+    baseOptionName: text("base_option_name"), // what the quote as built is called next to the upgrades, e.g. "Standard"
+    chosenOption: integer("chosen_option"), // index into options the customer accepted; null = the base quote
     autoDraftedAt: timestamp("auto_drafted_at", { withTimezone: true }), // drafted by Nucleus once the request had enough detail
     createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -950,6 +954,8 @@ export type QuoteItems = {
   other: { description: string; amount: number }[]; // dollars
   travel?: QuoteTravel | null; // getting the crew to the job and back: their time plus the vehicle
 };
+/** An upgrade on a quote: what's added, and the extra cost to you (dollars); the customer sees the full price. */
+export type QuoteOption = { name: string; summary: string; cost: number };
 /** Payments for a quote, each a share of the total incl. tax; the last one is the balance (whatever is left). */
 export type QuotePaymentPlan = { stages: { label: string; percent: number; when: string; invoiceId?: string | null }[]; note?: string };
 export type QuoteSettings = {
@@ -966,6 +972,8 @@ export type QuoteSettings = {
   materials?: { name: string; unit: string; unitCost: number }[];
   validDays?: number;
   terms?: string;
+  // "Pay over time": an estimated monthly payment on customer quotes (only when the business offers financing).
+  financing?: { on?: boolean; apr?: number; months?: number; minTotal?: number; note?: string };
   autoDraft?: boolean; // draft a quote on its own once a request has enough detail (default on); a manager still approves it
 };
 export type Quote = typeof quotes.$inferSelect;

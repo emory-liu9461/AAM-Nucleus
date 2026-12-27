@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, desc, eq, isNotNull } from "drizzle-orm";
+import { monthlyFor, quoteChoices } from "@/lib/quote-options";
 import { db, schema } from "@/db";
 import { customerAcceptQuote, customerDeclineQuote } from "@/app/quote-actions";
 import { DAY_CHOICES, PREF_HOURS } from "@/lib/schedule-confirm";
@@ -54,6 +55,31 @@ export default async function CustomerQuote({ params, searchParams }: { params: 
         .orderBy(schema.workVisuals.createdAt)
         .limit(6)
     : [];
+
+  // Good / Better / Best, pay over time, and why to choose this business (real reviews and past work).
+  const choices = ["draft", "approved", "sent"].includes(q.status) && !q.revisesJob ? quoteChoices(q, b) : [];
+  const monthly = monthlyFor(b, q.total);
+  const site = b.site ?? {};
+  const hidden = new Set(site.reviewImport?.hidden ?? []);
+  const reviews = (site.reviews ?? []).filter((r) => r.text?.trim() && !(r.ext && hidden.has(r.ext)) && (r.rating == null || r.rating >= 4));
+  const rated = reviews.filter((r) => r.rating);
+  const avg = rated.length ? rated.reduce((n, r) => n + (r.rating ?? 0), 0) / rated.length : null;
+  const shown = [...reviews].sort((a, z) => (z.rating ?? 5) - (a.rating ?? 5) || Math.abs(220 - a.text.length) - Math.abs(220 - z.text.length)).slice(0, 3);
+  const pairs = await db
+    .select({ before: schema.projectPhotos.id, after: schema.projectPhotos.pairId, caption: schema.projectPhotos.caption })
+    .from(schema.projectPhotos)
+    .where(and(eq(schema.projectPhotos.businessId, b.id), eq(schema.projectPhotos.kind, "before"), isNotNull(schema.projectPhotos.pairId)))
+    .orderBy(desc(schema.projectPhotos.sortOrder), desc(schema.projectPhotos.createdAt))
+    .limit(2);
+  const trust = [
+    site.yearsInBusiness ? `${site.yearsInBusiness}+ years in business` : null,
+    site.insured ? "Fully insured" : null,
+    site.license ? `Licensed (${site.license})` : null,
+    site.warranty ? `Warranty: ${site.warranty}` : null,
+    site.guaranteeDays ? `${site.guaranteeDays}-day satisfaction guarantee` : null,
+  ].filter(Boolean) as string[];
+  const proof = shown.length > 0 || pairs.length > 0 || trust.length > 0;
+  const perMonth = (t: number) => monthlyFor(b, t);
 
   return (
     <div className="min-h-screen bg-surface">
@@ -119,9 +145,76 @@ export default async function CustomerQuote({ params, searchParams }: { params: 
           </section>
         )}
 
+        {monthly && choices.length === 0 && q.status !== "accepted" && q.status !== "declined" && (
+          <section className="card flex flex-wrap items-baseline justify-between gap-2" data-monthly>
+            <div>
+              <div className="font-semibold">Pay over time</div>
+              <p className="text-xs text-muted">{monthly.note}</p>
+            </div>
+            <div className="text-right"><span className="text-xl font-semibold">about {moneyExact(monthly.amount)}</span><span className="text-sm text-muted">/month</span><div className="text-xs text-muted">{monthly.months} months at {monthly.apr}% APR</div></div>
+          </section>
+        )}
+
+        {teamPreview && choices.length > 0 && (
+          <section className="card space-y-2 text-sm" data-choices-preview>
+            <div className="font-semibold">The customer chooses between</div>
+            {choices.map((c) => <div key={c.index} className="flex justify-between gap-2 rounded-lg border border-line p-2"><span><b>{c.name}</b> · {c.index === -1 ? c.summary : c.summary || c.name}</span><span className="font-semibold">{moneyExact(c.total)}{perMonth(c.total) ? ` · ~${moneyExact(perMonth(c.total)!.amount)}/mo` : ""}</span></div>)}
+          </section>
+        )}
+
+        {proof && q.status !== "declined" && (
+          <section className="card space-y-4" data-quote-proof>
+            <div>
+              <h2 className="font-semibold">Why homeowners choose {b.name}</h2>
+              {avg && <p className="text-sm text-muted"><span className="text-amber-500">{"★".repeat(Math.round(avg))}</span> {avg.toFixed(1)} from {rated.length} review{rated.length === 1 ? "" : "s"}</p>}
+            </div>
+            {trust.length > 0 && (
+              <ul className="flex flex-wrap gap-2 text-xs">{trust.map((t) => <li key={t} className="rounded-full border border-line px-2.5 py-1">✓ {t}</li>)}</ul>
+            )}
+            {shown.length > 0 && (
+              <ul className="space-y-3">
+                {shown.map((r, i) => (
+                  <li key={i} className="rounded-lg bg-bg p-3 text-sm">
+                    {r.rating && <div className="text-amber-500" aria-label={`${r.rating} stars`}>{"★".repeat(Math.round(r.rating))}</div>}
+                    <p>&ldquo;{r.text.length > 320 ? `${r.text.slice(0, 317).trim()}…` : r.text}&rdquo;</p>
+                    <p className="mt-1 text-xs text-muted">{r.name}{r.city ? `, ${r.city}` : ""}{r.ext?.startsWith("google:") ? " · Google" : r.ext?.startsWith("facebook:") ? " · Facebook" : ""}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {pairs.map((p) => (
+              <figure key={p.before} className="space-y-1">
+                <div className="grid grid-cols-2 gap-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/api/public/photos/${p.before}?w=480`} alt="Before" className="aspect-[4/3] w-full rounded-lg object-cover" loading="lazy" />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/api/public/photos/${p.after}?w=480`} alt="After" className="aspect-[4/3] w-full rounded-lg object-cover" loading="lazy" />
+                </div>
+                <figcaption className="grid grid-cols-2 gap-2 text-xs text-muted"><span>Before</span><span>After{p.caption ? ` · ${p.caption}` : ""}</span></figcaption>
+              </figure>
+            ))}
+          </section>
+        )}
+
         {open && !teamPreview && (
           <section className="card space-y-3">
             <form action={customerAcceptQuote.bind(null, token)} className="space-y-3" data-accept-form>
+              {choices.length > 0 && (
+                <fieldset className="space-y-2" data-choices>
+                  <legend className="mb-1 text-sm font-semibold">Choose your option</legend>
+                  {choices.map((c) => (
+                    <label key={c.index} className="flex cursor-pointer items-start gap-3 rounded-lg border-2 border-line p-3 has-[:checked]:border-accent has-[:checked]:bg-accent/5">
+                      <input type="radio" name="option" value={c.index} defaultChecked={c.index === -1} className="mt-1" />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-baseline justify-between gap-2"><span className="font-semibold">{c.name}</span><span className="font-semibold">{moneyExact(c.total)}</span></span>
+                        <span className="block text-sm text-muted">{c.index === -1 ? c.summary : `Everything in ${choices[0].name}, plus: ${c.summary || c.name}`}</span>
+                        {perMonth(c.total) && <span className="block text-xs text-muted">or about {moneyExact(perMonth(c.total)!.amount)}/month</span>}
+                      </span>
+                    </label>
+                  ))}
+                  {monthly && <p className="text-xs text-muted">Monthly amounts are estimates over {monthly.months} months at {monthly.apr}% APR. {monthly.note}</p>}
+                </fieldset>
+              )}
               {!q.revisesJob && (
                 <fieldset className="space-y-2 rounded-lg border border-line p-3" data-prefs>
                   <legend className="px-1 text-sm font-semibold">When would you like the work done?</legend>
@@ -146,7 +239,7 @@ export default async function CustomerQuote({ params, searchParams }: { params: 
                   </label>
                 </fieldset>
               )}
-              <button className="btn w-full py-3 text-base" style={{ background: b.color }}>Accept quote ({moneyExact(q.total)})</button>
+              <button className="btn w-full py-3 text-base" style={{ background: b.color }}>{choices.length ? "Accept my choice" : `Accept quote (${moneyExact(q.total)})`}</button>
             </form>
             <p className="text-center text-xs text-muted">By accepting you agree to the price and terms above.{q.revisesJob ? "" : " We'll send you the planned schedule to confirm."}</p>
             <details className="text-sm">

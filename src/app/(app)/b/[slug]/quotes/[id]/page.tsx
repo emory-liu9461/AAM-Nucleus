@@ -4,6 +4,8 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { saveQuoteOptions } from "@/app/quote-actions";
+import { monthlyFor, quoteChoices } from "@/lib/quote-options";
 import { approveQuote, deleteQuote, invoicePayment, markQuoteSent, reopenQuote, saveQuote, sendQuote, travelEstimate, fixQuoteJob, splitJob, setQuoteAddress } from "@/app/quote-actions";
 import { quotePlace } from "@/lib/quote-check";
 import { ActionForm } from "@/components/ActionForm";
@@ -132,6 +134,45 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
 
       <QuoteProvider slug={b.slug} q={q} row={provider} providers={providerList} base={appBase(await headers())} />
 
+      {(editable || (q.options?.length ?? 0) > 0) && !q.revisesJob && (() => {
+        const choices = quoteChoices(q, b);
+        const opts = q.options ?? [];
+        const fin = (t: number) => monthlyFor(b, t);
+        return (
+          <details className="card group space-y-3" open={opts.length > 0} data-quote-options>
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
+              <span className="card-title mb-0">Options for the customer: Good / Better / Best{opts.length ? ` (${opts.length + 1} choices)` : ""}</span>
+              <span className="text-muted transition-transform group-open:rotate-90" aria-hidden>›</span>
+            </summary>
+            <p className="text-sm text-muted">Offer up to two upgrades next to this quote, so the customer chooses between options instead of yes or no. Enter what each adds and its extra cost to you: it&apos;s priced with this quote&apos;s margin, discount and tax. The one they pick is added to the job.</p>
+            {choices.length > 0 && (
+              <ul className="grid gap-2 sm:grid-cols-3" data-option-prices>
+                {choices.map((c) => (
+                  <li key={c.index} className="rounded-lg border border-line p-2 text-sm">
+                    <div className="font-semibold">{c.name}</div>
+                    <div>{moneyExact(c.total)}{q.taxAmount ? " incl. tax" : ""}</div>
+                    {fin(c.total) && <div className="text-xs text-muted">or about {moneyExact(fin(c.total)!.amount)}/month</div>}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {q.chosenOption != null && opts[q.chosenOption] && <p className="rounded-lg bg-good/10 p-2 text-sm text-good">The customer chose <b>{opts[q.chosenOption].name}</b>.</p>}
+            {editable && (
+              <ActionForm action={saveQuoteOptions.bind(null, b.slug, q.id)} submit="Save options" className="space-y-3">
+                <label className="field sm:w-64">Name for this quote as built<input className="input" name="base" maxLength={60} defaultValue={q.baseOptionName ?? ""} placeholder="Standard" /></label>
+                {[0, 1].map((i) => (
+                  <div key={i} className="grid gap-2 rounded-lg border border-line p-3 sm:grid-cols-[10rem_1fr_9rem]">
+                    <label className="field">Upgrade {i + 1} name<input className="input" name={`name${i}`} maxLength={60} defaultValue={opts[i]?.name ?? ""} placeholder={i ? "Best" : "Better"} /></label>
+                    <label className="field">What it adds<input className="input" name={`summary${i}`} maxLength={300} defaultValue={opts[i]?.summary ?? ""} placeholder={i ? "Premium materials, 10-year warranty" : "Upgraded materials, extra coat"} /></label>
+                    <label className="field">Extra cost to you ($)<input className="input" name={`cost${i}`} type="number" min={0} step={1} defaultValue={opts[i]?.cost ?? ""} /></label>
+                  </div>
+                ))}
+                <p className="text-xs text-muted">Leave a name empty to remove that upgrade. Changing the options on an approved quote sends it back for approval.</p>
+              </ActionForm>
+            )}
+          </details>
+        );
+      })()}
       {/* Review → approve → send */}
       <section className="card space-y-3">
         <ol className="flex flex-wrap gap-2 text-xs">
