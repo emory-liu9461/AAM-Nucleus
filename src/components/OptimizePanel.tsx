@@ -9,8 +9,9 @@ import { auditBusiness, mainService, savedSuggestions, siteAddress, type Channel
 import { publicSite } from "@/lib/site-defaults";
 import { metaConnected } from "@/lib/meta";
 import { aiProvider } from "@/lib/ai-provider";
-import { draftReply, fillSeo, makeSnippet, postReviewReply, refreshSuggestions, saveSeo, updateFacebookPage } from "@/app/optimize-actions";
+import { draftReply, makeSnippet, postReviewReply, refreshSuggestions, saveSeo, updateFacebookPage } from "@/app/optimize-actions";
 import { SnippetEditor } from "./SnippetEditor";
+import { SeoFillCard } from "./MarketingPanels";
 
 const tone = (n: number) => (n >= 80 ? "text-good" : n >= 50 ? "text-amber-600 dark:text-amber-400" : "text-bad");
 
@@ -83,12 +84,7 @@ export async function OptimizePanel({ b }: { b: Business }) {
         )}
       </section>
 
-      <Channel a={audit[0]} top={audit[0].score < 100 && (
-        <div className="rounded-lg border border-accent/30 bg-accent/5 p-3 text-sm" data-fill-seo>
-          <p className="mb-2">Nucleus can write most of these for you: main city, service areas, service descriptions, about text, hours, photo captions, title and Google snippet. It only fills empty or too-short fields and never makes up reviews or an address.</p>
-          <ActionForm action={fillSeo.bind(null, b.slug)} submit="✨ Fill in everything I can" pendingText="Writing… (up to a minute)" confirm="Fill in the empty Website SEO items now? Your website updates within a minute; you can edit anything afterwards under Website content."><span /></ActionForm>
-        </div>
-      )}>
+      <Channel a={audit[0]} top={audit[0].score < 100 && <SeoFillCard b={b} />}>
         <div id="seo" className="space-y-2 border-t border-line pt-3">
           <h3 className="font-medium">Home page title and Google snippet</h3>
           <ActionForm action={saveSeo.bind(null, b.slug)} submit="Save to website" className="space-y-2">

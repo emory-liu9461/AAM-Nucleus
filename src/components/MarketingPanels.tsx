@@ -4,7 +4,8 @@ import { desc, eq } from "drizzle-orm";
 import { money } from "@/lib/format";
 import { SPEND_SOURCES } from "@/lib/metrics";
 import { weeklyReviews } from "@/lib/weekly-review";
-import { addSpend, deleteSpend, runReviewNow, setWeeklyReview } from "@/app/optimize-actions";
+import { addSpend, deleteSpend, fillSeo, runReviewNow, setWeeklyReview } from "@/app/optimize-actions";
+import { auditBusiness } from "@/lib/optimize";
 import { ActionForm } from "./ActionForm";
 import { sourceName } from "./BizInsights";
 
@@ -96,6 +97,30 @@ export async function SpendCard({ b }: { b: Business }) {
             ))}
           </tbody>
         </table>
+      )}
+    </section>
+  );
+}
+
+/** Website SEO score, what's missing, and the "fill in everything I can" button. */
+export async function SeoFillCard({ b, compact = false }: { b: Business; compact?: boolean }) {
+  const audit = (await auditBusiness(b)).find((a) => a.key === "website");
+  if (!audit) return null;
+  const missing = audit.checks.filter((c) => c.ok === false);
+  return (
+    <section className={compact ? "card space-y-2 text-sm" : "rounded-lg border border-accent/30 bg-accent/5 p-3 text-sm"} data-fill-seo>
+      {compact && (
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="font-semibold">Website SEO</h2>
+          <span className={`text-lg font-bold ${audit.score >= 80 ? "text-good" : audit.score >= 50 ? "text-accent" : "text-bad"}`}>{audit.score}/100</span>
+        </div>
+      )}
+      {compact && missing.length > 0 && <p className="text-muted">Missing: {missing.map((c) => c.label.split(":")[0]).join(" · ")}</p>}
+      {missing.length === 0 ? <p className="text-good">✓ Everything Nucleus can check is done.</p> : (
+        <>
+          <p>Nucleus can write most of these for you: main city, service areas, service descriptions, about text, hours, photo captions, title and Google snippet, all to Google&apos;s limits. It only fills empty or too-short fields and never makes up reviews or an address.</p>
+          <ActionForm action={fillSeo.bind(null, b.slug)} submit="✨ Fill in everything I can" pendingText="Writing… (up to a minute)" confirm="Fill in the empty Website SEO items now? Your website updates within a minute; you can edit anything afterwards."><span /></ActionForm>
+        </>
       )}
     </section>
   );

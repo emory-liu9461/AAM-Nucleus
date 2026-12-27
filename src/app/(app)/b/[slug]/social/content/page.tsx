@@ -5,6 +5,11 @@ import { requireBusinessPage } from "@/lib/session";
 import { BRAND_LOGOS, SECTION_LABELS, SITE_THEMES, logoFor, logoUrl, presetWarranty, previewLink, publicSite, themeForTrade, toLines } from "@/lib/site-defaults";
 import type { SiteSectionKey } from "@/db/schema";
 import { websiteBaseUrl } from "@/lib/app-settings";
+import { SeoFillCard } from "@/components/MarketingPanels";
+import { createHash } from "node:crypto";
+
+/** Changes when the saved content changes, so the form shows text written by autofill. */
+const siteKey = (s: unknown) => createHash("sha1").update(JSON.stringify(s ?? {})).digest("hex").slice(0, 12);
 
 export default async function SiteContentPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -28,6 +33,8 @@ export default async function SiteContentPage({ params }: { params: Promise<{ sl
         </div>
       </div>
 
+      <SeoFillCard b={b} compact />
+
       {previewBase ? (
         <section className="card p-0">
           <div className="flex items-center justify-between px-4 pt-3 text-sm">
@@ -42,7 +49,7 @@ export default async function SiteContentPage({ params }: { params: Promise<{ sl
         </p>
       )}
 
-      <ActionForm action={updateSiteContent.bind(null, b.slug)} submit="Save website content" className="space-y-5">
+      <ActionForm key={siteKey(b.site)} action={updateSiteContent.bind(null, b.slug)} submit="Save website content" className="space-y-5">
         <Card title="Domain">
           <label className="field sm:col-span-2">Website domain
             <input className="input" name="domain" defaultValue={b.domain ?? ""} placeholder="yourcompany.com" />
