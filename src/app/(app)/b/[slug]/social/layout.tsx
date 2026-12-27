@@ -9,6 +9,7 @@ const SUB: [string, string, Permission][] = [
   ["/photos", "Project photos", "manage_business"],
   ["/posts", "Posts", "manage_social"],
   ["/marketing", "Marketing", "manage_business"],
+  ["/prospects", "Prospects", "manage_business"],
   ["/connections", "Connections", "manage_business"],
   ["/assistant", "AI assistant", "manage_business"],
 ];

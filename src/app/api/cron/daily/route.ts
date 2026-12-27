@@ -18,6 +18,7 @@ import { photoCleanupDaily } from "@/lib/photo-archive";
 import { localDay } from "@/lib/calendar";
 import { unconfirmedVisitsSoon } from "@/lib/contact-check";
 import { runRecurringDaily } from "@/lib/recurring";
+import { buildProspectListsAll } from "@/lib/prospects";
 
 /* Daily jobs (Vercel Cron, see vercel.json): social stats sync, review reminders and customer "see you tomorrow" reminders. */
 export const maxDuration = 300;
@@ -41,6 +42,8 @@ export async function GET(req: Request) {
   // Marketing autopilot: post drafts, reviews, referral reminders, quote follow-ups, win-backs, monthly summary.
   const marketing = await runMarketingAll(appBase(req.headers)).catch((e) => ({ error: String(e) }));
   const weeklyReview = await runWeeklyReviews().catch((e) => ({ error: String(e) }));
+  // Today's cold email / call list for businesses that turned it on.
+  const prospects = await buildProspectListsAll().catch((e) => ({ error: String(e) }));
   // Weekly post planner (Claude + Buffer) for businesses that switched it on.
   const planner = await planWeeksDue().catch((e) => ({ error: String(e) }));
   // Job intake catch-up: new customer messages on early requests read into their draft job descriptions.
@@ -61,5 +64,5 @@ export async function GET(req: Request) {
   const photos = await photoCleanupDaily(localDay(new Date(), "America/Toronto")).catch((e) => ({ error: String(e) }));
   // Site visits in the next day and a half whose customer hasn't confirmed the request (anti-prank).
   const unconfirmed = await unconfirmedVisitsSoon().catch((e) => String(e));
-  return Response.json({ ok: true, unconfirmed, recurring, social, reviews, customerReminders, jobsStarted, startedMessages, socialPosts, siteReviews, marketing, weeklyReview, planner, intake, autoQuotes, photos });
+  return Response.json({ ok: true, unconfirmed, recurring, social, reviews, customerReminders, jobsStarted, startedMessages, socialPosts, siteReviews, marketing, weeklyReview, prospects, planner, intake, autoQuotes, photos });
 }

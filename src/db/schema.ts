@@ -4,6 +4,7 @@ import {
   uuid,
   text,
   integer,
+  real,
   boolean,
   numeric,
   timestamp,
@@ -279,6 +280,7 @@ export const businesses = pgTable("businesses", {
   paymentSettings: jsonb("payment_settings").$type<PaymentSettings>(),
   // Marketing autopilot: which automations run, and their messages.
   marketingSettings: jsonb("marketing_settings").$type<MarketingSettings>(),
+  outreachSettings: jsonb("outreach_settings").$type<OutreachSettings>(),
   // Buffer (social scheduling) account this business sends posts to, and the weekly Claude post planner.
   bufferSettings: jsonb("buffer_settings").$type<BufferSettings>(),
   // Sales tax added to invoices (e.g. "HST", "13").
@@ -1660,3 +1662,49 @@ export const providerPayouts = pgTable(
   (t) => [index("provider_payouts_job_idx").on(t.providerJobId)],
 );
 export type ProviderPayout = typeof providerPayouts.$inferSelect;
+
+/** Daily prospect list (cold outreach to businesses): what to look for and where. */
+export type OutreachSettings = {
+  enabled?: boolean;
+  kinds?: string[]; // what to search for, e.g. "property management company"
+  cities?: string[]; // where (defaults to the website's service areas)
+  perDay?: number; // new prospects a day (default 12)
+  cursor?: number; // rotates through kind × city
+  senderName?: string; // who signs the emails
+};
+
+/** A business that might hire us, found by the daily scan (Google Places + their own website). */
+export const prospects = pgTable(
+  "prospects",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    businessId: uuid("business_id").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+    placeId: text("place_id").notNull(),
+    name: text("name").notNull(),
+    kind: text("kind").notNull(), // the search that found them ("property management company")
+    category: text("category"), // Google's category
+    phone: text("phone"),
+    website: text("website"),
+    email: text("email"),
+    emailSource: text("email_source"), // the page on their own website where the address is published (CASL proof)
+    address: text("address"),
+    city: text("city"),
+    rating: real("rating"),
+    reviews: integer("reviews"),
+    score: integer("score").notNull().default(0),
+    why: text("why"),
+    emailSubject: text("email_subject"),
+    emailBody: text("email_body"),
+    callOpener: text("call_opener"),
+    status: text("status").$type<"new" | "emailed" | "called" | "follow_up" | "interested" | "not_interested" | "do_not_contact" | "converted">().notNull().default("new"),
+    listDay: text("list_day").notNull(), // YYYY-MM-DD the list it's on
+    notes: text("notes"),
+    contactedAt: timestamp("contacted_at", { withTimezone: true }),
+    followUpOn: text("follow_up_on"),
+    contactId: uuid("contact_id").references(() => contacts.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("prospects_place_idx").on(t.businessId, t.placeId), index("prospects_day_idx").on(t.businessId, t.listDay)],
+);
+export type Prospect = typeof prospects.$inferSelect;
