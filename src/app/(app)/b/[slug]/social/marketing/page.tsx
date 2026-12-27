@@ -1,3 +1,4 @@
+import { OpenHash } from "@/components/OpenHash";
 import { setRecurringOffered } from "@/app/recurring-actions";
 import { sendTestAlert, setBusinessArchived, updateAlertSettings, updateBusiness, updateReviewSettings, updateTaxSettings } from "@/app/actions";
 import { updateReferralSettings } from "@/app/referral-actions";
@@ -76,13 +77,14 @@ export default async function SocialMarketingPage({ params }: { params: Promise<
 
   return (
     <div className="max-w-2xl space-y-6">
+      <OpenHash />
       <div>
         <h1 className="text-xl font-semibold">Marketing</h1>
         <p className="text-sm text-muted">Review requests, referral rewards and the marketing autopilot: automatic ways to bring in more work. Nothing goes to customers until you switch it on.</p>
       </div>
-      <section className="card space-y-3" id="reviews">
+      <details className="card group space-y-3" id="reviews" data-fold>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><span className="card-title mb-0">Review requests</span><span className="text-muted transition-transform group-open:rotate-90" aria-hidden>›</span></summary>
         <div>
-          <div className="card-title mb-1">Review requests</div>
           <p className="text-sm text-muted">When a job is marked <strong>Completed</strong>, the completed message asks the customer for a review. With review links, it takes them to Google and/or Facebook (with both, they pick one); without any, they rate you (1–5 stars and a comment) on your own review page, and you get an alert with what they said. Turn on the separate request below to send it on its own (with one reminder) when the completed message is off. You can also send one from any completed job.</p>
         </div>
         <ActionForm action={updateReviewSettings.bind(null, b.slug)} submit="Save review requests" className="grid gap-3">
@@ -108,7 +110,7 @@ export default async function SocialMarketingPage({ params }: { params: Promise<
             <span className="font-normal">Texts end with &ldquo;Reply STOP to opt out.&rdquo; Customers who opted out aren&apos;t texted.</span>
           </label>
         </ActionForm>
-      </section>
+      </details>
 
       {toAsk > 0 && (
         <section className="card space-y-2 border-accent/50" data-review-catchup={toAsk}>
@@ -118,9 +120,9 @@ export default async function SocialMarketingPage({ params }: { params: Promise<
         </section>
       )}
 
-      <section className="card space-y-3" id="referrals">
+      <details className="card group space-y-3" id="referrals" data-fold>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><span className="card-title mb-0">Referral rewards</span><span className="text-muted transition-transform group-open:rotate-90" aria-hidden>›</span></summary>
         <div>
-          <div className="card-title mb-1">Referral rewards</div>
           <p className="text-sm text-muted">Each customer gets their own link to your quote request form (it&apos;s in the job completed message and on their customer page). When someone they refer becomes a job, they&apos;re thanked by text and email and get the discount on their next job: it comes off their next quote automatically and is used when they accept it. You can also mark who referred a request on the request&apos;s page.</p>
           {!b.formEnabled && <p className="mt-1 text-sm text-bad">The quote request form is off (Website), so referral links won&apos;t work until it&apos;s on.</p>}
         </div>
@@ -134,11 +136,11 @@ export default async function SocialMarketingPage({ params }: { params: Promise<
             <textarea className="input" name="message" rows={3} maxLength={400} defaultValue={b.referralSettings?.message ?? ""} placeholder={DEFAULT_REFERRAL_MESSAGE} />
           </label>
         </ActionForm>
-      </section>
+      </details>
 
-      <section className="card space-y-3" id="marketing">
+      <details className="card group space-y-3" id="marketing" data-fold>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><span className="card-title mb-0">Marketing autopilot</span><span className="text-muted transition-transform group-open:rotate-90" aria-hidden>›</span></summary>
         <div>
-          <div className="card-title mb-1">Marketing autopilot</div>
           <p className="text-sm text-muted">Runs once a day. Posts are only drafted: nothing goes on Facebook or Instagram until you approve it under Posts. Messages to customers are off until you tick them, and only follow up on jobs, quotes and reviews from after you turn this on. Offers go by text, which ends with &ldquo;Reply STOP to opt out&rdquo;; customers who opted out aren&apos;t texted. Alerts go to your alert list (Alerts above).</p>
         </div>
         <ActionForm action={saveMarketingSettings.bind(null, b.slug)} submit="Save marketing autopilot" className="space-y-3">
@@ -171,7 +173,7 @@ export default async function SocialMarketingPage({ params }: { params: Promise<
             </div>
           </details>
         </ActionForm>
-      </section>
+      </details>
     </div>
   );
 }

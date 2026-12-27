@@ -1,4 +1,5 @@
 import { toggleItem } from "@/app/checklist-actions";
+import { fieldRunningLate } from "@/app/field-actions";
 import Link from "next/link";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -220,9 +221,14 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
             <a className="btn-ghost" href="#checklist">📷 Sign off with a photo</a>
           </div>
           {c.phone && !viewer && (
+            <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
             <ActionForm action={fieldOnTheWay.bind(null, id)} submit="🚗 I'm on my way" pendingText="Sending…" className="flex flex-wrap items-end gap-2">
               <label className="field w-32">Arriving in (min)<input className="input" type="number" name="eta" min={1} max={300} placeholder="20" /></label>
             </ActionForm>
+            <ActionForm action={fieldRunningLate.bind(null, id)} submit="⏰ Running late" pendingText="Sending…" buttonClassName="btn-ghost" className="flex flex-wrap items-end gap-2">
+              <label className="field w-32">How late<select className="input" name="late" defaultValue="30"><option value="15">15 min</option><option value="30">30 min</option><option value="45">45 min</option><option value="60">1 hour</option><option value="120">2 hours</option></select></label>
+            </ActionForm>
+            </div>
           )}
         </section>
       )}
@@ -360,9 +366,14 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
           </div>
         )}
         {c.phone && !simple && (
-          <ActionForm action={fieldOnTheWay.bind(null, id)} submit="I'm on my way" pendingText="Sending…" className="flex flex-wrap items-end gap-2 border-t border-line pt-3">
+          <div className="flex flex-wrap items-end gap-x-4 gap-y-2 border-t border-line pt-3">
+          <ActionForm action={fieldOnTheWay.bind(null, id)} submit="I'm on my way" pendingText="Sending…" className="flex flex-wrap items-end gap-2">
             <label className="field w-36">Arriving in (min)<input className="input" type="number" name="eta" min={1} max={300} placeholder="20" /></label>
           </ActionForm>
+          <ActionForm action={fieldRunningLate.bind(null, id)} submit="⏰ Running late" pendingText="Sending…" buttonClassName="btn-ghost" className="flex flex-wrap items-end gap-2">
+            <label className="field w-32">How late<select className="input" name="late" defaultValue="30"><option value="15">15 min</option><option value="30">30 min</option><option value="45">45 min</option><option value="60">1 hour</option><option value="120">2 hours</option></select></label>
+          </ActionForm>
+          </div>
         )}
       </section>
 

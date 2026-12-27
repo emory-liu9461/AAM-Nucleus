@@ -1,3 +1,4 @@
+import { OpenHash } from "@/components/OpenHash";
 import Link from "next/link";
 import { setRecurringOffered } from "@/app/recurring-actions";
 import { sendTestAlert, setBusinessArchived, updateAlertSettings, updateBusiness, updateReviewSettings, updateTaxSettings } from "@/app/actions";
@@ -71,6 +72,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
 
   return (
     <div className="max-w-2xl space-y-6">
+      <OpenHash />
       <p className="rounded-lg border border-line bg-bg p-3 text-sm text-muted" data-moved>
         Looking for something? Review requests, referral rewards and the marketing autopilot are under{" "}
         <Link className="text-accent hover:underline" href={`/b/${b.slug}/social/marketing`}>Social → Marketing</Link>; Facebook, Instagram, Google and Buffer under{" "}
@@ -84,9 +86,9 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
         <BusinessFields business={b} />
       </ActionForm>
 
-      <section className="card space-y-3">
+      <details className="card group space-y-3" data-fold>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><span className="card-title mb-0">Alerts</span><span className="text-muted transition-transform group-open:rotate-90" aria-hidden>›</span></summary>
         <div>
-          <div className="card-title mb-1">Alerts</div>
           <p className="text-sm text-muted">Get a text and an email the moment something needs you. Answering a new lead within minutes is one of the biggest factors in winning the job.</p>
         </div>
         <ActionForm action={updateAlertSettings.bind(null, b.slug)} submit="Save alerts" className="grid gap-3 sm:grid-cols-2">
@@ -105,33 +107,33 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
           </fieldset>
         </ActionForm>
         <ActionForm action={sendTestAlert.bind(null, b.slug)} submit="Send test alert" pendingText="Sending…" className="flex flex-wrap items-center gap-2"><span /></ActionForm>
-      </section>
+      </details>
 
-      <section className="card space-y-3" id="recurring-setting">
+      <details className="card group space-y-3" id="recurring-setting" data-fold>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><span className="card-title mb-0">Recurring service</span><span className="text-muted transition-transform group-open:rotate-90" aria-hidden>›</span></summary>
         <div>
-          <div className="card-title mb-1">Recurring service</div>
           <p className="text-sm text-muted">For work that repeats: weekly or bi-weekly cleaning, lawn care, pool service. When on, each job gets a <strong>Recurring service</strong> box: pick how often, the time and the price per visit, and Nucleus keeps the next 8 weeks on the schedule, sends the crew their visits, and invoices after each visit or monthly. The website chat also tells customers you offer regular service.</p>
         </div>
         <ActionForm action={setRecurringOffered.bind(null, b.slug)} submit="Save">
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="recurring" defaultChecked={Boolean(b.workflowSettings?.recurring)} data-recurring-toggle /> This business offers recurring service (weekly, every 2 weeks or every 4 weeks)</label>
         </ActionForm>
-      </section>
+      </details>
 
 
-      <section className="card space-y-3" id="walkthrough">
+      <details className="card group space-y-3" id="walkthrough" data-fold>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><span className="card-title mb-0">Walkthrough and job description</span><span className="text-muted transition-transform group-open:rotate-90" aria-hidden>›</span></summary>
         <div>
-          <div className="card-title mb-1">Walkthrough and job description</div>
           <p className="text-sm text-muted">What whoever walks the job (you, a worker or a third-party provider) asks and measures in each area, before quoting. Measurements marked &ldquo;Quote line&rdquo; become quote lines: labour hours and materials from your rates per unit, scaled by adjusters on condition answers (&ldquo;Major repairs ×1.4&rdquo;). Hours are priced at your cost per worker-hour and your margin is added, as on any quote. Questions marked &ldquo;Ask the customer up front&rdquo; are also on your quote form and asked by the AI assistant (website chat, texts, Facebook and Instagram); their answers, and what they say in messages and voicemails, start the job description before anyone visits.{!b.walkSetup?.templates && <> Starting from the {b.trade.toLowerCase()} presets: the rates are rough starting estimates, so set your own.</>}</p>
         </div>
         <ActionForm action={saveWalkSetup.bind(null, b.slug)} submit="Save walkthrough" className="grid gap-3">
           <WalkSetupEditor initial={walk} kinds={WALK_KINDS} />
           {b.walkSetup && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="reset" /> Go back to the {b.trade.toLowerCase()} presets</label>}
         </ActionForm>
-      </section>
+      </details>
 
-      <section className="card space-y-3" id="quotes">
+      <details className="card group space-y-3" id="quotes" data-fold>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><span className="card-title mb-0">Quotes</span><span className="text-muted transition-transform group-open:rotate-90" aria-hidden>›</span></summary>
         <div>
-          <div className="card-title mb-1">Quotes</div>
           <p className="text-sm text-muted">Defaults for new quotes (on each lead). An owner or manager approves every quote before it goes to the customer.</p>
         </div>
         <ActionForm action={saveQuoteSettings.bind(null, b.slug)} submit="Save quote defaults" className="grid gap-3 sm:grid-cols-3">
@@ -155,12 +157,12 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
           </label>
           <label className="field sm:col-span-3">Terms (shown at the bottom of every quote)<textarea className="input font-normal" name="terms" rows={3} defaultValue={qs.terms} /></label>
         </ActionForm>
-      </section>
+      </details>
 
 
-      <section className="card space-y-3" id="payments">
+      <details className="card group space-y-3" id="payments" data-fold>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><span className="card-title mb-0">Payments and payment instructions</span><span className="text-muted transition-transform group-open:rotate-90" aria-hidden>›</span></summary>
         <div>
-          <div className="card-title mb-1">Payments and payment instructions</div>
           <p className="text-sm text-muted">Every invoice gets a payment page for the customer. Connect this business&apos;s own Stripe account to take cards (money goes straight to that account, minus Stripe&apos;s fee), and add e-Transfer details.</p>
         </div>
         <div className={`rounded-lg p-3 text-sm ${key ? "bg-good/10" : "bg-bg"}`}>
@@ -195,11 +197,11 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
             <textarea className="input min-h-20" name="instructions" defaultValue={ps.instructions ?? ""} placeholder="Payment is due by the date on the invoice. Questions? Call or text us anytime." />
           </label>
         </ActionForm>
-      </section>
+      </details>
 
-      <section className="card space-y-3">
+      <details className="card group space-y-3" data-fold>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><span className="card-title mb-0">Sales tax</span><span className="text-muted transition-transform group-open:rotate-90" aria-hidden>›</span></summary>
         <div>
-          <div className="card-title mb-1">Sales tax</div>
           <p className="text-sm text-muted">Added to new invoices. Amounts are shown in Canadian dollars. Confirm the right tax for your work with your accountant.</p>
         </div>
         <ActionForm action={updateTaxSettings.bind(null, b.slug)} submit="Save tax" className="grid gap-3 sm:grid-cols-3">
@@ -212,7 +214,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
           <label className="field">Tax name (custom)<input className="input" name="taxLabel" defaultValue={b.taxLabel ?? ""} placeholder="HST" /></label>
           <label className="field">Rate % (custom)<input className="input" name="taxRate" inputMode="decimal" defaultValue={b.taxRate ?? ""} placeholder="13" /></label>
         </ActionForm>
-      </section>
+      </details>
 
       <div className="card">
         <div className="card-title">{b.archived ? "Restore business" : "Archive business"}</div>

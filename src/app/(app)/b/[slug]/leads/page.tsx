@@ -70,15 +70,6 @@ export default async function LeadsPage({ params, searchParams }: { params: Prom
 
   return (
     <div className="space-y-5">
-      {money_ && (
-        <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <div className="card"><div className="text-xs text-muted">Potential revenue (open leads)</div><div className="mt-1 text-xl font-semibold">{money(pipe.revenue)}</div><div className="text-xs text-muted">{pipe.tax ? `${money(pipe.revenue + pipe.tax)} incl. tax · ` : ""}{pipe.quoted} quoted, {pipe.estimated} estimated</div></div>
-          <div className="card"><div className="text-xs text-muted">Estimated cost</div><div className="mt-1 text-xl font-semibold">{money(pipe.cost)}</div><div className="text-xs text-muted">from quotes (labour, materials, other)</div></div>
-          <div className="card"><div className="text-xs text-muted">Potential profit</div><div className={`mt-1 text-xl font-semibold ${pipe.quotedRevenue - pipe.cost < 0 ? "text-bad" : "text-good"}`}>{money(pipe.quotedRevenue - pipe.cost)}</div><div className="text-xs text-muted">{pipe.quotedRevenue ? `${Math.round(((pipe.quotedRevenue - pipe.cost) / pipe.quotedRevenue) * 100)}% margin on quoted leads` : "on quoted leads"}</div></div>
-          <div className="card"><div className="text-xs text-muted">Quotes waiting</div><div className="mt-1 text-xl font-semibold">{pipe.toApprove} to approve · {pipe.sent} sent</div><div className="text-xs text-muted">{pipe.sentValue ? `${money(pipe.sentValue)} out with customers` : "nothing out with customers"}</div></div>
-        </section>
-      )}
-
       <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {OPEN.map((s) => {
           const t = stageTotals.find((x) => x.stage === s);
@@ -91,6 +82,19 @@ export default async function LeadsPage({ params, searchParams }: { params: Prom
           );
         })}
       </section>
+
+      {money_ && (
+        <details data-lead-money>
+          <summary className="cursor-pointer text-sm font-medium text-accent">Pipeline money: revenue, cost, profit, quotes waiting</summary>
+        <section className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="card"><div className="text-xs text-muted">Potential revenue (open leads)</div><div className="mt-1 text-xl font-semibold">{money(pipe.revenue)}</div><div className="text-xs text-muted">{pipe.tax ? `${money(pipe.revenue + pipe.tax)} incl. tax · ` : ""}{pipe.quoted} quoted, {pipe.estimated} estimated</div></div>
+          <div className="card"><div className="text-xs text-muted">Estimated cost</div><div className="mt-1 text-xl font-semibold">{money(pipe.cost)}</div><div className="text-xs text-muted">from quotes (labour, materials, other)</div></div>
+          <div className="card"><div className="text-xs text-muted">Potential profit</div><div className={`mt-1 text-xl font-semibold ${pipe.quotedRevenue - pipe.cost < 0 ? "text-bad" : "text-good"}`}>{money(pipe.quotedRevenue - pipe.cost)}</div><div className="text-xs text-muted">{pipe.quotedRevenue ? `${Math.round(((pipe.quotedRevenue - pipe.cost) / pipe.quotedRevenue) * 100)}% margin on quoted leads` : "on quoted leads"}</div></div>
+          <div className="card"><div className="text-xs text-muted">Quotes waiting</div><div className="mt-1 text-xl font-semibold">{pipe.toApprove} to approve · {pipe.sent} sent</div><div className="text-xs text-muted">{pipe.sentValue ? `${money(pipe.sentValue)} out with customers` : "nothing out with customers"}</div></div>
+        </section>
+        </details>
+      )}
+
 
       {numberOnly > 0 && (
         <section className="card flex flex-wrap items-center justify-between gap-3 border-amber-400/50 bg-amber-500/5">
@@ -134,14 +138,14 @@ export default async function LeadsPage({ params, searchParams }: { params: Prom
       <section className="card overflow-x-auto p-0">
         <table className="tbl">
           <thead>
-            <tr><th>Customer</th><th>Project</th><th>Source</th><th className="text-right">Value</th><th>Created</th><th>Added by</th><th>Stage</th></tr>
+            <tr><th>Customer</th><th>Project</th><th>Source</th><th className="text-right">Value</th><th>Created</th><th>Stage</th></tr>
           </thead>
           <tbody>
-            {rows.length === 0 && <tr><td colSpan={7} className="py-8 text-center text-muted">No leads here.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={6} className="py-8 text-center text-muted">No leads here.</td></tr>}
             {groups.map(([title, list]) => [
               title && (
                 <tr key={title}>
-                  <td colSpan={7} className={`bg-bg text-xs font-semibold uppercase tracking-wide ${title.includes("not") && list.length ? "text-accent" : "text-muted"}`}>
+                  <td colSpan={6} className={`bg-bg text-xs font-semibold uppercase tracking-wide ${title.includes("not") && list.length ? "text-accent" : "text-muted"}`}>
                     {title} · {list.length}{title.includes("not") && list.length ? " (texts, emails, forms or calls waiting for your reply)" : ""}
                   </td>
                 </tr>
@@ -162,8 +166,7 @@ export default async function LeadsPage({ params, searchParams }: { params: Prom
                   )}
                 </td>
                 <td className="text-right">{money(lead.estimatedValue)}</td>
-                <td className="text-muted">{fmtDate(lead.createdAt)}</td>
-                <td className="text-muted">{addedBy ?? (lead.attribution ? "Website form" : "—")}</td>
+                <td className="text-muted" title={addedBy ? `Added by ${addedBy}` : lead.attribution ? "From the website form" : undefined}>{fmtDate(lead.createdAt)}</td>
                 <td>
                   <form action={setLeadStage.bind(null, b.slug, lead.id)} className="flex items-center gap-1">
                     <select name="stage" defaultValue={lead.stage} className="input w-auto py-1 text-xs">

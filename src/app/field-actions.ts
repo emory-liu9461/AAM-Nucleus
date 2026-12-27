@@ -70,6 +70,20 @@ export async function fieldOnTheWay(id: string, _: FormState, form: FormData): P
   return "error" in r && r.error ? { error: r.error } : { ok: "The customer was texted that you're on the way." };
 }
 
+/** Running behind: a quick heads-up text, so the customer isn't left waiting and wondering. */
+export async function fieldRunningLate(id: string, _: FormState, form: FormData): Promise<FormState> {
+  const { business: b, user, lead, contact: c } = await fieldWork(id);
+  const mins = Math.min(240, Math.max(5, Math.round(Number(form.get("late")) || 30)));
+  const phone = toE164(c.phone);
+  if (!phone) return { error: "This customer has no valid phone number." };
+  if (c.smsOptOut) return { error: "This customer opted out of texts. Call them instead." };
+  const body = `Hi ${greetName(c)}, this is ${user.name.split(" ")[0]} from ${b.name}. Sorry, we're running about ${mins} minutes behind today. We'll be there as soon as we can.`;
+  const conv = await smsConversation(b, phone, c, lead?.id ?? null);
+  const r = await sendBusinessSms(b, phone, body, { conversationId: conv.id, contactId: c.id, author: "staff", sentById: user.id, leadId: lead?.id ?? null });
+  revalidatePath(`/field/${id}`);
+  return "error" in r && r.error ? { error: r.error } : { ok: `The customer was texted that you're about ${mins} minutes behind.` };
+}
+
 /** Show or hide an AI preview on the customer's quote. */
 export async function setVisualOnQuote(id: string, on: boolean) {
   const s = await requireSession();

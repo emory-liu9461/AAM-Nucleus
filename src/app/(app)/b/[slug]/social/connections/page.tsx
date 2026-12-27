@@ -1,3 +1,4 @@
+import { OpenHash } from "@/components/OpenHash";
 import { setRecurringOffered } from "@/app/recurring-actions";
 import { sendTestAlert, setBusinessArchived, updateAlertSettings, updateBusiness, updateReviewSettings, updateTaxSettings } from "@/app/actions";
 import { updateReferralSettings } from "@/app/referral-actions";
@@ -85,6 +86,7 @@ export default async function SocialConnectionsPage({ params, searchParams }: { 
 
   return (
     <div className="max-w-3xl space-y-6">
+      <OpenHash />
       <div>
         <h1 className="text-xl font-semibold">Connections</h1>
         <p className="text-sm text-muted">Link this business&apos;s Facebook, Instagram, Google Business Profile, YouTube and Buffer. Stats, reviews and messages from them show up across Nucleus.</p>
@@ -92,9 +94,9 @@ export default async function SocialConnectionsPage({ params, searchParams }: { 
       {flash.connected && <div className="card border-good/40 text-sm">Connected {flash.connected === "meta" ? "Facebook" : flash.connected === "google" ? "Google Business Profile" : flash.connected}.{flash.choose && " You manage more than one, so check the one being tracked below."}</div>}
       {flash.error && <div className="card border-bad/40 text-sm text-bad">Couldn&apos;t connect: {flash.error}</div>}
 
-      <section className="card space-y-3" id="meta">
+      <details className="card group space-y-3" id="meta" data-fold>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><span className="card-title mb-0">Facebook &amp; Instagram</span><span className="text-muted transition-transform group-open:rotate-90" aria-hidden>›</span></summary>
         <div>
-          <div className="card-title mb-1">Facebook &amp; Instagram</div>
           <p className="text-sm text-muted">Publish from Social posts straight to this business&apos;s Facebook Page and Instagram, and get their Messenger and Instagram messages in Messages.</p>
         </div>
         {ms.pageId ? (
@@ -142,11 +144,11 @@ export default async function SocialConnectionsPage({ params, searchParams }: { 
             </details>
           </>
         )}
-      </section>
+      </details>
 
-      <section className="card space-y-3" id="buffer">
+      <details className="card group space-y-3" id="buffer" data-fold>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><span className="card-title mb-0">Buffer and the weekly post planner</span><span className="text-muted transition-transform group-open:rotate-90" aria-hidden>›</span></summary>
         <div>
-          <div className="card-title mb-1">Buffer and the weekly post planner</div>
           <p className="text-sm text-muted">Send approved posts to your <a className="text-accent hover:underline" href="https://buffer.com" target="_blank" rel="noreferrer">Buffer</a> queue (Facebook, Instagram, TikTok, Google Business and more, at Buffer&apos;s best times). Once a week Claude plans posts: it drafts posts from finished jobs for you to approve here, and saves short-video ideas (shot list, caption, sound) to Buffer&apos;s Ideas board for the crew to film. Nothing is published until you approve it.</p>
         </div>
         {!bufferOn ? (
@@ -191,7 +193,7 @@ export default async function SocialConnectionsPage({ params, searchParams }: { 
             )}
           </>
         )}
-      </section>
+      </details>
 
       <section className="space-y-3" id="accounts">
         <h2 className="text-lg font-semibold">Connected accounts</h2>
@@ -248,9 +250,9 @@ export default async function SocialConnectionsPage({ params, searchParams }: { 
         </div>
       </section>
 
-      <section className="card space-y-3">
+      <details className="card group space-y-3" data-fold>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><span className="card-title mb-0">Enter numbers by hand</span><span className="text-muted transition-transform group-open:rotate-90" aria-hidden>›</span></summary>
         <div>
-          <div className="card-title mb-1">Enter numbers by hand</div>
           <p className="text-sm text-muted">For channels without an automatic connection (HomeStars, Houzz, Yelp, TikTok, LinkedIn, Nextdoor…). Copy the numbers from your profile once a month; leave any field blank.</p>
         </div>
         <ActionForm action={saveManualStats.bind(null, b.slug)} submit="Save numbers" className="grid gap-3 sm:grid-cols-4">
@@ -266,7 +268,7 @@ export default async function SocialConnectionsPage({ params, searchParams }: { 
           <label className="field">Likes<input className="input" name="likes" inputMode="numeric" /></label>
           <label className="field">Comments<input className="input" name="comments" inputMode="numeric" /></label>
         </ActionForm>
-      </section>
+      </details>
 
       <details className="card text-sm" open={!googleConfigured() && !metaConfigured() && !youtubeConfigured()}>
         <summary className="cursor-pointer font-semibold">Setting up automatic connections</summary>

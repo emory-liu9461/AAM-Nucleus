@@ -10,7 +10,6 @@ import { can, requireBusinessPage } from "@/lib/session";
 import { tidyJobNames } from "@/lib/names";
 import { fmtDate, label, money as fmtMoney, pct } from "@/lib/format";
 import { Badge } from "@/components/Badge";
-import { WorkForm } from "@/components/WorkForm";
 import { JobTimeline } from "@/components/JobTimeline";
 import { jobTimeline } from "@/lib/job-timeline";
 import { JobSetup } from "@/components/JobSetup";
@@ -51,16 +50,12 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
     .limit(300);
   const tz = businessTz(b);
   const ids = rows.map((r) => r.job.id);
-  const [events, staff] = await Promise.all([
-    ids.length ? db.select().from(scheduleEvents).where(inArray(scheduleEvents.jobId, ids)).orderBy(asc(scheduleEvents.startsAt)) : Promise.resolve([]),
-    db.select().from(staffMembers).where(eq(staffMembers.businessId, b.id)).orderBy(asc(staffMembers.name)),
-  ]);
+  const events = ids.length ? await db.select().from(scheduleEvents).where(inArray(scheduleEvents.jobId, ids)).orderBy(asc(scheduleEvents.startsAt)) : [];
   const crews = await crewFor(events.map((e) => e.id));
   const progress = await progressFor(ids);
   const setups = await jobSetups(rows.filter((r) => r.job.status === "scheduled").map((r) => r.job), b.slug);
   const managerIds = [...new Set(rows.flatMap((r) => [...managersOf(r.job), ...(r.job.reviewedById ? [r.job.reviewedById] : [])]))];
   const managers = new Map((managerIds.length ? await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, managerIds)) : []).map((u) => [u.id, u.name]));
-  const openJobs = rows.filter((r) => ["scheduled", "in_progress"].includes(r.job.status)).map((r) => ({ id: r.job.id, name: r.job.name }));
   const now = new Date();
   // The two checks once the crew finish the checklist: the manager checks the work, then the owner confirms it's done.
   const stageOf = (job: (typeof rows)[number]["job"]): ReviewStage | null => {
@@ -148,16 +143,8 @@ export default async function JobsPage({ params, searchParams }: { params: Promi
               <div className="mt-4 space-y-2 border-t border-line pt-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-medium">Schedule and crew</span>
-                  <a className="text-xs text-accent hover:underline" href={`/b/${b.slug}/jobs/${job.id}#checklist`}>See and change it in the job →</a>
+                  <a className="text-xs text-accent hover:underline" href={`/b/${b.slug}/jobs/${job.id}#checklist`}>See, assign and change it in the job →</a>
                 </div>
-                {["scheduled", "in_progress"].includes(job.status) && (
-                  <details className="rounded-lg border border-line p-3">
-                    <summary className="cursor-pointer text-sm font-semibold">+ Assign work</summary>
-                    <div className="mt-3">
-                      <WorkForm slug={b.slug} tz={tz} jobs={openJobs} staff={staff} defaultJobId={job.id} />
-                    </div>
-                  </details>
-                )}
               </div>
               {isDone(job.status) && (
                 <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-line pt-3 text-sm">
