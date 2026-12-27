@@ -40,6 +40,7 @@ export async function syncFacebook(pageId: string, token: string): Promise<{ sta
   for (const p of posts.data ?? []) {
     for (const c of p.comments?.data ?? []) items.push({ externalId: c.id, kind: "comment", author: c.from?.name ?? "Facebook user", text: c.message, url: p.permalink_url, postedAt: new Date(c.created_time ?? "") });
   }
+  items.push(...(await facebookReviews(pageId, token).catch(() => [])));
   // Post views: Meta changes insights metric names over time, so this is best-effort.
   let views: number | null = null;
   try {
@@ -84,4 +85,20 @@ export async function syncInstagram(igUserId: string, token: string): Promise<{ 
     },
     items,
   };
+}
+
+/** Page recommendations / ratings (needs pages_read_user_content). Recommended = 5 stars, not recommended = 1. */
+export async function facebookReviews(pageId: string, token: string): Promise<Item[]> {
+  const r = await getJson<{ data?: { created_time?: string; recommendation_type?: string; rating?: number; review_text?: string; reviewer?: { id?: string; name?: string }; open_graph_story?: { id?: string } }[] }>(
+    `${graph()}/${pageId}/ratings?fields=created_time,recommendation_type,rating,review_text,reviewer{id,name},open_graph_story{id}&limit=50&access_token=${token}`,
+  );
+  return (r.data ?? []).map((x) => ({
+    externalId: x.open_graph_story?.id || `${x.reviewer?.id ?? x.reviewer?.name ?? "fb"}:${x.created_time}`,
+    kind: "review" as const,
+    author: x.reviewer?.name ?? "Facebook user",
+    text: x.review_text ?? null,
+    rating: x.rating ?? (x.recommendation_type === "positive" ? 5 : x.recommendation_type === "negative" ? 1 : null),
+    url: `https://www.facebook.com/${pageId}/reviews`,
+    postedAt: new Date(x.created_time ?? ""),
+  }));
 }

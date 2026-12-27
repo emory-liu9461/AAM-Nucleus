@@ -708,7 +708,8 @@ export type SiteContent = {
   primaryCity?: string;
   serviceAreas?: string[];
   services?: { name: string; summary?: string }[];
-  reviews?: { name: string; city?: string; text: string; rating?: number }[];
+  reviews?: { name: string; city?: string; text: string; rating?: number; ext?: string }[]; // ext: "google:<id>" / "facebook:<id>" when imported
+  reviewImport?: { off?: boolean; minStars?: number; hidden?: string[]; at?: string }; // copy Google + Facebook reviews onto the site (on unless off)
   financing?: string;
   theme?: SiteTheme; // website look; empty = automatic by trade
   guaranteeDays?: number; // satisfaction guarantee ("tell us within N days and we'll make it right"); 0 = none

@@ -8,6 +8,7 @@ import { advanceStartedJobs } from "@/lib/jobs";
 import { publishDuePosts } from "@/lib/social-posts";
 import { runMarketingAll } from "@/lib/marketing";
 import { runWeeklyReviews } from "@/lib/weekly-review";
+import { importReviewsAll } from "@/lib/review-import";
 import { planWeeksDue } from "@/lib/post-agent";
 import { readNewIntake } from "@/lib/intake-scope";
 import { aiProvider } from "@/lib/ai-provider";
@@ -28,6 +29,8 @@ export async function GET(req: Request) {
     .innerJoin(schema.businesses, eq(schema.businesses.id, schema.socialAccounts.businessId)).where(eq(schema.businesses.archived, false));
   const social: Record<string, unknown> = {};
   for (const b of list) social[b.id] = await syncBusinessSocial(b);
+  // After the sync, so new Google reviews make it onto the websites today.
+  const siteReviews = await importReviewsAll().catch((e) => ({ error: String(e) }));
   const reviews = await sendReviewReminders();
   const recurring = await runRecurringDaily(appBase(req.headers)).catch((e) => ({ error: String(e) }));
   const customerReminders = await sendReminders();
@@ -51,5 +54,5 @@ export async function GET(req: Request) {
   const photos = await photoCleanupDaily(localDay(new Date(), "America/Toronto")).catch((e) => ({ error: String(e) }));
   // Site visits in the next day and a half whose customer hasn't confirmed the request (anti-prank).
   const unconfirmed = await unconfirmedVisitsSoon().catch((e) => String(e));
-  return Response.json({ ok: true, unconfirmed, recurring, social, reviews, customerReminders, jobsStarted, startedMessages, socialPosts, marketing, weeklyReview, planner, intake, photos });
+  return Response.json({ ok: true, unconfirmed, recurring, social, reviews, customerReminders, jobsStarted, startedMessages, socialPosts, siteReviews, marketing, weeklyReview, planner, intake, photos });
 }

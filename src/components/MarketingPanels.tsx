@@ -1,10 +1,13 @@
 import type { Business } from "@/db/schema";
 import { db, schema } from "@/db";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { money } from "@/lib/format";
 import { SPEND_SOURCES } from "@/lib/metrics";
 import { weeklyReviews } from "@/lib/weekly-review";
-import { addSpend, deleteSpend, fillSeo, runReviewNow, setWeeklyReview } from "@/app/optimize-actions";
+import { addSpend, deleteSpend, fillSeo, hideSiteReview, importSiteReviews, runReviewNow, setReviewImport, setWeeklyReview } from "@/app/optimize-actions";
+import { reviewImportSettings } from "@/lib/review-import";
+import { metaConnected } from "@/lib/meta";
+import Link from "next/link";
 import { auditBusiness } from "@/lib/optimize";
 import { ActionForm } from "./ActionForm";
 import { sourceName } from "./BizInsights";
@@ -121,6 +124,51 @@ export async function SeoFillCard({ b, compact = false }: { b: Business; compact
           <p>Nucleus can write most of these for you: main city, service areas, service descriptions, about text, hours, photo captions, title and Google snippet, all to Google&apos;s limits. It only fills empty or too-short fields and never makes up reviews or an address.</p>
           <ActionForm action={fillSeo.bind(null, b.slug)} submit="✨ Fill in everything I can" pendingText="Writing… (up to a minute)" confirm="Fill in the empty Website SEO items now? Your website updates within a minute; you can edit anything afterwards."><span /></ActionForm>
         </>
+      )}
+    </section>
+  );
+}
+
+/** Google + Facebook reviews copied onto the website: settings, import now, and hide individual ones. */
+export async function ReviewImportCard({ b }: { b: Business }) {
+  const s = reviewImportSettings(b);
+  const shown = (b.site?.reviews ?? []).filter((r) => r.ext);
+  const [g] = await db.select({ id: schema.socialAccounts.id }).from(schema.socialAccounts).where(and(eq(schema.socialAccounts.businessId, b.id), eq(schema.socialAccounts.channel, "google")));
+  const fb = metaConnected(b);
+  return (
+    <section className="card space-y-3" id="review-import" data-review-import>
+      <div>
+        <h2 className="font-semibold">Reviews from Google and Facebook</h2>
+        <p className="text-sm text-muted">Your Google reviews and Facebook recommendations go straight onto the website every morning. Only reviews with written text at or above the star level you pick are shown, with the reviewer&apos;s first name and last initial and where the review came from.</p>
+      </div>
+      <ul className="text-sm">
+        <li>{g ? "✓ Google connected" : <>✗ Google not connected: <Link className="text-accent hover:underline" href={`/b/${b.slug}/social/stats#google`}>connect on Stats &amp; optimize</Link></>}</li>
+        <li>{fb ? "✓ Facebook Page connected" : <>✗ Facebook not connected: <Link className="text-accent hover:underline" href={`/b/${b.slug}/settings#meta`}>Settings → Facebook &amp; Instagram</Link></>}</li>
+      </ul>
+      <ActionForm action={setReviewImport.bind(null, b.slug)} submit="Save" buttonClassName="btn-ghost" className="flex flex-wrap items-end gap-3">
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="on" defaultChecked={s.on} /> Show them on my website</label>
+        <label className="field">Lowest stars to show
+          <select className="input w-28" name="minStars" defaultValue={String(s.minStars)}>
+            <option value="5">5 only</option><option value="4">4 and up</option><option value="3">3 and up</option>
+          </select>
+        </label>
+      </ActionForm>
+      <ActionForm action={importSiteReviews.bind(null, b.slug)} submit="Import reviews now" pendingText="Importing…"><span /></ActionForm>
+      {shown.length > 0 && (
+        <div className="space-y-1 text-sm">
+          <div className="font-medium">On your website now ({shown.length}){s.at && <span className="ml-1 text-xs font-normal text-muted">· updated {new Date(s.at).toLocaleDateString("en-CA", { month: "short", day: "numeric" })}</span>}</div>
+          <ul className="divide-y divide-line">
+            {shown.map((r) => (
+              <li key={r.ext} className="flex items-start gap-3 py-2">
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs text-muted">{"★".repeat(r.rating ?? 5)} · {r.name} · {r.city}</div>
+                  <div className="line-clamp-2">{r.text}</div>
+                </div>
+                <form action={hideSiteReview.bind(null, b.slug, r.ext!)}><button className="text-xs text-muted hover:text-bad">Hide</button></form>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   );

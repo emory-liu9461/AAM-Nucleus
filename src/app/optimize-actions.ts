@@ -12,6 +12,7 @@ import { googleReplyReview } from "@/lib/social-sync/google";
 import { SPEND_SOURCES } from "@/lib/metrics";
 import { buildWeeklyReview } from "@/lib/weekly-review";
 import { autoFillSeo } from "@/lib/seo-autofill";
+import { importReviews } from "@/lib/review-import";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const path = (slug: string) => revalidatePath(`/b/${slug}/social/stats`);
@@ -129,4 +130,36 @@ export async function fillSeo(slug: string, _: FormState): Promise<FormState> {
   const done = r.filter((x) => x.done);
   const left = r.filter((x) => !x.done);
   return { ok: [`Filled in ${done.length} item${done.length === 1 ? "" : "s"}: ${done.map((x) => `${x.item} (${x.detail})`).join(" ")}`, left.length ? `Still needs you: ${left.map((x) => `${x.item}: ${x.detail}`).join(" ")}` : ""].filter(Boolean).join("\n\n") };
+}
+
+/** Copy Google + Facebook reviews onto the website now. */
+export async function importSiteReviews(slug: string, _: FormState): Promise<FormState> {
+  const { business: b } = await requireBusiness(slug, "manage_business");
+  const r = await importReviews(b);
+  revalidatePath(`/b/${slug}/social/content`);
+  path(slug);
+  const found = r.google + r.facebook;
+  if (!found) return { error: `No Google or Facebook reviews found yet.${r.facebookError ? ` Facebook: ${r.facebookError}.` : ""} Connect Google on Stats & optimize and Facebook under Settings → Facebook & Instagram.` };
+  return { ok: `Found ${r.google} Google and ${r.facebook} Facebook reviews; ${r.shown} good ones (with text) are on your website now.${r.facebookError ? ` Facebook couldn't be read: ${r.facebookError}.` : ""}` };
+}
+
+export async function setReviewImport(slug: string, _: FormState, form: FormData): Promise<FormState> {
+  const { business: b } = await requireBusiness(slug, "manage_business");
+  const minStars = Math.min(5, Math.max(1, Number(str(form, "minStars")) || 4));
+  const off = form.get("on") !== "on";
+  const nb = { ...b, site: { ...(b.site ?? {}), reviewImport: { ...(b.site?.reviewImport ?? {}), off, minStars } } };
+  await db.update(schema.businesses).set({ site: nb.site }).where(eq(schema.businesses.id, b.id));
+  await importReviews(nb);
+  revalidatePath(`/b/${slug}/social/content`);
+  return { ok: off ? "Turned off: imported reviews were taken off the website (ones you typed in stay)." : "Saved and refreshed." };
+}
+
+/** Hide one imported review from the website (it stays hidden on later imports). */
+export async function hideSiteReview(slug: string, ext: string) {
+  const { business: b } = await requireBusiness(slug, "manage_business");
+  const ri = b.site?.reviewImport ?? {};
+  const nb = { ...b, site: { ...(b.site ?? {}), reviewImport: { ...ri, hidden: [...new Set([...(ri.hidden ?? []), ext])].slice(-200) } } };
+  await db.update(schema.businesses).set({ site: nb.site }).where(eq(schema.businesses.id, b.id));
+  await importReviews(nb);
+  revalidatePath(`/b/${slug}/social/content`);
 }

@@ -5,7 +5,7 @@ import { requireBusinessPage } from "@/lib/session";
 import { BRAND_LOGOS, SECTION_LABELS, SITE_THEMES, logoFor, logoUrl, presetWarranty, previewLink, publicSite, themeForTrade, toLines } from "@/lib/site-defaults";
 import type { SiteSectionKey } from "@/db/schema";
 import { websiteBaseUrl } from "@/lib/app-settings";
-import { SeoFillCard } from "@/components/MarketingPanels";
+import { ReviewImportCard, SeoFillCard } from "@/components/MarketingPanels";
 import { createHash } from "node:crypto";
 
 /** Changes when the saved content changes, so the form shows text written by autofill. */
@@ -165,8 +165,9 @@ export default async function SiteContentPage({ params }: { params: Promise<{ sl
         </Card>
 
         <Card title="Reviews">
-          <Area name="reviews" label="One per line: Name | City | Review | Stars (1–5)" rows={5}
-            value={(c.reviews ?? []).map((r) => [r.name, r.city ?? "", r.text, r.rating ?? 5].join(" | ")).join("\n")}
+          <p className="text-sm text-muted sm:col-span-2">Google and Facebook reviews are added automatically (see <a className="text-accent hover:underline" href="#review-import">Reviews from Google and Facebook</a> below). Add other reviews here.</p>
+          <Area name="reviews" label="Other reviews, one per line: Name | City | Review | Stars (1–5)" rows={5}
+            value={(c.reviews ?? []).filter((r) => !r.ext).map((r) => [r.name, r.city ?? "", r.text, r.rating ?? 5].join(" | ")).join("\n")}
             placeholder={"Sarah M. | Springfield | They replaced our roof in one day and cleaned up everything. | 5"} />
           <p className="text-xs text-muted sm:col-span-2">Only use real reviews from real customers, with their permission.</p>
         </Card>
@@ -191,6 +192,8 @@ export default async function SiteContentPage({ params }: { params: Promise<{ sl
         </Card>
         <p className="text-sm text-muted">Business name, phone, email and brand color come from <Link className="text-accent hover:underline" href={`/b/${b.slug}/settings`}>Settings</Link>. The quote form uses the <Link className="text-accent hover:underline" href={`/b/${b.slug}/social`}>Social</Link> tab&apos;s form settings.</p>
       </ActionForm>
+
+      <ReviewImportCard b={b} />
     </div>
   );
 }

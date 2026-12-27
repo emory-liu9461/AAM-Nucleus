@@ -431,10 +431,15 @@ export async function updateSiteContent(slug: string, _: { error?: string; ok?: 
       const [name, ...rest] = l.split("|");
       return { name: name.trim(), summary: rest.join("|").trim() || undefined };
     }).filter((s) => s.name),
-    reviews: lines("reviews").map((l) => {
-      const [name, city, text, rating] = l.split("|").map((p) => p.trim());
-      return { name, city: city || undefined, text: text ?? "", rating: Number(rating) || 5 };
-    }).filter((r) => r.name && r.text),
+    reviews: [
+      ...lines("reviews").map((l) => {
+        const [name, city, text, rating] = l.split("|").map((p) => p.trim());
+        return { name, city: city || undefined, text: text ?? "", rating: Number(rating) || 5 };
+      }).filter((r) => r.name && r.text),
+      // Reviews imported from Google / Facebook aren't in the text box; keep them.
+      ...(b.site?.reviews ?? []).filter((r) => r.ext),
+    ],
+    reviewImport: b.site?.reviewImport,
     financing: str(form, "financing") ?? undefined,
     theme: SITE_THEMES.some((t) => t.key === str(form, "theme")) ? (str(form, "theme") as SiteContent["theme"]) : undefined,
     guaranteeDays: (() => {
@@ -443,7 +448,7 @@ export async function updateSiteContent(slug: string, _: { error?: string; ok?: 
     })(),
     ...editableSections(b, form),
     social: b.site?.social ?? {}, // edited on the Social tab
-    seo: b.site?.seo, // edited on Social → Optimize
+    seo: b.site?.seo, // edited on Social → Stats & optimize
     analytics: { ga4: str(form, "ga4") ?? undefined, googleAds: str(form, "googleAds") ?? undefined, metaPixel: str(form, "metaPixel") ?? undefined },
     legal: {
       legalName: str(form, "legalName")?.slice(0, 200) ?? undefined,
