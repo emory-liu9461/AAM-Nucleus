@@ -205,18 +205,32 @@ export function Reviews({ site, limit }: { site: Site; limit?: number }) {
   );
 }
 
-export function Areas({ site }: { site: Site }) {
-  if (!site.content.serviceAreas.length) return null;
+/** Service areas as small chips: the first few, then the rest behind "Show all" (still in the page for Google). */
+export function Areas({ site, show = 6 }: { site: Site; show?: number }) {
+  const areas = site.content.serviceAreas;
+  if (!areas.length) return null;
+  const chip = (a: (typeof areas)[number]) => (
+    <li key={a.slug}>
+      <Link href={`/areas/${a.slug}`} className="inline-flex items-center gap-1 rounded-full border border-line bg-raised px-3 py-1 text-sm hover:border-brand hover:text-brand">
+        <Icon name="pin" className="h-3.5 w-3.5 text-brand" />{a.name.replace(/, [A-Z]{2}$/, "")}
+      </Link>
+    </li>
+  );
+  const rest = areas.slice(show);
   return (
-    <ul className="flex flex-wrap gap-2">
-      {site.content.serviceAreas.map((a) => (
-        <li key={a.slug}>
-          <Link href={`/areas/${a.slug}`} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-raised px-4 py-2 text-sm font-medium hover:border-brand hover:text-brand">
-            <Icon name="pin" className="h-4 w-4 text-brand" />{a.name}
-          </Link>
-        </li>
-      ))}
-    </ul>
+    <div data-areas>
+      <ul className="flex flex-wrap gap-1.5">{areas.slice(0, show).map(chip)}</ul>
+      {rest.length > 0 && (
+        <details className="group mt-2">
+          <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-sm font-medium text-brand hover:underline [&::-webkit-details-marker]:hidden">
+            <span className="group-open:hidden">Show all {areas.length} areas</span>
+            <span className="hidden group-open:inline">Show fewer</span>
+            <span aria-hidden className="transition-transform group-open:rotate-180">▾</span>
+          </summary>
+          <ul className="mt-2 flex flex-wrap gap-1.5">{rest.map(chip)}</ul>
+        </details>
+      )}
+    </div>
   );
 }
 
