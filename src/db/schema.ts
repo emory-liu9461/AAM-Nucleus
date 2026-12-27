@@ -336,6 +336,7 @@ export const leads = pgTable(
     source: leadSource("source").notNull().default("other"),
     estimatedValue: integer("estimated_value").notNull().default(0),
     notes: text("notes"),
+    revivedAt: timestamp("revived_at", { withTimezone: true }), // the one "still looking?" check-in (marketing autopilot)
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     closedAt: timestamp("closed_at", { withTimezone: true }),
     // Set when a lost (or won) lead is brought back; it counts as needing attention until its stage changes again.
@@ -1287,6 +1288,8 @@ export type MarketingSettings = {
   referral?: boolean; // 30 days after a job → referral reminder text
   followUps?: boolean; // sent quote with no answer → text day 3, email day 10, text day 30
   winback?: boolean; // ~11 months after a job → offer text
+  revive?: boolean; // a request that went quiet for 2 weeks (no quote, no reply) → one check-in text
+  reviveMessage?: string;
   summary?: boolean; // monthly marketing summary email to the alert list
   weeklyReview?: boolean; // Monday review: last week's numbers + AI "do this week" list (on unless false)
   referralMessage?: string;

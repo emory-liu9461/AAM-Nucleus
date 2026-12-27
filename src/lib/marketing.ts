@@ -31,11 +31,12 @@ const DAY = 864e5;
 const DAILY_CAP = 25;
 const POSTS_PER_DAY = 3;
 
-export const AUTOMATIONS: { key: keyof Pick<MarketingSettings, "posts" | "reviews" | "referral" | "followUps" | "winback" | "summary">; title: string; what: string; customer: boolean }[] = [
+export const AUTOMATIONS: { key: keyof Pick<MarketingSettings, "posts" | "reviews" | "referral" | "followUps" | "revive" | "winback" | "summary">; title: string; what: string; customer: boolean }[] = [
   { key: "posts", title: "Post drafts from finished jobs", what: "A job is completed with photos: a Facebook/Instagram post is drafted (photos and caption, no customer names) and you're alerted to approve it.", customer: false },
   { key: "reviews", title: "Reuse 5-star reviews", what: "A customer leaves 5 stars and agrees to share it: it's added to your website and drafted as a post. 1–3 stars: you're alerted to call them instead.", customer: false },
   { key: "referral", title: "Referral reminder after 30 days", what: "30 days after a job, a text reminding the customer about your referral reward, with their link. Needs referrals turned on.", customer: true },
   { key: "followUps", title: "Quote follow-ups", what: "A sent quote with no answer: a text on day 3, an email on day 10 and a text on day 30. Stops as soon as they reply, accept or decline.", customer: true },
+  { key: "revive", title: "Check in on quiet requests", what: "A request with no quote and no word from the customer for 2 weeks: one text asking if they still need help. Stops for good after that one text.", customer: true },
   { key: "winback", title: "Win-back after 11 months", what: "About 11 months after a job, a text asking if they're planning anything else, with your request link.", customer: true },
   { key: "summary", title: "Monthly marketing summary", what: "On the 1st, last month's leads by source, quotes won and lost, reviews and posts, emailed to your alert list.", customer: false },
 ];
@@ -47,6 +48,8 @@ export const DEFAULT_FOLLOW_UPS: [string, string, string] = [
   "Hi {name},\n\nFollowing up on your quote for {quote}: {link}\n\nIf anything doesn't fit (the scope, the timing or the budget), reply to this email and we'll work it out with you.",
   "Hi {name}, still thinking about {quote}? Your quote is here: {link} If the timing isn't right, no problem, just let us know.",
 ];
+export const DEFAULT_REVIVE =
+  "Hi {name}, it's {business}. Are you still looking for help with {work}? Reply here and we'll find a time that suits you, or let us know if it's sorted. Reply STOP to opt out.";
 export function defaultWinback(trade: string) {
   const offer = /paint/i.test(trade)
     ? "Another room, the trim or the exterior next?"
@@ -68,6 +71,8 @@ export function marketingSettings(b: Pick<Business, "marketingSettings" | "trade
     referral: m.referral ?? false,
     followUps: m.followUps ?? false,
     winback: m.winback ?? false,
+    revive: m.revive ?? false,
+    reviveMessage: m.reviveMessage?.trim() || DEFAULT_REVIVE,
     referralMessage: m.referralMessage?.trim() || DEFAULT_REFERRAL_NUDGE,
     winbackMessage: m.winbackMessage?.trim() || defaultWinback(b.trade),
     followUpMessages: DEFAULT_FOLLOW_UPS.map((d, i) => f[i]?.trim() || d) as [string, string, string],
@@ -221,6 +226,40 @@ async function quoteFollowUps(b: Business, since: Date, s: ReturnType<typeof mar
   return { sent };
 }
 
+/* ---------- check in on quiet requests ---------- */
+
+async function reviveLeads(b: Business, since: Date, s: ReturnType<typeof marketingSettings>) {
+  const now = Date.now();
+  const rows = await db
+    .select({ l: leads, c: contacts })
+    .from(leads)
+    .innerJoin(contacts, eq(contacts.id, leads.contactId))
+    .where(and(
+      eq(leads.businessId, b.id),
+      inArray(leads.stage, ["new", "contacted"]),
+      isNull(leads.revivedAt),
+      gte(leads.createdAt, since),
+      lte(leads.createdAt, new Date(now - 14 * DAY)),
+      gte(leads.createdAt, new Date(now - 60 * DAY)),
+      eq(contacts.smsOptOut, false),
+    ))
+    .limit(100);
+  let sent = 0;
+  for (const { l, c } of rows) {
+    if (sent >= DAILY_CAP) break;
+    // Anything in the last 10 days (either way), or a quote already out: someone is on it, leave it.
+    const [recent] = await db.select({ id: inboxMessages.id }).from(inboxMessages).where(and(eq(inboxMessages.contactId, c.id), gte(inboxMessages.createdAt, new Date(now - 10 * DAY)))).limit(1);
+    const [quoted] = await db.select({ id: quotes.id }).from(quotes).where(and(eq(quotes.leadId, l.id), ne(quotes.status, "draft"))).limit(1);
+    if (recent) continue;
+    await db.update(leads).set({ revivedAt: new Date() }).where(eq(leads.id, l.id));
+    if (quoted) continue;
+    const work = (l.title && !/quote request|website/i.test(l.title) ? l.title : `your ${b.trade.toLowerCase()} project`).toLowerCase();
+    const text = fill(s.reviveMessage, { name: c.firstName, business: b.name, work });
+    if (await reach(b, c, text, { leadId: l.id })) sent++;
+  }
+  return { sent };
+}
+
 /* ---------- 5. win-back ---------- */
 
 async function winbacks(b: Business, s: ReturnType<typeof marketingSettings>, base: string) {
@@ -364,6 +403,7 @@ export async function runMarketing(b: Business, base: string, now = new Date()) 
     await step("reviews", s.reviews, () => reuseReviews(b, since));
     await step("referral", s.referral, () => referralNudges(b, since, s));
     await step("followUps", s.followUps, () => quoteFollowUps(b, since, s, base));
+    await step("revive", s.revive, () => reviveLeads(b, since, s));
   }
   await step("winback", s.winback, () => winbacks(b, s, base));
   await step("summary", s.summary && now.getUTCDate() <= 7, () => monthlySummary(b, s, now));

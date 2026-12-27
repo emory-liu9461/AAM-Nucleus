@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { and, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { unansweredLeads, waitText, WAIT_MINUTES } from "@/lib/speed";
 import { NavLink } from "@/components/NavLink";
 import { can, requireBusiness, type Permission } from "@/lib/session";
 import { after } from "next/server";
@@ -47,6 +49,7 @@ export default async function BusinessLayout({ children, params }: { children: R
       order by m.conversation_id, m.created_at desc
     ) x where x.author = 'customer'`);
   const inboxWaiting = Number((waiting as unknown as { n: number }[])[0]?.n ?? 0);
+  const waitingLeads = await unansweredLeads(b.id);
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-2 text-sm text-muted">
@@ -72,6 +75,15 @@ export default async function BusinessLayout({ children, params }: { children: R
           </NavLink>
         ))}
       </nav>
+      {waitingLeads.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-bad/50 bg-bad/5 px-3 py-2 text-sm" data-unanswered={waitingLeads.length}>
+          <span className="font-semibold text-bad">⏱ {waitingLeads.length === 1 ? "A new lead is" : `${waitingLeads.length} new leads are`} waiting for a reply</span>
+          {waitingLeads.slice(0, 3).map((l) => (
+            <Link key={l.id} href={`${base}/leads/${l.id}`} className="underline">{l.name} · {waitText(l.minutes)}</Link>
+          ))}
+          <span className="text-xs text-muted">The first business to answer usually gets the job. This clears once you text, email or call them (over {WAIT_MINUTES} min shows here).</span>
+        </div>
+      )}
       {children}
     </div>
   );

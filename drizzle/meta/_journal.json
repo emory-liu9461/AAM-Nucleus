@@ -533,6 +533,13 @@
       "when": 1799400200000,
       "tag": "0075_customer_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1799500200000,
+      "tag": "0076_lead_revive",
+      "breakpoints": true
     }
   ]
 }

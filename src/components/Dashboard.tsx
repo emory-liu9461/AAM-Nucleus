@@ -8,18 +8,20 @@ import {
 import { LeadSources, MarketingEfficiency, RevenueTrends } from "./BizInsights";
 import { Kpi } from "./Kpi";
 import { RangePicker } from "./RangePicker";
+import { replySpeed, waitText } from "@/lib/speed";
 
 /** Used by both the all-businesses overview and a single business's dashboard. */
 export async function Dashboard({ title, subtitle, list, range }: { title: string; subtitle?: string; list: Business[]; range?: string }) {
   const r = resolveRange(range);
   const ids = list.map((b) => b.id);
-  const [per, monthly, trends, funnel, efficiency, events] = await Promise.all([
+  const [per, monthly, trends, funnel, efficiency, events, speed] = await Promise.all([
     Promise.all(list.map((b) => businessMetrics(b.id, r.from, r.to))),
     monthlyCollected(ids),
     monthlyTrends(ids),
     leadFunnel(ids, r.from, r.to),
     marketingEfficiency(ids, r.from, r.to),
     upcomingEvents(ids, 7),
+    replySpeed(ids, r.from, r.to),
   ]);
   const t = sumMetrics(per);
   const byId = Object.fromEntries(list.map((b) => [b.id, b]));
@@ -35,16 +37,24 @@ export async function Dashboard({ title, subtitle, list, range }: { title: strin
         <RangePicker value={r.key} />
       </header>
 
+      {/* The four numbers that matter most; the rest one tap away. */}
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="Cash collected" value={money(t.collected)} sub={`${money(t.invoiced)} invoiced`} />
-        <Kpi label="Sales won" value={money(t.wonValue)} sub={`${t.jobsWon} job${t.jobsWon === 1 ? "" : "s"} · avg ${avgJob(t) == null ? "—" : money(avgJob(t)!)}`} />
-        <Kpi label="Open pipeline" value={money(t.pipelineValue)} sub={`${t.openLeads} open leads · ${t.newLeads} new in period`} />
-        <Kpi label="Close rate" value={pct(closeRate(t))} sub={`${t.wonCount} won / ${t.lostCount} lost`} />
+        <Kpi label="Sales won" value={money(t.wonValue)} sub={`${t.jobsWon} job${t.jobsWon === 1 ? "" : "s"} · ${pct(closeRate(t))} close rate`} />
         <Kpi label="Outstanding A/R" value={money(t.outstanding)} sub={`${money(t.overdue)} overdue`} tone={t.overdue > 0 ? "bad" : undefined} />
-        <Kpi label="Active jobs" value={String(t.activeJobs)} sub="scheduled + in progress" />
-        <Kpi label="Completed job revenue" value={money(t.completedRevenue)} sub="jobs finished in period" />
-        <Kpi label="Gross margin" value={pct(grossMargin(t))} sub={`${money(t.completedRevenue - t.completedCost)} gross profit`} tone={(grossMargin(t) ?? 1) < 0.2 ? "bad" : "good"} />
+        <Kpi label="First reply to new leads" value={speed?.median == null ? "—" : waitText(speed.median)} sub={speed ? `typical · ${pct(speed.within5)} within 5 min${speed.never ? ` · ${speed.never} never answered` : ""}` : "no leads in period"} tone={speed && speed.median != null ? (speed.median <= 5 ? "good" : speed.median > 60 ? "bad" : undefined) : undefined} />
       </section>
+      <details className="group" data-more-numbers>
+        <summary className="cursor-pointer text-sm font-medium text-accent">More numbers: pipeline, jobs, margin</summary>
+        <section className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Kpi label="Open pipeline" value={money(t.pipelineValue)} sub={`${t.openLeads} open leads · ${t.newLeads} new in period`} />
+          <Kpi label="Close rate" value={pct(closeRate(t))} sub={`${t.wonCount} won / ${t.lostCount} lost · avg job ${avgJob(t) == null ? "—" : money(avgJob(t)!)}`} />
+          <Kpi label="Active jobs" value={String(t.activeJobs)} sub="scheduled + in progress" />
+          <Kpi label="Completed job revenue" value={money(t.completedRevenue)} sub="jobs finished in period" />
+          <Kpi label="Gross margin" value={pct(grossMargin(t))} sub={`${money(t.completedRevenue - t.completedCost)} gross profit`} tone={(grossMargin(t) ?? 1) < 0.2 ? "bad" : "good"} />
+          {speed && <Kpi label="Leads answered within 1 hour" value={pct(speed.within60)} sub={`${speed.leads} new leads in period`} />}
+        </section>
+      </details>
 
       <RevenueTrends list={list} monthly={monthly} trends={trends} />
 

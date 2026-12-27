@@ -1,8 +1,9 @@
 import { setRecurringOffered } from "@/app/recurring-actions";
 import { sendTestAlert, setBusinessArchived, updateAlertSettings, updateBusiness, updateReviewSettings, updateTaxSettings } from "@/app/actions";
 import { updateReferralSettings } from "@/app/referral-actions";
-import { saveMarketingSettings } from "@/app/marketing-actions";
-import { AUTOMATIONS, DEFAULT_FOLLOW_UPS, DEFAULT_REFERRAL_NUDGE, defaultWinback, marketingSettings } from "@/lib/marketing";
+import { askPastCustomers, saveMarketingSettings } from "@/app/marketing-actions";
+import { pastCustomersToAsk } from "@/lib/review-catchup";
+import { AUTOMATIONS, DEFAULT_FOLLOW_UPS, DEFAULT_REVIVE, DEFAULT_REFERRAL_NUDGE, defaultWinback, marketingSettings } from "@/lib/marketing";
 import { DEFAULT_REFERRAL_MESSAGE, referralSettings } from "@/lib/referrals";
 import { BusinessFields } from "@/components/BusinessForm";
 import { ActionForm } from "@/components/ActionForm";
@@ -50,6 +51,7 @@ export default async function SocialMarketingPage({ params }: { params: Promise<
   const reviews = reviewSettings(b);
   const referrals = referralSettings(b);
   const mk = marketingSettings(b);
+  const toAsk = (await pastCustomersToAsk(b.id)).length;
   const presetValue = b.taxLabel && b.taxRate ? `${b.taxLabel}|${Number(b.taxRate)}` : "";
   const preset = TAX_PRESETS.some(([v]) => v === presetValue) ? presetValue : b.taxRate ? "custom" : "";
   const ps = b.paymentSettings ?? {};
@@ -108,6 +110,14 @@ export default async function SocialMarketingPage({ params }: { params: Promise<
         </ActionForm>
       </section>
 
+      {toAsk > 0 && (
+        <section className="card space-y-2 border-accent/50" data-review-catchup={toAsk}>
+          <div className="card-title mb-0">⭐ {toAsk} past customer{toAsk === 1 ? " was" : "s were"} never asked for a review</div>
+          <p className="text-sm text-muted">Jobs finished in the last 12 months with no review request. A steady stream of new Google reviews is the biggest thing you control for showing up in the map results. Each customer gets your review message once (25 at a time).</p>
+          <ActionForm action={askPastCustomers.bind(null, b.slug)} submit={`Ask ${Math.min(toAsk, 25)} for a review`} pendingText="Sending…" confirm={`Send a review request to ${Math.min(toAsk, 25)} past customer${toAsk === 1 ? "" : "s"}?`}><span /></ActionForm>
+        </section>
+      )}
+
       <section className="card space-y-3" id="referrals">
         <div>
           <div className="card-title mb-1">Referral rewards</div>
@@ -151,6 +161,9 @@ export default async function SocialMarketingPage({ params }: { params: Promise<
                   <textarea className="input" name={`followUp${k}`} rows={k === 1 ? 5 : 3} maxLength={1200} defaultValue={mk.followUpMessages[k]} placeholder={DEFAULT_FOLLOW_UPS[k]} />
                 </label>
               ))}
+              <label className="field">Check in on quiet requests ({"{name}"}, {"{business}"}, {"{work}"})
+                <textarea className="input" name="reviveMessage" rows={3} maxLength={600} defaultValue={mk.reviveMessage} placeholder={DEFAULT_REVIVE} />
+              </label>
               <label className="field">Win-back ({"{name}"}, {"{business}"}, {"{job}"}, {"{link}"}: your request form)
                 <textarea className="input" name="winbackMessage" rows={3} maxLength={600} defaultValue={mk.winbackMessage} placeholder={defaultWinback(b.trade)} />
               </label>
