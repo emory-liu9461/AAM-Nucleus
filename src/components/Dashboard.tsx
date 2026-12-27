@@ -2,8 +2,8 @@ import Link from "next/link";
 import type { Business } from "@/db/schema";
 import { money, pct, label, fmtDateTime } from "@/lib/format";
 import {
-  avgJob, businessMetrics, closeRate, grossMargin, leadsBySource, monthlyCollected, resolveRange,
-  leadsByChannel, marketingEfficiency, monthlyTrends, sumMetrics, upcomingEvents,
+  avgJob, businessMetrics, closeRate, grossMargin, leadFunnel, monthlyCollected, resolveRange,
+  marketingEfficiency, monthlyTrends, sumMetrics, upcomingEvents,
 } from "@/lib/metrics";
 import { LeadSources, MarketingEfficiency, RevenueTrends } from "./BizInsights";
 import { Kpi } from "./Kpi";
@@ -13,12 +13,11 @@ import { RangePicker } from "./RangePicker";
 export async function Dashboard({ title, subtitle, list, range }: { title: string; subtitle?: string; list: Business[]; range?: string }) {
   const r = resolveRange(range);
   const ids = list.map((b) => b.id);
-  const [per, monthly, trends, sources, channels, efficiency, events] = await Promise.all([
+  const [per, monthly, trends, funnel, efficiency, events] = await Promise.all([
     Promise.all(list.map((b) => businessMetrics(b.id, r.from, r.to))),
     monthlyCollected(ids),
     monthlyTrends(ids),
-    leadsBySource(ids, r.from, r.to),
-    leadsByChannel(ids, r.from, r.to),
+    leadFunnel(ids, r.from, r.to),
     marketingEfficiency(ids, r.from, r.to),
     upcomingEvents(ids, 7),
   ]);
@@ -49,9 +48,9 @@ export async function Dashboard({ title, subtitle, list, range }: { title: strin
 
       <RevenueTrends list={list} monthly={monthly} trends={trends} />
 
-      <MarketingEfficiency e={efficiency} spendHref={multi ? undefined : `/b/${list[0].slug}/social/stats#spend`} />
+      <LeadSources funnel={funnel} />
 
-      <LeadSources sources={sources} channels={channels} />
+      <MarketingEfficiency e={efficiency} spendHref={multi ? undefined : `/b/${list[0].slug}/social/stats#spend`} />
 
       {multi && (
         <section className="card overflow-x-auto p-0">

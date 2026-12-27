@@ -248,6 +248,34 @@ export async function marketingEfficiency(businessIds: string[], from: Date, to:
   };
 }
 
+export type FunnelRow = { key: string; leads: number; quoted: number; jobs: number; jobValue: number; collected: number };
+/**
+ * For leads created in the range, grouped by marketing source and by how they reached you: how many got
+ * a quote, how many became a job, the jobs' value and the money collected on them so far.
+ */
+export async function leadFunnel(businessIds: string[], from: Date, to: Date): Promise<{ bySource: FunnelRow[]; byChannel: FunnelRow[] }> {
+  if (!businessIds.length) return { bySource: [], byChannel: [] };
+  const run = (key: typeof LEAD_SOURCE_SQL) => db.execute(sql`
+    with l as (
+      select ${leads.id} as id, ${key} as k from ${leads}
+      where ${inArray(leads.businessId, businessIds)} and ${leads.createdAt} >= ${from.toISOString()}::timestamptz and ${leads.createdAt} < ${to.toISOString()}::timestamptz
+    ), j as (
+      select j.id, j.lead_id, j.contract_value from jobs j where j.lead_id in (select id from l)
+    )
+    select l.k as key,
+      count(*)::int as leads,
+      count(*) filter (where exists (select 1 from quotes q where q.lead_id = l.id and q.status <> 'draft') or exists (select 1 from j where j.lead_id = l.id))::int as quoted,
+      count(*) filter (where exists (select 1 from j where j.lead_id = l.id))::int as jobs,
+      coalesce((select sum(j.contract_value) from j join l l2 on l2.id = j.lead_id where l2.k = l.k), 0)::bigint as job_value,
+      coalesce((select sum(p.amount) from payments p join invoices i on i.id = p.invoice_id join j on j.id = i.job_id join l l3 on l3.id = j.lead_id where l3.k = l.k), 0)::bigint as collected
+    from l group by l.k`) as unknown as Promise<{ key: string; leads: number; quoted: number; jobs: number; job_value: string | number; collected: string | number }[]>;
+  const [a, b] = await Promise.all([run(LEAD_SOURCE_SQL), run(LEAD_CHANNEL_SQL)]);
+  const map = (rows: Awaited<ReturnType<typeof run>>) => rows
+    .map((r) => ({ key: r.key, leads: n(r.leads), quoted: n(r.quoted), jobs: n(r.jobs), jobValue: n(r.job_value), collected: n(r.collected) }))
+    .sort((x, y) => y.jobs - x.jobs || y.leads - x.leads);
+  return { bySource: map(a), byChannel: map(b) };
+}
+
 export async function leadsBySource(businessIds: string[], from: Date, to: Date) {
   if (!businessIds.length) return [];
   const rows = await db

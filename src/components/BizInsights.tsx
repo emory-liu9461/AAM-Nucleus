@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Business } from "@/db/schema";
 import { label, money, pct } from "@/lib/format";
-import { SPEND_SOURCES, type EfficiencyRow } from "@/lib/metrics";
+import { SPEND_SOURCES, type EfficiencyRow, type FunnelRow } from "@/lib/metrics";
 import { Kpi } from "./Kpi";
 import { RevenueChart } from "./RevenueChart";
 
@@ -87,23 +87,62 @@ function SourceBars({ list, total }: { list: Row[]; total: number }) {
   );
 }
 
-/** Where leads come from (marketing source) and how they reached you, with what each turned into. */
-export function LeadSources({ sources, channels }: { sources: { source: string; count: number; won: number; wonValue: number }[]; channels: { channel: string; count: number; won: number; wonValue: number }[] }) {
-  const total = sources.reduce((s, r) => s + r.count, 0);
+function FunnelTable({ rows, name }: { rows: FunnelRow[]; name: (k: string) => string }) {
+  const total = rows.reduce((t, r) => t + r.leads, 0);
+  // Best converter: highest lead → job rate among sources with at least 3 leads.
+  const best = rows.filter((r) => r.leads >= 3).sort((a, b) => b.jobs / b.leads - a.jobs / a.leads)[0];
+  return (
+    <div className="overflow-x-auto">
+      <table className="tbl text-sm">
+        <thead>
+          <tr><th>Source</th><th className="text-right">Leads</th><th className="text-right">Quoted</th><th className="text-right">Became jobs</th><th className="w-40">Lead → job</th><th className="text-right">Job value</th><th className="text-right">Avg job</th><th className="text-right">Collected</th></tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const rate = r.leads ? r.jobs / r.leads : 0;
+            return (
+              <tr key={r.key} data-funnel-row={r.key}>
+                <td className="font-medium">{name(r.key)}{best?.key === r.key && rate > 0 && <span className="ml-1.5 rounded bg-good/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-good">best converter</span>}<div className="text-xs font-normal text-muted">{pct(total ? r.leads / total : null)} of leads</div></td>
+                <td className="text-right">{r.leads}</td>
+                <td className="text-right">{r.quoted}<div className="text-xs text-muted">{pct(r.leads ? r.quoted / r.leads : null)}</div></td>
+                <td className="text-right font-semibold">{r.jobs}</td>
+                <td>
+                  <div className="flex items-center gap-2">
+                    <div className="h-2 flex-1 rounded-full bg-bg"><div className={`h-2 rounded-full ${rate >= 0.4 ? "bg-good" : rate >= 0.2 ? "bg-accent" : "bg-bad/70"}`} style={{ width: `${Math.round(rate * 100)}%` }} /></div>
+                    <span className="w-10 text-right tabular-nums">{pct(r.leads ? rate : null)}</span>
+                  </div>
+                </td>
+                <td className="text-right">{money(r.jobValue, true)}</td>
+                <td className="text-right">{r.jobs ? money(r.jobValue / r.jobs, true) : "—"}</td>
+                <td className="text-right">{money(r.collected, true)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Where leads come from, and which sources turn into jobs (and money). */
+export function LeadSources({ funnel }: { funnel: { bySource: FunnelRow[]; byChannel: FunnelRow[] } }) {
+  const total = funnel.bySource.reduce((t, r) => t + r.leads, 0);
+  const jobs = funnel.bySource.reduce((t, r) => t + r.jobs, 0);
   return (
     <section className="card space-y-4" data-lead-sources>
-      <div className="card-title">Where your leads come from</div>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className="card-title">Where leads come from &amp; which become jobs</div>
+        {total > 0 && <span className="text-sm text-muted">{total} leads → {jobs} jobs ({pct(jobs / total)} overall)</span>}
+      </div>
       {total === 0 ? <p className="text-sm text-muted">No leads in this period.</p> : (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <div className="space-y-2">
-            <div className="text-xs font-semibold uppercase text-muted">Marketing source</div>
-            <SourceBars total={total} list={sources.map((s) => ({ ...s, key: leadSourceName(s.source) }))} />
-          </div>
-          <div className="space-y-2">
-            <div className="text-xs font-semibold uppercase text-muted">How they reached you</div>
-            <SourceBars total={total} list={channels.map((c) => ({ ...c, key: c.channel }))} />
-          </div>
-        </div>
+        <>
+          <FunnelTable rows={funnel.bySource} name={leadSourceName} />
+          <details className="text-sm">
+            <summary className="cursor-pointer text-accent">By how they reached you (form, chat, call, text, email)</summary>
+            <div className="mt-2"><FunnelTable rows={funnel.byChannel} name={(k) => k} /></div>
+          </details>
+          <p className="text-xs text-muted">For leads that came in during the period: quoted = they got a price (a quote was sent, or the lead went straight to a job); became jobs = a job was created from the lead. Job value is the contract value; collected is what's been paid on those jobs so far.</p>
+        </>
       )}
     </section>
   );
