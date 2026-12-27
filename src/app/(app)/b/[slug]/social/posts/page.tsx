@@ -46,7 +46,7 @@ export default async function PostsPage({ params, searchParams }: { params: Prom
             <span className="pill bg-bg text-muted">Google Business: copy and paste</span>
             <span className={`pill ${nets.buffer ? "bg-good/15 text-good" : "bg-bg text-muted"}`}>Buffer{nets.buffer ? `: ${bufferChannels(b).map((c) => c.name).join(", ")}` : ": not connected"}</span>
           </div>
-          {!nets.facebook && <p className="mt-2 text-xs text-muted">{user.role === "owner" ? <>Connect Facebook and Instagram in <Link className="text-accent hover:underline" href={`/b/${b.slug}/settings#meta`}>Settings → Facebook &amp; Instagram</Link>. Until then, every post can be copied and shared by hand.</> : "An owner can connect Facebook and Instagram in Settings. Until then, every post can be copied and shared by hand."}</p>}
+          {!nets.facebook && <p className="mt-2 text-xs text-muted">{user.role === "owner" ? <>Connect Facebook and Instagram in <Link className="text-accent hover:underline" href={`/b/${b.slug}/social/connections#meta`}>Social → Connections</Link>. Until then, every post can be copied and shared by hand.</> : "An owner can connect Facebook and Instagram in Settings. Until then, every post can be copied and shared by hand."}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {logoFor(b) && <a href={`/api/logo-set/${b.slug}`} className="btn-ghost" download>Download logo set</a>}
@@ -58,7 +58,7 @@ export default async function PostsPage({ params, searchParams }: { params: Prom
         <section className="card flex flex-wrap items-start justify-between gap-3" data-planner>
           <div className="min-w-0 flex-1 text-sm">
             <h2 className="font-semibold">Weekly post planner</h2>
-            <p className="text-muted">Claude drafts posts from finished jobs (approve them below) and saves short-video ideas to Buffer&apos;s Ideas board.{bufferSettings(b).weekly ? " Runs every week." : " Turn on weekly runs in Settings → Buffer."}</p>
+            <p className="text-muted">Claude drafts posts from finished jobs (approve them below) and saves short-video ideas to Buffer&apos;s Ideas board.{bufferSettings(b).weekly ? " Runs every week." : " Turn on weekly runs in Social → Connections."}</p>
             {bufferSettings(b).lastSummary && <p className="mt-2 whitespace-pre-line rounded-lg bg-bg p-2 text-xs">{bufferSettings(b).lastSummary}</p>}
           </div>
           <ActionForm action={planPostsNow.bind(null, b.slug)} submit="Plan posts now" pendingText="Claude is planning…" buttonClassName="btn-ghost">{null}</ActionForm>

@@ -54,7 +54,7 @@ export async function graph<T = Record<string, unknown>>(path: string, token: st
 }
 
 function friendly(msg: string, code?: number, sub?: number) {
-  if (code === 190) return "The Facebook connection has expired or was removed. Reconnect it in Settings → Facebook & Instagram.";
+  if (code === 190) return "The Facebook connection has expired or was removed. Reconnect it in Social → Connections.";
   if (code === 10 && sub === 2018278) return "Facebook only allows replies within 24 hours of the customer's last message. Call or text them instead.";
   if (code === 200 || code === 10) return `Facebook didn't allow this (missing permission): ${msg}`;
   if (code === 9004 || /media/i.test(msg) && /download|fetch/i.test(msg)) return `Facebook couldn't download the photo: ${msg}`;

@@ -37,7 +37,7 @@ export async function saveSeo(slug: string, _: FormState, form: FormData): Promi
 /** Put the website, phone and intro on the Facebook Page. */
 export async function updateFacebookPage(slug: string, _: FormState, form: FormData): Promise<FormState> {
   const { business: b } = await requireBusiness(slug, "manage_business");
-  if (!metaConnected(b)) return { error: "Connect the Facebook Page first (Settings → Facebook & Instagram)." };
+  if (!metaConnected(b)) return { error: "Connect the Facebook Page first (Social → Connections)." };
   const fields = { website: str(form, "website"), phone: str(form, "phone"), about: str(form, "about").slice(0, 255) };
   const done: string[] = [];
   const failed: string[] = [];
@@ -69,7 +69,7 @@ export async function postReviewReply(slug: string, itemId: string, _: FormState
   const [r] = await db.select().from(schema.socialItems).where(and(eq(schema.socialItems.id, itemId), eq(schema.socialItems.businessId, b.id), eq(schema.socialItems.channel, "google")));
   if (!r) return { error: "Review not found." };
   const g = await googleAccess(b.id).catch(() => null);
-  if (!g) return { error: "Google isn't connected (Social → Stats)." };
+  if (!g) return { error: "Google isn't connected (Social → Connections)." };
   try {
     await googleReplyReview(g.token, g.location, r.externalId, text);
   } catch (e) {
@@ -139,7 +139,7 @@ export async function importSiteReviews(slug: string, _: FormState): Promise<For
   revalidatePath(`/b/${slug}/social/content`);
   path(slug);
   const found = r.google + r.facebook;
-  if (!found) return { error: `No Google or Facebook reviews found yet.${r.facebookError ? ` Facebook: ${r.facebookError}.` : ""} Connect Google on Stats & optimize and Facebook under Settings → Facebook & Instagram.` };
+  if (!found) return { error: `No Google or Facebook reviews found yet.${r.facebookError ? ` Facebook: ${r.facebookError}.` : ""} Connect Google and Facebook under Social → Connections.` };
   return { ok: `Found ${r.google} Google and ${r.facebook} Facebook reviews; ${r.shown} good ones (with text) are on your website now.${r.facebookError ? ` Facebook couldn't be read: ${r.facebookError}.` : ""}` };
 }
 

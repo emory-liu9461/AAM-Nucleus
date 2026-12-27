@@ -125,7 +125,7 @@ export async function publishPost(post: SocialPost, b: Business, base: string, o
   const at = new Date().toISOString();
   const caption = post.caption.trim();
   await db.update(socialPosts).set({ status: "publishing", updatedAt: new Date() }).where(eq(socialPosts.id, post.id));
-  // Google Business Profile posts automatically once Google is connected (Social → Stats); otherwise it's copy-and-paste.
+  // Google Business Profile posts automatically once Google is connected (Social → Connections); otherwise it's copy-and-paste.
   const google = post.networks.includes("google") ? await googleAccess(b.id).catch(() => null) : null;
   for (const net of post.networks) {
     if ((net === "google" && !google) || results[net]?.id) continue;

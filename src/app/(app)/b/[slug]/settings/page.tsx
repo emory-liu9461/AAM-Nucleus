@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { setRecurringOffered } from "@/app/recurring-actions";
 import { sendTestAlert, setBusinessArchived, updateAlertSettings, updateBusiness, updateReviewSettings, updateTaxSettings } from "@/app/actions";
 import { updateReferralSettings } from "@/app/referral-actions";
@@ -70,6 +71,12 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
 
   return (
     <div className="max-w-2xl space-y-6">
+      <p className="rounded-lg border border-line bg-bg p-3 text-sm text-muted" data-moved>
+        Looking for something? Review requests, referral rewards and the marketing autopilot are under{" "}
+        <Link className="text-accent hover:underline" href={`/b/${b.slug}/social/marketing`}>Social → Marketing</Link>; Facebook, Instagram, Google and Buffer under{" "}
+        <Link className="text-accent hover:underline" href={`/b/${b.slug}/social/connections`}>Social → Connections</Link>; phone and email under{" "}
+        <Link className="text-accent hover:underline" href={`/b/${b.slug}/inbox/settings`}>Inbox → Phone &amp; email</Link>.
+      </p>
       <ActionForm action={updateBusiness.bind(null, b.slug)} submit="Save changes" className="card grid gap-3 sm:grid-cols-2">
         <p className="rounded-lg bg-bg p-3 text-xs text-muted sm:col-span-2">
           Name, phone, email, brand color and trade are used on this business&apos;s website too. Saved changes appear there within about a minute.
@@ -110,87 +117,6 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
         </ActionForm>
       </section>
 
-      <section className="card space-y-3" id="reviews">
-        <div>
-          <div className="card-title mb-1">Review requests</div>
-          <p className="text-sm text-muted">When a job is marked <strong>Completed</strong>, the completed message asks the customer for a review. With review links, it takes them to Google and/or Facebook (with both, they pick one); without any, they rate you (1–5 stars and a comment) on your own review page, and you get an alert with what they said. Turn on the separate request below to send it on its own (with one reminder) when the completed message is off. You can also send one from any completed job.</p>
-        </div>
-        <ActionForm action={updateReviewSettings.bind(null, b.slug)} submit="Save review requests" className="grid gap-3">
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" defaultChecked={reviews.enabled} /> Ask for a review automatically when a job is completed</label>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="field">Google review link
-              <input className="input" name="link" defaultValue={reviews.link} placeholder="https://g.page/r/XXXXXXXX/review" data-review-google />
-              <span className="font-normal">In your Google Business Profile, choose &ldquo;Ask for reviews&rdquo; and copy the link.</span>
-            </label>
-            <label className="field">Facebook review link
-              <input className="input" name="facebookLink" defaultValue={b.reviewSettings?.facebookLink ?? ""} placeholder={pageReviewsUrl(b) || "https://www.facebook.com/YourPage/reviews"} data-review-facebook />
-              <span className="font-normal">{pageReviewsUrl(b) ? "Leave empty to use your connected Facebook Page's reviews." : "Your Facebook Page's address followed by /reviews. (Turn on Recommendations on the Page first.)"}</span>
-            </label>
-          </div>
-          <p className="text-xs text-muted" data-review-sites-note>{reviews.sites.length === 2 ? "Customers choose Google or Facebook (or both) on a page with a button for each." : reviews.sites.length === 1 ? `Customers go straight to ${reviews.sites[0].label}.` : "No review site yet: customers rate you on your own review page."}</p>
-          <div className="flex flex-wrap gap-4 text-sm">
-            <label className="flex items-center gap-2"><input type="checkbox" name="sms" defaultChecked={reviews.sms} /> Send by text</label>
-            <label className="flex items-center gap-2"><input type="checkbox" name="email" defaultChecked={reviews.email} /> Send by email</label>
-            <label className="flex items-center gap-2">Reminder after <input className="input w-16 py-1" name="reminderDays" type="number" min={0} max={30} defaultValue={reviews.reminderDays} /> days (0 = none)</label>
-          </div>
-          <label className="field">Message ({"{name}"}, {"{business}"} and {"{link}"} are filled in)
-            <textarea className="input" name="message" rows={3} maxLength={400} defaultValue={b.reviewSettings?.message ?? ""} placeholder={DEFAULT_REVIEW_MESSAGE} />
-            <span className="font-normal">Texts end with &ldquo;Reply STOP to opt out.&rdquo; Customers who opted out aren&apos;t texted.</span>
-          </label>
-        </ActionForm>
-      </section>
-
-      <section className="card space-y-3" id="referrals">
-        <div>
-          <div className="card-title mb-1">Referral rewards</div>
-          <p className="text-sm text-muted">Each customer gets their own link to your quote request form (it&apos;s in the job completed message and on their customer page). When someone they refer becomes a job, they&apos;re thanked by text and email and get the discount on their next job: it comes off their next quote automatically and is used when they accept it. You can also mark who referred a request on the request&apos;s page.</p>
-          {!b.formEnabled && <p className="mt-1 text-sm text-bad">The quote request form is off (Website), so referral links won&apos;t work until it&apos;s on.</p>}
-        </div>
-        <ActionForm action={updateReferralSettings.bind(null, b.slug)} submit="Save referral rewards" className="grid gap-3 sm:grid-cols-3">
-          <label className="flex items-center gap-2 text-sm sm:col-span-3"><input type="checkbox" name="enabled" defaultChecked={referrals.enabled} data-referrals-enabled /> Reward customers who refer someone</label>
-          <label className="field">Discount
-            <select className="input" name="kind" defaultValue={referrals.kind}><option value="percent">% off the next job</option><option value="amount">$ off the next job</option></select>
-          </label>
-          <label className="field">Amount<input className="input" name="value" inputMode="decimal" defaultValue={referrals.value} data-referral-value /></label>
-          <label className="field sm:col-span-3">Thank-you message ({"{name}"}, {"{business}"}, {"{referred}"} and {"{reward}"} are filled in)
-            <textarea className="input" name="message" rows={3} maxLength={400} defaultValue={b.referralSettings?.message ?? ""} placeholder={DEFAULT_REFERRAL_MESSAGE} />
-          </label>
-        </ActionForm>
-      </section>
-
-      <section className="card space-y-3" id="marketing">
-        <div>
-          <div className="card-title mb-1">Marketing autopilot</div>
-          <p className="text-sm text-muted">Runs once a day. Posts are only drafted: nothing goes on Facebook or Instagram until you approve it under Posts. Messages to customers are off until you tick them, and only follow up on jobs, quotes and reviews from after you turn this on. Offers go by text, which ends with &ldquo;Reply STOP to opt out&rdquo;; customers who opted out aren&apos;t texted. Alerts go to your alert list (Alerts above).</p>
-        </div>
-        <ActionForm action={saveMarketingSettings.bind(null, b.slug)} submit="Save marketing autopilot" className="space-y-3">
-          <div className="grid gap-2 sm:grid-cols-2">
-            {AUTOMATIONS.map((a, i) => (
-              <label key={a.key} className="flex items-start gap-2 rounded-lg border border-line p-2.5 text-sm" data-automation={a.key}>
-                <input type="checkbox" name={a.key} defaultChecked={mk[a.key]} className="mt-0.5" />
-                <span><span className="font-semibold">{i + 1}. {a.title}</span>{a.customer && <span className="ml-1 rounded bg-amber-500/15 px-1 text-[11px] font-medium text-amber-700 dark:text-amber-300">messages customers</span>}<span className="block text-xs text-muted">{a.what}</span></span>
-              </label>
-            ))}
-          </div>
-          <details className="text-sm">
-            <summary className="cursor-pointer font-medium text-accent">Edit the messages</summary>
-            <div className="mt-2 grid gap-3">
-              <label className="field">Referral reminder ({"{name}"}, {"{business}"}, {"{referral_link}"}, {"{reward}"})
-                <textarea className="input" name="referralMessage" rows={3} maxLength={600} defaultValue={mk.referralMessage} />
-              </label>
-              {[0, 1, 2].map((k) => (
-                <label key={k} className="field">Quote follow-up {k + 1}: {["day 3, text", "day 10, email", "day 30, text"][k]} ({"{name}"}, {"{quote}"}, {"{link}"}, {"{total}"})
-                  <textarea className="input" name={`followUp${k}`} rows={k === 1 ? 5 : 3} maxLength={1200} defaultValue={mk.followUpMessages[k]} placeholder={DEFAULT_FOLLOW_UPS[k]} />
-                </label>
-              ))}
-              <label className="field">Win-back ({"{name}"}, {"{business}"}, {"{job}"}, {"{link}"}: your request form)
-                <textarea className="input" name="winbackMessage" rows={3} maxLength={600} defaultValue={mk.winbackMessage} placeholder={defaultWinback(b.trade)} />
-              </label>
-              <p className="text-xs text-muted">Leave a message as it is to keep the default ({DEFAULT_REFERRAL_NUDGE.length} characters is about one text). Keep &ldquo;Reply STOP to opt out&rdquo; on offers.</p>
-            </div>
-          </details>
-        </ActionForm>
-      </section>
 
       <section className="card space-y-3" id="walkthrough">
         <div>
@@ -231,106 +157,6 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
         </ActionForm>
       </section>
 
-      <section className="card space-y-3" id="meta">
-        <div>
-          <div className="card-title mb-1">Facebook &amp; Instagram</div>
-          <p className="text-sm text-muted">Publish from Social posts straight to this business&apos;s Facebook Page and Instagram, and get their Messenger and Instagram messages in Messages.</p>
-        </div>
-        {ms.pageId ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-good/10 p-3 text-sm">
-            <span>✓ Connected to <strong>{ms.pageName}</strong>{ms.igUsername ? <> and Instagram <strong>@{ms.igUsername}</strong></> : " (no Instagram account linked to this Page)"}{ms.messages ? " · messages on" : ""}{ms.aiReplies ? " · AI replies" : ""}</span>
-            <form action={disconnectMeta.bind(null, b.slug)}><button className="text-xs text-muted hover:text-bad">Disconnect</button></form>
-          </div>
-        ) : null}
-        {!metaToken ? (
-          <ActionForm action={saveMetaToken.bind(null, b.slug)} submit="Save token" className="space-y-3">
-            <ol className="list-decimal space-y-1 pl-5 text-sm text-muted">
-              <li>In <a className="text-accent hover:underline" href="https://business.facebook.com/settings" target="_blank" rel="noreferrer">Meta Business settings</a>, make sure your Pages (and their Instagram accounts) are in your business portfolio.</li>
-              <li>Create an app at <a className="text-accent hover:underline" href="https://developers.facebook.com/apps" target="_blank" rel="noreferrer">developers.facebook.com</a> (type: Business) and add it to the portfolio.</li>
-              <li>Business settings → Users → <strong>System users</strong> → Add (Admin) → Assign assets: your Pages (full control) → <strong>Generate token</strong> for your app with: pages_show_list, pages_manage_posts, pages_read_engagement, pages_read_user_content (Page reviews for your website), read_insights, pages_manage_metadata, pages_messaging, instagram_basic, instagram_content_publish, instagram_manage_messages, instagram_manage_comments, instagram_manage_insights. Choose &quot;Never&quot; for expiry.</li>
-              <li>Paste the token here. It&apos;s stored encrypted and shared by all your businesses.</li>
-            </ol>
-            <label className="field">Access token<input className="input font-mono" name="token" type="password" autoComplete="off" placeholder="EAAG…" /></label>
-          </ActionForm>
-        ) : (
-          <>
-            {pagesError && <p className="rounded-lg bg-bad/10 p-3 text-sm">{pagesError}</p>}
-            {pages.length > 0 && (
-              <ActionForm action={connectMetaPage.bind(null, b.slug)} submit={ms.pageId ? "Update" : "Connect"} className="space-y-3">
-                <fieldset className="space-y-1.5 text-sm">
-                  <legend className="mb-1 font-medium">Which Page is {b.name}?</legend>
-                  {pages.map((p) => (
-                    <label key={p.id} className="flex items-center gap-2">
-                      <input type="radio" name="pageId" value={p.id} defaultChecked={p.id === ms.pageId} required />
-                      <span>{p.name}{p.igUsername ? <span className="text-muted"> · Instagram @{p.igUsername}</span> : <span className="text-muted"> · no Instagram linked</span>}</span>
-                    </label>
-                  ))}
-                </fieldset>
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="messages" defaultChecked={ms.pageId ? Boolean(ms.messages) : true} /> Show Facebook and Instagram messages in Messages</label>
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="aiReplies" defaultChecked={Boolean(ms.aiReplies)} /> Let the AI assistant answer them (like texts; replying yourself pauses it)</label>
-              </ActionForm>
-            )}
-            <details className="text-sm">
-              <summary className="cursor-pointer text-muted">Messages setup (once, in your Meta app) and token</summary>
-              <div className="mt-2 space-y-2 text-muted">
-                <p>In your app → Webhooks: subscribe the <strong>Page</strong> object (field: messages) and the <strong>Instagram</strong> object (field: messages) with this callback URL, and the verify token you set as <code>META_VERIFY_TOKEN</code> in Vercel. Also set <code>META_APP_SECRET</code> (App settings → Basic → App secret).</p>
-                <CopyField value={metaHook} />
-                <p>{process.env.META_APP_SECRET ? "✓ META_APP_SECRET is set." : "✗ META_APP_SECRET isn't set yet."} {process.env.META_VERIFY_TOKEN ? "✓ META_VERIFY_TOKEN is set." : "✗ META_VERIFY_TOKEN isn't set yet."}</p>
-                <form action={forgetMetaToken.bind(null, b.slug)}><button className="text-xs hover:text-bad">Remove the saved token (to paste a new one)</button></form>
-              </div>
-            </details>
-          </>
-        )}
-      </section>
-
-      <section className="card space-y-3" id="buffer">
-        <div>
-          <div className="card-title mb-1">Buffer and the weekly post planner</div>
-          <p className="text-sm text-muted">Send approved posts to your <a className="text-accent hover:underline" href="https://buffer.com" target="_blank" rel="noreferrer">Buffer</a> queue (Facebook, Instagram, TikTok, Google Business and more, at Buffer&apos;s best times). Once a week Claude plans posts: it drafts posts from finished jobs for you to approve here, and saves short-video ideas (shot list, caption, sound) to Buffer&apos;s Ideas board for the crew to film. Nothing is published until you approve it.</p>
-        </div>
-        {!bufferOn ? (
-          <ActionForm action={connectBuffer.bind(null, b.slug)} submit="Connect Buffer" pendingText="Checking…" className="space-y-3">
-            <ol className="list-decimal space-y-1 pl-5 text-sm text-muted">
-              <li>In Buffer, connect this business&apos;s Facebook Page, Instagram, TikTok or Google Business Profile.</li>
-              <li>Open <a className="text-accent hover:underline" href="https://publish.buffer.com/settings/api" target="_blank" rel="noreferrer">publish.buffer.com/settings/api</a> and press <strong>+ Generate API Key</strong>.</li>
-              <li>Paste it here. It&apos;s stored encrypted and only used for this business.</li>
-            </ol>
-            <label className="field">Buffer API key<input className="input font-mono" name="apiKey" type="password" autoComplete="off" /></label>
-          </ActionForm>
-        ) : (
-          <>
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-good/10 p-3 text-sm">
-              <span>✓ Connected to Buffer: <strong>{bs.organizationName}</strong></span>
-              <form action={disconnectBuffer.bind(null, b.slug)}><button className="text-xs text-muted hover:text-bad">Disconnect</button></form>
-            </div>
-            <ActionForm action={saveBufferSettings.bind(null, b.slug)} submit="Save Buffer settings" className="space-y-3">
-              <fieldset className="space-y-1.5 text-sm">
-                <legend className="mb-1 font-medium">Send approved posts to</legend>
-                {(bs.channels ?? []).length === 0 && <p className="text-muted">No channels in Buffer yet. Connect one there, then press Save to refresh.</p>}
-                {(bs.channels ?? []).map((c) => (
-                  <label key={c.id} className="flex items-center gap-2" data-buffer-channel={c.service}>
-                    <input type="checkbox" name="channel" value={c.id} defaultChecked={bs.channelIds?.includes(c.id)} />
-                    <span>{c.name} <span className="text-muted">· {serviceLabel(c.service)}</span></span>
-                  </label>
-                ))}
-              </fieldset>
-              <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="weekly" defaultChecked={Boolean(bs.weekly)} disabled={!plannerAvailable()} /> Plan posts with Claude every week</label>
-              <label className="field max-w-48">Posts to plan each week<input className="input" name="perWeek" type="number" min={1} max={7} defaultValue={bs.perWeek ?? 3} /></label>
-              {!plannerAvailable() && <p className="text-xs text-muted">The planner needs Claude: set ANTHROPIC_API_KEY in Vercel.</p>}
-            </ActionForm>
-            {plannerAvailable() && (
-              <ActionForm action={planPostsNow.bind(null, b.slug)} submit="Plan this week's posts now" pendingText="Claude is planning… (about a minute)" buttonClassName="btn-ghost" className="space-y-2">
-                {bs.lastRunAt && (
-                  <div className="rounded-lg bg-bg p-3 text-sm" data-last-plan>
-                    <div className="text-xs text-muted">Last plan: {new Date(bs.lastRunAt).toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short" })}</div>
-                    <p className="whitespace-pre-line">{bs.lastSummary}</p>
-                  </div>
-                )}
-              </ActionForm>
-            )}
-          </>
-        )}
-      </section>
 
       <section className="card space-y-3" id="payments">
         <div>

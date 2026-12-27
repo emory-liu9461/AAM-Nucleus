@@ -283,7 +283,7 @@ export async function updateJob(slug: string, jobId: string, form: FormData) {
     .where(and(eq(jobs.id, jobId), eq(jobs.businessId, b.id)));
   if (withDates) await redatePlan(jobId);
   // Just finished: the customer workflow's "completed" message (with the review link), or,
-  // if that's turned off, the plain review request (Settings → Review requests).
+  // if that's turned off, the plain review request (Social → Marketing).
   if (isDone(status) && !wasDone) await afterCompleted(b, jobId, user.id);
   // Fully paid: ticked by hand (money taken outside Nucleus) or worked out from the invoices; Completed + paid = Closed.
   if (can(user, "manage_invoices") && form.has("paidShown")) {
@@ -595,7 +595,7 @@ export async function sendInboxReply(slug: string, conversationId: string, _: { 
   // A person has taken over: the AI stops replying in this conversation.
   await db.update(chatConversations).set({ aiPaused: true }).where(eq(chatConversations.id, conv.id));
   revalidatePath(`/b/${slug}/inbox`, "layout");
-  revalidatePath(`/b/${slug}/social/phone`);
+  revalidatePath(`/b/${slug}/inbox/settings`);
   return "error" in result && result.error ? { error: result.error } : { ok: "Sent. The AI is paused for this conversation." };
 }
 
@@ -603,7 +603,7 @@ export async function setConversationAi(slug: string, conversationId: string, pa
   const { conv } = await inboxConversation(slug, conversationId);
   await db.update(chatConversations).set({ aiPaused: paused }).where(eq(chatConversations.id, conv.id));
   revalidatePath(`/b/${slug}/inbox`, "layout");
-  revalidatePath(`/b/${slug}/social/phone`);
+  revalidatePath(`/b/${slug}/inbox/settings`);
 }
 
 export async function updatePhoneSettings(slug: string, _: { error?: string; ok?: string } | null, form: FormData) {
@@ -645,7 +645,7 @@ export async function updatePhoneSettings(slug: string, _: { error?: string; ok?
   if (phoneSettings.whatsapp && !number && !phoneSettings.whatsappNumber) return { error: "Add the Twilio number (or a WhatsApp number) before turning on WhatsApp" };
   await db.update(businesses).set({ phoneSettings }).where(eq(businesses.id, b.id));
   revalidatePath(`/b/${slug}/inbox`, "layout");
-  revalidatePath(`/b/${slug}/social/phone`);
+  revalidatePath(`/b/${slug}/inbox/settings`);
   return { ok: "Phone settings saved" };
 }
 
@@ -661,7 +661,7 @@ export async function updateSpamProtection(slug: string, _: { error?: string; ok
   if (raw && (!Number.isFinite(n) || n < 10 || n > 5000)) return { error: "The daily AI limit should be between 10 and 5000" };
   const phoneSettings: PhoneSettings = { ...(b.phoneSettings ?? {}), blocked: [...new Set(blocked as string[])].slice(0, 500), aiPerDay: raw ? Math.round(n) : undefined, confirmLeads: form.get("confirmLeads") === "on" ? undefined : false };
   await db.update(businesses).set({ phoneSettings }).where(eq(businesses.id, b.id));
-  revalidatePath(`/b/${slug}/social/phone`);
+  revalidatePath(`/b/${slug}/inbox/settings`);
   return { ok: `Spam protection saved${blocked.length ? `: ${blocked.length} blocked number${blocked.length === 1 ? "" : "s"}` : ""}` };
 }
 
@@ -676,7 +676,7 @@ export async function blockConversationNumber(slug: string, conversationId: stri
   await db.update(businesses).set({ phoneSettings: { ...(b.phoneSettings ?? {}), blocked } }).where(eq(businesses.id, b.id));
   await db.update(chatConversations).set({ aiPaused: true }).where(eq(chatConversations.id, conv.id));
   revalidatePath(`/b/${slug}/inbox`, "layout");
-  revalidatePath(`/b/${slug}/social/phone`);
+  revalidatePath(`/b/${slug}/inbox/settings`);
 }
 
 export async function updateEmailSettings(slug: string, _: { error?: string; ok?: string } | null, form: FormData) {
@@ -699,7 +699,7 @@ export async function updateEmailSettings(slug: string, _: { error?: string; ok?
   };
   await db.update(businesses).set({ emailSettings }).where(eq(businesses.id, b.id));
   revalidatePath(`/b/${slug}/inbox`, "layout");
-  revalidatePath(`/b/${slug}/social/phone`);
+  revalidatePath(`/b/${slug}/inbox/settings`);
   return { ok: "Email settings saved" };
 }
 

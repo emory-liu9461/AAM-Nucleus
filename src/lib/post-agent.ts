@@ -117,7 +117,7 @@ export async function planWeek(b: Business, opts: { userId?: string | null; now?
   const key = bufferKey(b);
   const fail = (error: string): PlanResult => ({ ok: false, drafts: 0, ideas: 0, summary: "", error });
   if (!plannerAvailable()) return fail("The post planner needs Claude: set ANTHROPIC_API_KEY.");
-  if (!key || !s.organizationId) return fail("Connect Buffer first (Settings → Buffer).");
+  if (!key || !s.organizationId) return fail("Connect Buffer first (Social → Connections).");
   const perWeek = Math.min(7, Math.max(1, s.perWeek ?? 3));
   const c = await context(b);
   const allowed = new Set(c.jobs.map((j) => j.id));

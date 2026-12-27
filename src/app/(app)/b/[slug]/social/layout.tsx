@@ -1,15 +1,16 @@
 import { NavLink } from "@/components/NavLink";
 import { can, requireBusiness, type Permission } from "@/lib/session";
 
-/** Website, social media, posts, the AI assistant and the phone line, under one tab with sub-tabs. */
+/** Website, social media, posts, marketing, connections and the AI assistant, under one tab with sub-tabs. (Phone & email is under Inbox.) */
 const SUB: [string, string, Permission][] = [
   ["/stats", "Stats & optimize", "manage_business"],
   ["", "Website", "manage_business"],
-  ["/posts", "Posts", "manage_social"],
   ["/content", "Website content", "manage_business"],
   ["/photos", "Project photos", "manage_business"],
+  ["/posts", "Posts", "manage_social"],
+  ["/marketing", "Marketing", "manage_business"],
+  ["/connections", "Connections", "manage_business"],
   ["/assistant", "AI assistant", "manage_business"],
-  ["/phone", "Phone & email", "manage_business"],
 ];
 
 export default async function SocialLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {

@@ -80,7 +80,7 @@ export async function SpendCard({ b }: { b: Business }) {
     <section className="card space-y-3" id="spend" data-spend>
       <div>
         <h2 className="font-semibold">Marketing spend</h2>
-        <p className="text-sm text-muted">What you pay for ads and lead sites each month. The dashboard turns it into cost per lead, cost per job won and sales per dollar.</p>
+        <p className="text-sm text-muted">What you pay for ads and lead sites each month. The <Link className="text-accent hover:underline" href={`/b/${b.slug}`}>Dashboard</Link> turns it into cost per lead, cost per job won and sales per dollar.</p>
       </div>
       <ActionForm action={addSpend.bind(null, b.slug)} submit="Add" resetOnSuccess className="flex flex-wrap items-end gap-2">
         <label className="field">Month<input className="input" type="month" name="month" defaultValue={thisMonth} required /></label>
@@ -142,8 +142,8 @@ export async function ReviewImportCard({ b }: { b: Business }) {
         <p className="text-sm text-muted">Your Google reviews and Facebook recommendations go straight onto the website every morning. Only reviews with written text at or above the star level you pick are shown, with the reviewer&apos;s first name and last initial and where the review came from.</p>
       </div>
       <ul className="text-sm">
-        <li>{g ? "✓ Google connected" : <>✗ Google not connected: <Link className="text-accent hover:underline" href={`/b/${b.slug}/social/stats#google`}>connect on Stats &amp; optimize</Link></>}</li>
-        <li>{fb ? "✓ Facebook Page connected" : <>✗ Facebook not connected: <Link className="text-accent hover:underline" href={`/b/${b.slug}/settings#meta`}>Settings → Facebook &amp; Instagram</Link></>}</li>
+        <li>{g ? "✓ Google connected" : <>✗ Google not connected: <Link className="text-accent hover:underline" href={`/b/${b.slug}/social/connections#accounts`}>Social → Connections</Link></>}</li>
+        <li>{fb ? "✓ Facebook Page connected" : <>✗ Facebook not connected: <Link className="text-accent hover:underline" href={`/b/${b.slug}/social/connections#meta`}>Social → Connections</Link></>}</li>
       </ul>
       <ActionForm action={setReviewImport.bind(null, b.slug)} submit="Save" buttonClassName="btn-ghost" className="flex flex-wrap items-end gap-3">
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="on" defaultChecked={s.on} /> Show them on my website</label>

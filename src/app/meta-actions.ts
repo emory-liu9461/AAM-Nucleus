@@ -21,7 +21,7 @@ export async function saveMetaToken(slug: string, _: FormState, form: FormData):
     const pages = await listPages(token);
     if (!pages.length) return { error: "That token works but can't see any Facebook Pages. In Meta Business settings → System users, assign your Pages to the system user, then generate a new token." };
     await saveMetaUserToken(token);
-    revalidatePath(`/b/${slug}/settings`);
+    revalidatePath(`/b/${slug}`, "layout");
     return { ok: `Connected. Found ${pages.length} Page${pages.length === 1 ? "" : "s"}; choose this business's below.` };
   } catch (e) {
     return { error: why(e) };
@@ -68,6 +68,6 @@ export async function disconnectMeta(slug: string) {
 export async function forgetMetaToken(slug: string) {
   await requireBusiness(slug, "manage_business");
   await saveMetaUserToken(null);
-  revalidatePath(`/b/${slug}/settings`);
+  revalidatePath(`/b/${slug}`, "layout");
 }
 

@@ -12,9 +12,8 @@ import { SOCIAL_CHANNELS, socialChannel } from "@/lib/social";
 import { latestSocial, recentSocialItems, socialSummary } from "@/lib/social-stats";
 import { googleConfigured, metaConfigured, youtubeConfigured } from "@/lib/social-sync";
 import { appBase } from "@/lib/twilio";
-import { marketingEfficiency, marketingMetrics, resolveRange } from "@/lib/metrics";
+import { marketingMetrics, resolveRange } from "@/lib/metrics";
 import { MarketingStats } from "@/components/MarketingStats";
-import { MarketingEfficiency } from "@/components/BizInsights";
 import { SpendCard, WeeklyReviewCard } from "@/components/MarketingPanels";
 import { OptimizePanel } from "@/components/OptimizePanel";
 import { RangePicker } from "@/components/RangePicker";
@@ -28,7 +27,7 @@ export default async function SocialStatsPage({ params, searchParams }: { params
   const { business: b } = await requireBusinessPage(slug, "manage_business");
   const since = new Date(Date.now() - 30 * 864e5);
   const r = resolveRange(flash.range);
-  const [mkt, eff] = await Promise.all([marketingMetrics(b.id, r.from, r.to), marketingEfficiency([b.id], r.from, r.to)]);
+  const mkt = await marketingMetrics(b.id, r.from, r.to);
   const [rows, summary, reviews, comments, accounts] = await Promise.all([
     latestSocial([b.id]),
     socialSummary([b.id], since, new Date(Date.now() + 1000)),
@@ -96,7 +95,7 @@ export default async function SocialStatsPage({ params, searchParams }: { params
 
       <MarketingStats m={mkt} per={[mkt]} list={[b]} hideSocial />
 
-      <MarketingEfficiency e={eff} />
+      {/* Cost per lead and return on spend are on the Dashboard (Marketing efficiency); spend is entered here. */}
       <SpendCard b={b} />
 
       <OptimizePanel b={b} />
@@ -134,112 +133,6 @@ export default async function SocialStatsPage({ params, searchParams }: { params
         </div>
       </section>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Connected accounts</h2>
-        <div className="grid gap-3 md:grid-cols-3">
-          {([
-            ["google", "Google Business Profile", "Reviews, rating, profile views, calls and website clicks", googleConfigured(), "google"],
-            ["facebook", "Facebook & Instagram", "Followers, likes, comments and views for your Page and linked Instagram", metaConfigured(), "meta"],
-          ] as const).map(([ch, title, what, configured, provider]) => {
-            const a = acc[ch];
-            const choices = a?.meta?.choices ? (JSON.parse(a.meta.choices) as { id: string; name: string }[]) : [];
-            return (
-              <div key={ch} className="card space-y-2 text-sm">
-                <div className="font-semibold">{title}</div>
-                <p className="text-xs text-muted">{what}</p>
-                {a ? (
-                  <>
-                    <p>Tracking <strong>{a.name}</strong>{ch === "facebook" && acc.instagram ? <> and <strong>{acc.instagram.name}</strong></> : null}</p>
-                    {choices.length > 1 && (
-                      <form action={chooseSocialAccount.bind(null, b.slug, ch)} className="flex gap-2">
-                        <select name="choice" defaultValue={a.externalId} className="input">{choices.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-                        <button className="btn-ghost">Switch</button>
-                      </form>
-                    )}
-                    <p className="text-xs text-muted">{a.lastSyncAt ? `Updated ${fmtDateTime(a.lastSyncAt)}` : "Not updated yet"}</p>
-                    {a.lastError && <p className="text-xs text-bad">Last update failed: {a.lastError}</p>}
-                    <form action={disconnectSocial.bind(null, b.slug, ch)}><button className="text-xs text-muted hover:text-bad">Disconnect</button></form>
-                  </>
-                ) : configured ? (
-                  <a className="btn" href={`/api/social/connect/${provider}?b=${b.slug}`}>Connect {ch === "google" ? "Google" : "Facebook"}</a>
-                ) : (
-                  <p className="text-xs text-muted">Needs setup first (see below).</p>
-                )}
-              </div>
-            );
-          })}
-          <div className="card space-y-2 text-sm">
-            <div className="font-semibold">YouTube</div>
-            <p className="text-xs text-muted">Subscribers, views, likes and comments</p>
-            {acc.youtube ? (
-              <>
-                <p>Tracking <strong>{acc.youtube.name}</strong></p>
-                <p className="text-xs text-muted">{acc.youtube.lastSyncAt ? `Updated ${fmtDateTime(acc.youtube.lastSyncAt)}` : "Not updated yet"}</p>
-                {acc.youtube.lastError && <p className="text-xs text-bad">Last update failed: {acc.youtube.lastError}</p>}
-                <form action={disconnectSocial.bind(null, b.slug, "youtube")}><button className="text-xs text-muted hover:text-bad">Disconnect</button></form>
-              </>
-            ) : youtubeConfigured() ? (
-              <ActionForm action={connectYouTube.bind(null, b.slug)} submit="Connect YouTube" className="space-y-2">
-                <input className="input" name="channel" defaultValue={b.site?.social?.youtube ?? ""} placeholder="https://youtube.com/@yourbusiness" required />
-              </ActionForm>
-            ) : (
-              <p className="text-xs text-muted">Needs setup first (see below).</p>
-            )}
-          </div>
-        </div>
-      </section>
-
-      <section className="card space-y-3">
-        <div>
-          <div className="card-title mb-1">Enter numbers by hand</div>
-          <p className="text-sm text-muted">For channels without an automatic connection (HomeStars, Houzz, Yelp, TikTok, LinkedIn, Nextdoor…). Copy the numbers from your profile once a month; leave any field blank.</p>
-        </div>
-        <ActionForm action={saveManualStats.bind(null, b.slug)} submit="Save numbers" className="grid gap-3 sm:grid-cols-4">
-          <label className="field sm:col-span-4">Channel
-            <select className="input" name="channel" defaultValue="homestars">
-              {SOCIAL_CHANNELS.map((c) => <option key={c.key} value={c.key}>{c.name}{acc[c.key] ? " (connected: updates automatically)" : ""}</option>)}
-            </select>
-          </label>
-          <label className="field">Followers<input className="input" name="followers" inputMode="numeric" /></label>
-          <label className="field">Reviews<input className="input" name="reviewsCount" inputMode="numeric" /></label>
-          <label className="field">Rating (1–5)<input className="input" name="rating" inputMode="decimal" placeholder="4.8" /></label>
-          <label className="field">Views<input className="input" name="views" inputMode="numeric" /></label>
-          <label className="field">Likes<input className="input" name="likes" inputMode="numeric" /></label>
-          <label className="field">Comments<input className="input" name="comments" inputMode="numeric" /></label>
-        </ActionForm>
-      </section>
-
-      <details className="card text-sm" open={!googleConfigured() && !metaConfigured() && !youtubeConfigured()}>
-        <summary className="cursor-pointer font-semibold">Setting up automatic connections</summary>
-        <div className="mt-3 space-y-4 text-muted">
-          <div>
-            <p className="font-medium text-ink">Google Business Profile {googleConfigured() ? "✓" : ""}</p>
-            <ol className="ml-5 list-decimal space-y-1">
-              <li>In Google Cloud Console, create a project and enable the Business Profile APIs (My Business Account Management, Business Information, Business Profile Performance, and the Google My Business API for reviews).</li>
-              <li>Request Business Profile API access for the project (Google approves this; it can take a few days).</li>
-              <li>Create an OAuth client (Web application) with this redirect URL:<div className="mt-1"><CopyField value={`${base}/api/social/callback/google`} /></div></li>
-              <li>Add <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> in Vercel and redeploy.</li>
-            </ol>
-          </div>
-          <div>
-            <p className="font-medium text-ink">Facebook &amp; Instagram {metaConfigured() ? "✓" : ""}</p>
-            <ol className="ml-5 list-decimal space-y-1">
-              <li>At developers.facebook.com, create an app (type: Business) and add Facebook Login.</li>
-              <li>Add this as a valid OAuth redirect URL:<div className="mt-1"><CopyField value={`${base}/api/social/callback/meta`} /></div></li>
-              <li>Your Instagram must be a Business or Creator account linked to your Facebook Page.</li>
-              <li>Add <code>META_APP_ID</code> and <code>META_APP_SECRET</code> in Vercel and redeploy. While the app is in Development mode it works for Pages you&apos;re an admin of, which is all you need.</li>
-            </ol>
-          </div>
-          <div>
-            <p className="font-medium text-ink">YouTube {youtubeConfigured() ? "✓" : ""}</p>
-            <ol className="ml-5 list-decimal space-y-1">
-              <li>In Google Cloud Console, enable the YouTube Data API v3 and create an API key.</li>
-              <li>Add it in Vercel as <code>YOUTUBE_API_KEY</code> and redeploy.</li>
-            </ol>
-          </div>
-          <p>Daily updates run automatically on Vercel. Add <code>CRON_SECRET</code> (any long random text) in Vercel so only Vercel can start them.</p>
-        </div>
-      </details>
     </div>
   );
 }

@@ -12,7 +12,7 @@ import { moneyExact } from "./format";
 
 /*
  * Marketing autopilot, run once a day (the daily cron). Six automations, each switched on or off per
- * business under Settings → Marketing autopilot:
+ * business under Social → Marketing:
  *   1. a finished job with photos → a post drafted for approval (never published without a person);
  *   2. a 5-star review the customer agreed to share → on the website and drafted as a post;
  *      a 1–3 star review → an alert to call the customer;
@@ -339,7 +339,7 @@ async function monthlySummary(b: Business, s: ReturnType<typeof marketingSetting
   const to_ = (await alertSettings(b)).emails;
   if (!e.fromAddress || !postmarkConfigured() || !to_.length) return { sent: 0, skipped: "email isn't set up" };
   const label = from.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
-  const text = summaryText(b, label, await monthSummary(b, from, to)) + `\n\nYou get this because you're on the alert list for ${b.name} (Settings → Alerts). Turn it off under Settings → Marketing autopilot.`;
+  const text = summaryText(b, label, await monthSummary(b, from, to)) + `\n\nYou get this because you're on the alert list for ${b.name} (Settings → Alerts). Turn it off under Social → Marketing.`;
   let sent = 0;
   for (const addr of to_) {
     const r = await postmarkSend({ from: `"Nucleus · ${b.name.replace(/"/g, "")}" <${e.fromAddress}>`, to: addr, subject: `Marketing summary for ${label} · ${b.name}`, text }).then(() => true, (err) => (console.error("summary failed", err), false));

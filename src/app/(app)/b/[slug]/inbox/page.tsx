@@ -74,7 +74,7 @@ export default async function InboxPage({ params, searchParams }: { params: Prom
               <button className="btn-ghost text-xs">{active.conv.aiPaused ? "Let the AI reply again" : "Pause AI replies"}</button>
             </form>
             {(active.conv.channel === "sms" || active.conv.channel === "whatsapp") && (isBlocked(b, active.conv.address ?? "") ? (
-              <span className="pill text-xs" data-number-blocked>Blocked (Social → Phone &amp; email)</span>
+              <span className="pill text-xs" data-number-blocked>Blocked (Inbox → Phone &amp; email)</span>
             ) : (
               <form action={blockConversationNumber.bind(null, b.slug, active.conv.id)} data-block-number>
                 <button className="btn-ghost text-xs" title="Spam: reject their calls and ignore their texts">Block number</button>

@@ -16,7 +16,7 @@ const TABS: [string, string, Permission | Permission[] | null][] = [
   ["/schedule", "Schedule", null],
   ["/staff", "Staff", null],
   ["/workflow", "Customer workflow", null],
-  ["/social", "Social", ["manage_business", "manage_social"]], // website, posts, stats, AI assistant, phone & email
+  ["/social", "Social", ["manage_business", "manage_social"]], // stats, website, posts, marketing, connections, AI assistant
   ["/settings", "Settings", "manage_business"],
 ];
 

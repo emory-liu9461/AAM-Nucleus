@@ -130,9 +130,9 @@ export default async function PostEditor({ params, searchParams }: { params: Pro
                   <span>
                     <span className="font-medium">{n.label}</span>
                     <span className="block text-xs text-muted">
-                      {n.key === "facebook" ? (nets.facebook ? `Posts to ${ms.pageName}` : "Not connected (Settings → Facebook & Instagram)")
+                      {n.key === "facebook" ? (nets.facebook ? `Posts to ${ms.pageName}` : "Not connected (Social → Connections)")
                         : n.key === "instagram" ? (nets.instagram ? `Posts to @${ms.igUsername ?? "your account"}` : "Link an Instagram professional account to the Facebook Page")
-                        : n.key === "buffer" ? (nets.buffer ? `Queues it on ${bufferChannels(b).map((c) => c.name).join(", ")} (at the time below, or Buffer's next slot)` : "Not connected (Settings → Buffer)")
+                        : n.key === "buffer" ? (nets.buffer ? `Queues it on ${bufferChannels(b).map((c) => c.name).join(", ")} (at the time below, or Buffer's next slot)` : "Not connected (Social → Connections)")
                         : googleLinked ? "Posts to your Google Business Profile (Add update), with a Learn more button to your website" : "Copy and paste below, or connect Google on Social → Stats to post automatically"}
                     </span>
                   </span>

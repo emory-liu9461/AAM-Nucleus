@@ -8,7 +8,7 @@ import type { MarketingSettings } from "@/db/schema";
 import { requireBusiness } from "@/lib/session";
 import { AUTOMATIONS, DEFAULT_FOLLOW_UPS, DEFAULT_REFERRAL_NUDGE, defaultWinback } from "@/lib/marketing";
 
-/** Settings → Marketing autopilot: which automations run, and their messages. */
+/** Social → Marketing: which automations run, and their messages. */
 export async function saveMarketingSettings(slug: string, _: FormState, form: FormData): Promise<FormState> {
   const { business: b } = await requireBusiness(slug, "manage_business");
   const was = b.marketingSettings ?? {};
@@ -26,7 +26,7 @@ export async function saveMarketingSettings(slug: string, _: FormState, form: Fo
     since: was.since ?? new Date().toISOString(),
   };
   await db.update(schema.businesses).set({ marketingSettings: next }).where(eq(schema.businesses.id, b.id));
-  revalidatePath(`/b/${slug}/settings`);
+  revalidatePath(`/b/${slug}`, "layout");
   const on = AUTOMATIONS.filter((a) => next[a.key]).map((a) => a.title.toLowerCase());
   return { ok: on.length ? `Saved. Running daily: ${on.join(", ")}.` : "Saved. The marketing autopilot is off." };
 }

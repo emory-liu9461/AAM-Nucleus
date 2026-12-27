@@ -7,7 +7,7 @@ import { saveItems } from "@/lib/social-sync/store";
 
 /*
  * Website reviews straight from Google and Facebook. Google reviews come in with the daily
- * social sync (Google connected on Stats & optimize); Facebook recommendations are read from
+ * social sync (Google connected under Social → Connections); Facebook recommendations are read from
  * the connected Page. Good ones (4-5 stars with real text) are copied onto the website with the
  * reviewer's first name and last initial and where the review is from. Reviews typed in by hand
  * are kept; imported ones are refreshed each time, so a review removed on Google drops off.

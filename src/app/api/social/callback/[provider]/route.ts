@@ -13,7 +13,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ provider
   const slug = readOauthState(url.searchParams.get("state"), provider);
   if (!slug) return new Response("This sign-in link expired or wasn't started here. Go back and click Connect again.", { status: 400 });
   const { business: b } = await requireBusiness(slug, "manage_business");
-  const back = (q: string) => redirect(`/b/${b.slug}/social/stats?${q}`);
+  const back = (q: string) => redirect(`/b/${b.slug}/social/connections?${q}`);
   const code = url.searchParams.get("code");
   if (!code) back(`error=${encodeURIComponent(url.searchParams.get("error_description") ?? url.searchParams.get("error") ?? "Access wasn't granted")}`);
   const callback = `${appBase(req.headers)}/api/social/callback/${provider}`;

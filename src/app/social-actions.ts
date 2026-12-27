@@ -79,9 +79,9 @@ export async function postAction(slug: string, id: string, form: FormData) {
     if (networks.includes("instagram") && caption.length > 2200) return "Instagram captions can be up to 2,200 characters.";
     if ((caption.match(/#\w+/g) ?? []).length > 30) return "Instagram allows up to 30 hashtags.";
     const nets = connectedNetworks(b);
-    if (networks.includes("facebook") && !nets.facebook) return "Facebook isn't connected (Settings → Facebook & Instagram). Untick it, or copy the post and share it yourself.";
+    if (networks.includes("facebook") && !nets.facebook) return "Facebook isn't connected (Social → Connections). Untick it, or copy the post and share it yourself.";
     if (networks.includes("instagram") && !nets.instagram) return "No Instagram account is linked to the Facebook Page. Untick it, or copy the post and share it yourself.";
-    if (networks.includes("buffer") && !nets.buffer) return "Buffer isn't connected, or no channel is chosen (Settings → Buffer).";
+    if (networks.includes("buffer") && !nets.buffer) return "Buffer isn't connected, or no channel is chosen (Social → Connections).";
     return null;
   };
 

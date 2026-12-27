@@ -56,10 +56,10 @@ export function ProviderList({ slug, providers, onField, canGiveAccess }: { slug
           ))}
         </div>
       )}
-      <div className="card">
-        <h3 className="text-sm font-semibold">Add work provider</h3>
+      <details className="card">
+        <summary className="cursor-pointer text-sm font-semibold">+ Add work provider</summary>
         <ProviderForm slug={slug} />
-      </div>
+      </details>
     </section>
   );
 }

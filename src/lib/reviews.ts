@@ -68,7 +68,7 @@ async function deliver(b: Business, contact: typeof schema.contacts.$inferSelect
 export async function sendReviewRequest(b: Business, jobId: string, opts: { force?: boolean } = {}) {
   const s = reviewSettings(b);
   // With no review page set, the link opens our own page (stars and a comment); that needs the app's address.
-  if (!s.sites.length && !appUrl()) return { error: "Add your review link in Settings → Review requests first." };
+  if (!s.sites.length && !appUrl()) return { error: "Add your review link in Social → Marketing first." };
   if (!s.enabled && !opts.force) return { error: "Review requests are off." };
   const [job] = await db.select().from(schema.jobs).where(and(eq(schema.jobs.id, jobId), eq(schema.jobs.businessId, b.id)));
   if (!job) return { error: "Job not found" };

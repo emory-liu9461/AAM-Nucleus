@@ -144,10 +144,10 @@ export default async function StaffPage({ params, searchParams }: { params: Prom
           {staff.map((s) => <StaffCard key={s.id} s={s} slug={b.slug} manage={manage} feed={`${base}${feedPath(s.calendarToken)}`} businessName={b.name} />)}
         </div>
         {manage && (
-          <div className="card">
-            <h3 className="text-sm font-semibold">Add crew member</h3>
+          <details className="card" open={staff.length === 0}>
+            <summary className="cursor-pointer text-sm font-semibold">+ Add crew member</summary>
             <StaffForm slug={b.slug} defaultColor={CREW_COLORS[staff.length % CREW_COLORS.length]} />
-          </div>
+          </details>
         )}
       </section>
       {manage && <ProviderList slug={b.slug} providers={providers} onField={new Set(staff.filter((s) => s.active && s.providerId).map((s) => s.providerId!))} canGiveAccess={can(user, "manage_team")} />}

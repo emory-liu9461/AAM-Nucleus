@@ -537,7 +537,7 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
                 {customers.filter((x) => x.id !== c.id).map((x) => <option key={x.id} value={x.id}>{`${x.firstName} ${x.lastName}`.trim() || x.phone || x.email}</option>)}
               </select>
             </ActionForm>
-            {referralsOn ? <p className="mt-1 text-xs text-muted">Once this request becomes a job, they get {rewardText(rewardFor(b))} their next job.</p> : <p className="mt-1 text-xs text-muted">Referral rewards are off (Settings → Referral rewards).</p>}
+            {referralsOn ? <p className="mt-1 text-xs text-muted">Once this request becomes a job, they get {rewardText(rewardFor(b))} their next job.</p> : <p className="mt-1 text-xs text-muted">Referral rewards are off (Social → Marketing).</p>}
           </details>
         </section>
       </div>
@@ -562,7 +562,7 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
             )}
             <button className="btn-ghost text-bad">Remove this request</button>
           </form>
-          <p className="mt-2 text-xs text-muted">Deletes this request and its messages{c.email ? "; blocked senders never become leads again (Social → Phone & email to undo)" : ""}.</p>
+          <p className="mt-2 text-xs text-muted">Deletes this request and its messages{c.email ? "; blocked senders never become leads again (Inbox → Phone & email to undo)" : ""}.</p>
         </details>
       )}
       <section className="card" data-other-requests>

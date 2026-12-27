@@ -99,9 +99,9 @@ export async function auditBusiness(b: Business): Promise<ChannelAudit[]> {
   const mk = marketingSettings(b);
   const googleAcc = accounts.find((a) => a.channel === "google");
   const google: Check[] = [
-    { key: "connected", label: "Google Business Profile connected to Nucleus", ok: Boolean(googleAcc), detail: googleAcc ? (googleAcc.lastError ? `Connected, last update failed: ${googleAcc.lastError}` : "Reviews, calls and clicks update every morning; posts go out automatically") : googleConfigured() ? "Connect to track reviews, reply from here and post automatically" : "Ask your Nucleus admin to add the Google sign-in keys", fix: { label: "Social → Stats", href: `${base}/social/stats` } },
-    { key: "reviewlink", label: "Review link set, so customers land on your Google review form", ok: Boolean(rs.link), detail: rs.link || "Get it from your profile: Ask for reviews", fix: { label: "Settings → Review requests", href: `${base}/settings#reviews` } },
-    { key: "asks", label: "Review requests go out after every finished job", ok: rs.enabled && mk.reviews, detail: rs.enabled ? "On" : "Off: the single biggest driver of map ranking is a steady flow of new reviews", fix: { label: "Settings → Review requests", href: `${base}/settings#reviews` } },
+    { key: "connected", label: "Google Business Profile connected to Nucleus", ok: Boolean(googleAcc), detail: googleAcc ? (googleAcc.lastError ? `Connected, last update failed: ${googleAcc.lastError}` : "Reviews, calls and clicks update every morning; posts go out automatically") : googleConfigured() ? "Connect to track reviews, reply from here and post automatically" : "Ask your Nucleus admin to add the Google sign-in keys", fix: { label: "Social → Connections", href: `${base}/social/connections#accounts` } },
+    { key: "reviewlink", label: "Review link set, so customers land on your Google review form", ok: Boolean(rs.link), detail: rs.link || "Get it from your profile: Ask for reviews", fix: { label: "Social → Marketing", href: `${base}/social/marketing#reviews` } },
+    { key: "asks", label: "Review requests go out after every finished job", ok: rs.enabled && mk.reviews, detail: rs.enabled ? "On" : "Off: the single biggest driver of map ranking is a steady flow of new reviews", fix: { label: "Social → Marketing", href: `${base}/social/marketing#reviews` } },
   ];
   if (googleAcc) {
     google.push(
@@ -170,7 +170,7 @@ export async function auditBusiness(b: Business): Promise<ChannelAudit[]> {
       }
     } else igNote = "Link an Instagram professional account to the Facebook Page to post and check it from here.";
   } else {
-    fbNote = "Connect your Facebook Page (Settings → Facebook & Instagram) to check it and post from here.";
+    fbNote = "Connect your Facebook Page (Social → Connections) to check it and post from here.";
     igNote = "Instagram is checked through the connected Facebook Page.";
   }
   facebook.push(
@@ -180,7 +180,7 @@ export async function auditBusiness(b: Business): Promise<ChannelAudit[]> {
   );
   instagram.push(
     { key: "iposts", label: "3+ posts a week (photos and before/after)", ok: postedTo("instagram") >= 12, detail: `${postedTo("instagram")} posts in 30 days from Nucleus`, fix: { label: "Posts", href: `${base}/social/posts` } },
-    { key: "iauto", label: "Job photos drafted into posts automatically", ok: mk.posts, detail: mk.posts ? "On (Marketing autopilot)" : "Off", fix: { label: "Marketing", href: `${base}/settings#marketing` } },
+    { key: "iauto", label: "Job photos drafted into posts automatically", ok: mk.posts, detail: mk.posts ? "On (Marketing autopilot)" : "Off", fix: { label: "Marketing", href: `${base}/social/marketing#marketing` } },
   );
 
   return [

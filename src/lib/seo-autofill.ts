@@ -152,8 +152,8 @@ export async function autoFillSeo(b: Business): Promise<FillResult[]> {
     const [fresh] = await db.select().from(schema.businesses).where(eq(schema.businesses.id, b.id));
     const r = fresh && !fresh.site?.reviewImport?.off ? await importReviews(fresh).catch(() => null) : null;
     const total = (fresh?.site?.reviews ?? []).filter((x) => !x.ext).length + (r?.shown ?? 0);
-    if (r?.shown) out.push({ item: "Reviews on the site", done: total >= 3, detail: `Added ${r.shown} review${r.shown === 1 ? "" : "s"} from Google and Facebook.${total < 3 ? " Ask happy customers for more (Settings → Review requests)." : ""}` });
-    else out.push({ item: "Reviews on the site", done: false, detail: "No Google or Facebook reviews with text found. Connect Google (Stats & optimize) and Facebook (Settings), and turn on review requests." });
+    if (r?.shown) out.push({ item: "Reviews on the site", done: total >= 3, detail: `Added ${r.shown} review${r.shown === 1 ? "" : "s"} from Google and Facebook.${total < 3 ? " Ask happy customers for more (Social → Marketing)." : ""}` });
+    else out.push({ item: "Reviews on the site", done: false, detail: "No Google or Facebook reviews with text found. Connect Google and Facebook (Social → Connections), and turn on review requests." });
   }
   if (!c.legal?.address) out.push({ item: "Business address", done: false, detail: "Enter it under Website content → Legal, exactly as on your Google profile." });
   if (!c.analytics?.ga4) out.push({ item: "Google Analytics", done: false, detail: "Paste your GA4 measurement ID on the Website tab." });

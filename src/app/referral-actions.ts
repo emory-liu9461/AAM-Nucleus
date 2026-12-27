@@ -8,7 +8,7 @@ import type { ReferralSettings } from "@/db/schema";
 import { requireBusiness } from "@/lib/session";
 import { referralSettings, rewardFor, rewardText } from "@/lib/referrals";
 
-/** Settings → Referral rewards. */
+/** Social → Marketing. */
 export async function updateReferralSettings(slug: string, _: FormState, form: FormData): Promise<FormState> {
   const { business: b } = await requireBusiness(slug, "manage_business");
   const kind = form.get("kind") === "amount" ? "amount" : "percent";

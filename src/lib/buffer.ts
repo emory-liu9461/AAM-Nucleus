@@ -73,7 +73,7 @@ export class BufferMcp {
     });
     this.session = res.headers.get("mcp-session-id") ?? this.session;
     const text = await res.text();
-    if (res.status === 401 || res.status === 403) throw new BufferError("Buffer didn't accept the API key. Make a new one at publish.buffer.com/settings/api and paste it in Settings → Buffer.");
+    if (res.status === 401 || res.status === 403) throw new BufferError("Buffer didn't accept the API key. Make a new one at publish.buffer.com/settings/api and paste it in Social → Connections.");
     if (!res.ok) throw new BufferError(`Buffer returned ${res.status}${text ? `: ${text.slice(0, 200)}` : ""}`);
     if (expectId === undefined) return null;
     const msg = parseRpc(text, res.headers.get("content-type") ?? "", expectId);
@@ -166,7 +166,7 @@ export async function sendToBuffer(b: Business, post: SocialPost, photoUrls: str
   const key = bufferKey(b);
   const s = bufferSettings(b);
   const channels = bufferChannels(b);
-  if (!key || !s.organizationId || !channels.length) return { error: "Buffer isn't connected (Settings → Buffer).", at };
+  if (!key || !s.organizationId || !channels.length) return { error: "Buffer isn't connected (Social → Connections).", at };
   const mcp = new BufferMcp(key);
   try {
     const assetIds: string[] = [];

@@ -54,7 +54,7 @@ export async function aiBudget(b: Business) {
   // Tell the team once when the day's limit is reached.
   if (await allow(`ai-day-alert:${b.id}`, 1, DAY)) {
     const { notify } = await import("./alerts");
-    await notify(b, "needsReply", { title: `The AI reached today's limit of ${aiPerDay(b)} replies and has stopped answering until tomorrow (spam protection)`, path: `/b/${b.slug}/social/phone` });
+    await notify(b, "needsReply", { title: `The AI reached today's limit of ${aiPerDay(b)} replies and has stopped answering until tomorrow (spam protection)`, path: `/b/${b.slug}/inbox/settings` });
   }
   await noteBlocked(b, "ai");
   return false;

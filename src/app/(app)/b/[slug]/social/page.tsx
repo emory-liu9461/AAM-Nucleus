@@ -189,7 +189,10 @@ export default async function SocialPage({ params }: { params: Promise<{ slug: s
         </ActionForm>
       </section>
 
-      <p className="text-sm text-muted">Already have a different website? Connect it to Nucleus with any of these:</p>
+      <details className="space-y-4" data-other-site>
+        <summary className="card cursor-pointer text-sm font-medium">Using a different website or your own form? (WordPress, Wix, Squarespace, a link to share, form settings, preview)</summary>
+        <div className="mt-4 space-y-6">
+      <p className="text-sm text-muted">Connect another website to Nucleus with any of these:</p>
 
       <section className="card space-y-3">
         <div>
@@ -296,6 +299,8 @@ export default async function SocialPage({ params }: { params: Promise<{ slug: s
           <button className="btn-ghost text-bad">Generate a new form key</button>
         </form>
       </section>
+        </div>
+      </details>
     </div>
   );
 }
