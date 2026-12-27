@@ -5,7 +5,7 @@ import { db, schema } from "@/db";
 import { CREW_ONLY_TYPES, businessTz, fmtTime, fmtYmd, localDay, occurrences } from "@/lib/calendar";
 import type { ScheduleEvent } from "@/db/schema";
 import { crewFor } from "@/lib/staff";
-import { workflowSettings } from "@/lib/workflow";
+import { jobPrepGuide, workflowSettings } from "@/lib/workflow";
 import { guaranteeDays, guaranteeWithin, logoFor, logoUrl } from "@/lib/site-defaults";
 import { moneyExact, fmtDue } from "@/lib/format";
 import { reviewSettings } from "@/lib/reviews";
@@ -101,6 +101,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   const { job, contact, b } = row;
   const tz = businessTz(b);
   const w = workflowSettings(b);
+  const [prepLead] = job.leadId ? await db.select({ title: schema.leads.title, scope: schema.leads.scope, notes: schema.leads.notes }).from(schema.leads).where(eq(schema.leads.id, job.leadId)) : [];
+  const prep = jobPrepGuide(b, job, prepLead).rules;
 
   const guarantee = guaranteeDays(b);
   const [events, updates, photos, [review], bills, checklist] = await Promise.all([
@@ -295,12 +297,12 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           </section>
         )}
 
-        {!isDone(job.status) && w.prepGuide.length > 0 && (
+        {!isDone(job.status) && prep.length > 0 && (
           <section className="card space-y-2">
             <h2 className="font-semibold">Before we arrive</h2>
             <p className="text-sm text-muted">A few things that help the work go quickly and safely:</p>
             <ul className="space-y-2">
-              {w.prepGuide.map((r, i) => (
+              {prep.map((r, i) => (
                 <li key={i} className="flex gap-2 text-sm"><span className="mt-0.5 h-4 w-4 shrink-0 rounded border-2" style={{ borderColor: b.color }} aria-hidden /> {r}</li>
               ))}
             </ul>

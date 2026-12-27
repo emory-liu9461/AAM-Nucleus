@@ -13,6 +13,8 @@ import { channelsText, label, moneyExact } from "@/lib/format";
 const dollars = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: cents % 100 ? 2 : 0 });
 import { Badge } from "@/components/Badge";
 import { ActionForm } from "@/components/ActionForm";
+import { saveJobPrepGuide } from "@/app/workflow-actions";
+import { jobPrepGuide } from "@/lib/workflow";
 import { ChecklistApproval } from "@/components/ChecklistApproval";
 import { QuoteChecks } from "@/components/QuoteChecks";
 import { jobQuoteChecks } from "@/lib/quote-check";
@@ -145,7 +147,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
     can(user, "view_financials") && (job.closeout || job.status === "scheduled" || job.status === "in_progress") ? closeoutFigures(job) : Promise.resolve(null),
     user.role === "owner" ? jobPaidTotal(job.id) : Promise.resolve(0),
     job.closeout?.agreedInvoiceId ? db.select({ n: schema.invoices.number }).from(schema.invoices).where(eq(schema.invoices.id, job.closeout.agreedInvoiceId)).then((r) => r[0]?.n ?? null) : Promise.resolve(null),
-    job.leadId ? db.select({ intake: schema.leads.intake }).from(schema.leads).where(eq(schema.leads.id, job.leadId)) : Promise.resolve([]),
+    job.leadId ? db.select({ intake: schema.leads.intake, title: schema.leads.title, scope: schema.leads.scope, notes: schema.leads.notes }).from(schema.leads).where(eq(schema.leads.id, job.leadId)) : Promise.resolve([]),
   ]);
   // Once it's complete: the bill's link (the newest one still owing, or the newest) and how it was sent.
   const bill = currentBill(bills);
@@ -160,6 +162,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
   // How the schedule goes out: text or email, starting from how the customer said they like to be reached.
   const canText = Boolean(c.phone?.trim()) && !c.smsOptOut;
   const prefers = leadRow?.intake?.contactMethod?.trim() || null;
+  const prep = jobPrepGuide(b, job, leadRow);
   const wantsEmail = /mail/i.test(prefers ?? "");
   const sendBy: "sms" | "email" | null = wantsEmail && c.email ? "email" : canText ? "sms" : c.email ? "email" : null;
   // Sending the schedule to the customer: up top and highlighted while it's the next step, in the plan once confirmed.
@@ -249,6 +252,21 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
       {job.status === "scheduled" && job.checklistApprovedAt && !job.scheduleConfirmedAt && scheduleBox}
       {closeFig && job.closeout && <JobCloseout slug={b.slug} job={job} f={closeFig} tz={businessTz(b)} invoiceNumber={closeInv} />}
       {job.status === "scheduled" && <JobSetup steps={setupSteps(job, { crew: setupCrew, tasks: gaps.filled ? gaps.total : 0 }, `/b/${b.slug}/jobs/${job.id}`)} />}
+
+      <details className="card text-sm" id="prep-guide" data-job-prep>
+        <summary className="cursor-pointer">
+          <span className="card-title">🧹 Before we arrive: the customer&apos;s prep list</span>
+          <span className="ml-2 text-xs text-muted">{prep.custom ? "Written for this job" : `Fitted to this job from your ${b.trade.toLowerCase()} list${prep.skipped.length ? ` (${prep.skipped.length} left out)` : ""}`}</span>
+        </summary>
+        <ActionForm action={saveJobPrepGuide.bind(null, b.slug, job.id)} submit="Save for this job" className="mt-3 grid gap-2">
+          <textarea className="input w-full" name="prepGuide" rows={Math.max(5, prep.rules.length + 1)} defaultValue={prep.rules.join("\n")} />
+          <p className="text-xs text-muted">One per line. Shown on the customer&apos;s project page until the job is done. Edit it for anything specific to this home (e.g. &ldquo;Move the piano away from the north wall&rdquo;).</p>
+          {prep.skipped.length > 0 && !prep.custom && (
+            <details className="text-xs text-muted"><summary className="cursor-pointer">Left out because they&apos;re for other kinds of work</summary><ul className="mt-1 list-disc pl-5">{prep.skipped.map((r) => <li key={r}>{r}</li>)}</ul></details>
+          )}
+          {prep.custom && <label className="flex items-center gap-2 text-xs"><input type="checkbox" name="reset" /> Go back to the automatic list (your business&apos;s rules fitted to this job)</label>}
+        </ActionForm>
+      </details>
 
       <details className="card" id="customer-view" data-customer-view>
         <summary className="cursor-pointer">

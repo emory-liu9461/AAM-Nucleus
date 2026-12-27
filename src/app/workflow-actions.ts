@@ -40,7 +40,7 @@ export async function saveWorkflowSettings(slug: string, _: FormState, form: For
       message: msg && msg !== defaultMessage(key) ? msg : undefined,
     };
   }
-  const prepGuide = String(form.get("prepGuide") ?? "").split("\n").map((l) => l.replace(/^[-•*\s]+/, "").trim()).filter(Boolean).slice(0, 30);
+  const prepGuide = form.get("prepReset") === "on" ? [] : String(form.get("prepGuide") ?? "").split("\n").map((l) => l.replace(/^[-•*\s]+/, "").trim()).filter(Boolean).slice(0, 30);
   const window = Number(form.get("arrivalWindowMinutes"));
   const before = Number(form.get("reminderDaysBefore"));
   const settings: WorkflowSettings = {
@@ -53,6 +53,17 @@ export async function saveWorkflowSettings(slug: string, _: FormState, form: For
   await db.update(businesses).set({ workflowSettings: settings }).where(eq(businesses.id, b.id));
   refresh(slug);
   return { ok: "Saved. New messages use these settings." };
+}
+
+/** This job's own "before we arrive" list for the customer; empty = back to the business's rules fitted to the job. */
+export async function saveJobPrepGuide(slug: string, jobId: string, _: FormState, form: FormData): Promise<FormState> {
+  const { business: b } = await requireBusiness(slug);
+  const reset = form.get("reset") === "on";
+  const rules = reset ? [] : String(form.get("prepGuide") ?? "").split("\n").map((l) => l.replace(/^[-•*\s]+/, "").trim()).filter(Boolean).slice(0, 30);
+  await db.update(schema.jobs).set({ prepGuide: rules.length ? rules : null }).where(and(eq(schema.jobs.id, jobId), eq(schema.jobs.businessId, b.id)));
+  refresh(slug);
+  revalidatePath(`/p`, "layout");
+  return { ok: rules.length ? "Saved. The customer's project page shows this list." : "Back to the automatic list for this job." };
 }
 
 /** Post a progress update (photos were uploaded first) and, if chosen, send it to the customer. */

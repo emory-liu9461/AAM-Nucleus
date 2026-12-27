@@ -435,6 +435,8 @@ export const jobs = pgTable(
       .default(sql`replace(gen_random_uuid()::text, '-', '')`),
     // Direct instructions for the crew from the office (shown at the top of the job in the Field app).
     crewInstructions: text("crew_instructions"),
+    // This job's own "before we arrive" list for the customer (else the business's, fitted to the job).
+    prepGuide: jsonb("prep_guide").$type<string[]>(),
     // Crew hours the work needs (person-hours), when set on the plan; otherwise the quote's labour.
     workHours: numeric("work_hours", { precision: 7, scale: 1 }),
     // The start and end dates were picked by hand: bookings can widen them but never shrink them.

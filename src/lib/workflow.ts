@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { and, asc, eq, gte, inArray, isNotNull, lt, notInArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import type { Business, Contact, Job, ScheduleEvent, WorkflowMessage, WorkflowSettings, WorkflowStep } from "@/db/schema";
+import type { Business, Contact, Job, JobScope, ScheduleEvent, WorkflowMessage, WorkflowSettings, WorkflowStep } from "@/db/schema";
 import { CREW_ONLY_TYPES, addDays, atLocal, businessTz, isCrewOnly, fmtTime, localDay, occurrences, whenLabel } from "./calendar";
 import { crewFor } from "./staff";
 import { emailSettings, postmarkConfigured, sendBusinessEmail } from "./email";
@@ -66,21 +66,34 @@ const DEFAULT_MESSAGES: Record<WorkflowStep, string> = {
   completed: "Hi {name}, your {job} is complete! Thank you for choosing {business}.{guarantee_line} Photos and details: {link}{invoice_line}{review_line}{referral_line}",
 };
 
+/*
+ * "Before we arrive" defaults per trade. A rule that starts with "For <kind of work>:" (or "In the <room>:")
+ * only shows on jobs that mention it, so an exterior job doesn't ask the customer to move furniture.
+ */
 const PREP_GUIDES: [RegExp, string[]][] = [
   [/paint|stain|coating/i, [
-    "Move furniture to the middle of each room (we can help with heavy pieces).",
-    "Take down pictures, mirrors, curtains and wall hangings in the rooms we're painting.",
-    "Clear a path to the walls, windows and trim we're working on.",
+    "For interior work: Move furniture to the middle of each room (we can help with heavy pieces).",
+    "For interior work: Take down pictures, mirrors, curtains and wall hangings in the rooms we're painting.",
+    "For interior work: Clear a path to the walls, windows and trim we're working on.",
+    "For cabinet painting: Empty the cabinets and drawers, and clear the counters.",
+    "For exterior work: Move patio furniture, planters and grills away from the walls.",
+    "For exterior work: Turn off sprinklers the day before, and close windows on the sides we're painting.",
+    "For deck or fence staining: Clear everything off the deck and keep it dry the day before.",
     "Make sure we can get in: share the door, lockbox or gate code ahead of time.",
     "Keep pets and children out of the work areas.",
     "Leave a parking spot or driveway space for our van.",
-    "For exterior work: move patio furniture and planters away from the walls, and turn off sprinklers the day before.",
-    "Expect a mild paint smell: open windows where you can.",
+    "For interior work: Expect a mild paint smell: open windows where you can.",
   ]],
   [/clean|janitor|maid/i, [
     "Pick up clutter, toys and clothes so we can reach the surfaces.",
     "Put away valuables, cash and anything fragile.",
     "Tell us about surfaces that need special care (natural stone, antiques, hardwood).",
+    "For move-out cleaning: Empty the cupboards, closets, fridge and freezer, and have the power and water on.",
+    "For deep cleaning: Clear the counters, stovetop and the tops of furniture.",
+    "In the kitchen: Run and empty the dishwasher, and clear the sink.",
+    "For carpet cleaning: Move small furniture and anything on the floor out of the rooms.",
+    "For window cleaning: Clear the window sills and move furniture away from the windows.",
+    "For office cleaning: Lock away confidential papers and tell us which areas are off limits.",
     "Make sure we can get in: share the door, lockbox or building access ahead of time.",
     "Keep pets secured or out of the rooms we're cleaning.",
     "Leave a parking spot if you can.",
@@ -90,6 +103,7 @@ const PREP_GUIDES: [RegExp, string[]][] = [
     "Move patio furniture, grills and planters away from the walls.",
     "Take fragile items off walls and shelves on the top floor (hammering can shake them).",
     "Cover belongings in the attic: some dust can fall through.",
+    "For skylights: Clear the space under each skylight.",
     "Keep pets indoors and away from the work area.",
     "Make sure we can use an outdoor power outlet.",
   ]],
@@ -98,6 +112,7 @@ const PREP_GUIDES: [RegExp, string[]][] = [
     "Move vehicles, toys, hoses and furniture out of the work area.",
     "Keep pets indoors while we work.",
     "Mark sprinkler heads, invisible dog fences and anything buried we should avoid.",
+    "For planting: Show us (or mark) where each plant should go.",
   ]],
   [/.*/, [
     "Clear the work area of furniture and belongings (we can help with heavy pieces).",
@@ -125,6 +140,86 @@ export function workflowSettings(b: Pick<Business, "workflowSettings" | "trade">
 }
 
 export const defaultPrepGuide = (trade: string) => PREP_GUIDES.find(([re]) => re.test(trade))![1];
+
+const TRADE_NAMES = ["painting", "cleaning", "roofing", "landscaping", "general"];
+/** If the saved prep guide is mostly another trade's defaults (e.g. painting rules on a cleaning business), that trade. */
+export function prepGuideFromOtherTrade(b: Pick<Business, "workflowSettings" | "trade">): string | null {
+  const saved = b.workflowSettings?.prepGuide;
+  if (!saved?.length) return null;
+  const mine = defaultPrepGuide(b.trade);
+  const norm = (l: string) => l.toLowerCase().replace(/^(?:for|in)\s[^:]{2,40}:\s*/, "").replace(/[^a-z]/g, "");
+  const have = new Set(saved.map(norm));
+  let best: { name: string; n: number } | null = null;
+  PREP_GUIDES.forEach(([, list], i) => {
+    if (list === mine) return;
+    const n = list.filter((l) => have.has(norm(l))).length;
+    if (n >= 3 && (!best || n > best.n)) best = { name: TRADE_NAMES[i], n };
+  });
+  const mineN = mine.filter((l) => have.has(norm(l))).length;
+  return best && (best as { n: number }).n > mineN ? (best as { name: string }).name : null;
+}
+
+/** Words that mean a kind of work, so "For exterior work:" also matches a job about siding or a deck. */
+const TOPIC_WORDS: [RegExp, RegExp][] = [
+  [/\b(interior|inside|indoor)\b/i, /\b(interior|inside|indoor|room|bedroom|living|dining|hall|hallway|kitchen|bath|bathroom|basement|ceiling|stair|staircase|closet|office|condo|apartment|drywall|cabinet)/i],
+  [/\b(exterior|outside|outdoor)\b/i, /\b(exterior|outside|outdoor|siding|stucco|brick|deck|fence|porch|soffit|fascia|eaves|garage door|shutters|railing|shed)/i],
+  [/\bcabinet/i, /\bcabinet/i],
+  [/\b(deck|fence)/i, /\b(deck|fence|stain)/i],
+  [/\bmove[- ]?(out|in)\b/i, /\bmove[- ]?(out|in)\b|\bend of lease|\bvacant/i],
+  [/\bdeep\b/i, /\bdeep\b|\bspring clean|\bfirst clean/i],
+  [/\bcarpet/i, /\bcarpet|\brug|\bupholster/i],
+  [/\bwindow/i, /\bwindow/i],
+  [/\b(office|commercial)/i, /\b(office|commercial|business|store|retail|clinic)/i],
+  [/\bkitchen/i, /\bkitchen/i],
+  [/\bskylight/i, /\bskylight/i],
+  [/\bplant/i, /\bplant|\bgarden bed|\bflower bed|\bshrub|\btree/i],
+];
+
+/** Kinds of work that most jobs could be, shown when the job doesn't say; specialty ones (move-out, carpet, deck…) only when it does. */
+const BROAD_TOPIC = /\b(interior|inside|indoor|exterior|outside|outdoor|kitchen)\b/i;
+
+/** A rule's condition ("For exterior work: …" → "exterior work"), or null if it's for every job. */
+export function ruleTopic(rule: string): { topic: string; text: string } | null {
+  const m = rule.match(/^(?:for|in|on|if)\s+(?:the\s+|an?\s+|any\s+)?([^:]{2,40}?)\s*:\s*(.+)$/i);
+  if (!m) return null;
+  const text = m[2].trim();
+  return { topic: m[1].trim(), text: text.charAt(0).toUpperCase() + text.slice(1) };
+}
+
+function topicMatches(topic: string, jobText: string) {
+  const known = TOPIC_WORDS.find(([t]) => t.test(topic));
+  if (known) return known[1].test(jobText);
+  // Any other topic: its main words appear in the job ("For pool work:" → "pool").
+  const words = topic.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2 && !["work", "jobs", "job", "projects", "project", "the", "and"].includes(w));
+  return words.length > 0 && words.some((w) => jobText.toLowerCase().includes(w.replace(/s$/, "")));
+}
+
+/** Everything known about what the job is, for matching rules: its name, the request, the job description. */
+export function prepJobText(job: Pick<Job, "name">, lead?: { title?: string | null; scope?: JobScope | null; notes?: string | null } | null) {
+  const sc = lead?.scope;
+  return [job.name, lead?.title, lead?.notes, sc?.summary, sc?.finishes, sc?.conditions, ...(sc?.areas ?? []).flatMap((a) => [a.name, ...a.tasks.map((t) => t.task)])].filter(Boolean).join(" \n ");
+}
+
+/**
+ * The prep guide for one job: its own list if the office wrote one, else the business's rules with the
+ * ones for other kinds of work left out. Conditions are dropped from the wording the customer sees.
+ * A rule for a kind of work shows when the job mentions it. A job that doesn't say yet still gets the broad
+ * ones (interior, exterior, kitchen), so nothing likely is missed; specialty ones wait until the job mentions them.
+ */
+export function jobPrepGuide(b: Pick<Business, "workflowSettings" | "trade">, job: Pick<Job, "name" | "prepGuide">, lead?: Parameters<typeof prepJobText>[1]) {
+  if (job.prepGuide?.length) return { rules: job.prepGuide, skipped: [] as string[], custom: true };
+  const text = prepJobText(job, lead);
+  const all = workflowSettings(b).prepGuide.map((r) => ({ r, t: ruleTopic(r) }));
+  const known = all.some(({ t }) => t && topicMatches(t.topic, text));
+  const rules: string[] = [];
+  const skipped: string[] = [];
+  for (const { r, t } of all) {
+    if (!t) rules.push(r);
+    else if (topicMatches(t.topic, text) || (!known && BROAD_TOPIC.test(t.topic))) rules.push(t.text);
+    else skipped.push(r);
+  }
+  return { rules: [...new Set(rules)], skipped, custom: false };
+}
 export const defaultMessage = (k: WorkflowStep) => DEFAULT_MESSAGES[k];
 
 const appUrl = () => process.env.APP_URL?.replace(/\/$/, "") ?? "";

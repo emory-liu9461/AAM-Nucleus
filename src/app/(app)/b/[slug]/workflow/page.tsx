@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { prepGuideFromOtherTrade } from "@/lib/workflow";
 import { channelsText } from "@/lib/format";
 import { shownStatus } from "@/lib/schedule-confirm";
 import { jobSetups } from "@/lib/job-setup";
@@ -204,6 +205,7 @@ async function JobsView({ b, owner }: { b: Business; owner: boolean }) {
 
 function Settings({ b }: { b: Business }) {
   const w = workflowSettings(b);
+  const otherTrade = prepGuideFromOtherTrade(b);
   const review = reviewSettings(b);
   return (
     <ActionForm action={saveWorkflowSettings.bind(null, b.slug)} submit="Save messages & rules" className="space-y-4">
@@ -221,8 +223,10 @@ function Settings({ b }: { b: Business }) {
       </div>
       <div className="card space-y-3">
         <h2 className="font-semibold">Before we arrive: the customer&apos;s prep guide</h2>
-        <p className="text-sm text-muted">Shown on every customer&apos;s project page as a checklist. One rule per line. Clear the box to go back to the {b.trade.toLowerCase()} defaults.</p>
+        <p className="text-sm text-muted">Your {b.trade.toLowerCase()} list, shown as a checklist on each customer&apos;s project page and fitted to the job. One rule per line. Start a rule with <strong>&ldquo;For &lt;kind of work&gt;:&rdquo;</strong> or <strong>&ldquo;In the &lt;room&gt;:&rdquo;</strong> (e.g. &ldquo;For exterior work: …&rdquo;, &ldquo;For move-out cleaning: …&rdquo;, &ldquo;In the kitchen: …&rdquo;) and it only shows on jobs that mention it; customers see it without the &ldquo;For …:&rdquo;. Each job can also have its own list (job page → Before we arrive).</p>
+        {otherTrade && <p className="rounded-lg border border-warn/40 bg-warn/10 p-2 text-sm" data-prep-other-trade>This looks like the <strong>{otherTrade}</strong> list, but this business is <strong>{b.trade}</strong>. Tick &ldquo;Use the {b.trade.toLowerCase()} defaults&rdquo; below and save.</p>}
         <textarea className="input w-full font-normal" name="prepGuide" rows={Math.max(6, w.prepGuide.length + 1)} defaultValue={w.prepGuide.join("\n")} placeholder={defaultPrepGuide(b.trade).join("\n")} />
+        <label className="flex items-center gap-2 text-sm font-normal"><input type="checkbox" name="prepReset" /> Use the {b.trade.toLowerCase()} defaults (replaces the list above)</label>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="field">Arrival window (minutes)
             <input className="input" type="number" name="arrivalWindowMinutes" min={0} max={240} step={15} defaultValue={w.arrivalWindowMinutes} />
