@@ -1,5 +1,4 @@
 import { eq } from "drizzle-orm";
-import sharp from "sharp";
 import { db, schema } from "@/db";
 
 /** Widths the websites ask for (srcset); anything else gets the original. */
@@ -22,6 +21,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const w = Number(new URL(req.url).searchParams.get("w"));
   if (WIDTHS.has(w) && (!p.width || p.width > w)) {
     try {
+      // Loaded here so a resizing problem never stops the original photo from being served.
+      const { default: sharp } = await import("sharp");
       const small = await sharp(p.data).rotate().resize({ width: w, withoutEnlargement: true }).webp({ quality: 78 }).toBuffer();
       return new Response(new Uint8Array(small), { headers: { ...headers, "Content-Type": "image/webp" } });
     } catch {
