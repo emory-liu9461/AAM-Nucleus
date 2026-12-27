@@ -554,6 +554,13 @@
       "when": 1799500202000,
       "tag": "0078_quote_options",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1799500203000,
+      "tag": "0079_quote_media",
+      "breakpoints": true
     }
   ]
 }

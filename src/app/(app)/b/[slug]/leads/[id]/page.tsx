@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { QuoteMedia } from "@/components/QuoteMedia";
+import { mediaList } from "@/lib/lead-media";
 import { setReferredBy } from "@/app/referral-actions";
 import { referralSettings, rewardFor, rewardText } from "@/lib/referrals";
 import { QuoteJobLink } from "@/components/QuoteJobLink";
@@ -132,6 +134,7 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
   const current = steps.findIndex((x) => !x[2]);
   const nextDays = [1, 2, 3, 4, 5, 6, 7].map((n) => new Date(Date.now() + n * 864e5)).filter((d) => ![0, 6].includes(new Date(`${localDay(d, tz)}T12:00:00Z`).getUTCDay())).slice(0, 3).map((d) => localDay(d, tz));
   const visuals = await visualsFor({ leadId: lead.id, jobId: job?.id });
+  const media = await mediaList(lead.id);
   const [chat] = await db
     .select()
     .from(schema.chatConversations)
@@ -494,6 +497,14 @@ export default async function LeadDetail({ params, searchParams }: { params: Pro
           <ChangeOrders jobId={job.id} list={await changeOrdersForJob(job.id)} canSend={canSendChangeOrders(user)} meId={user.id} b={b} c={c} totals={canQuote ? await revisedTotal(job.id) : undefined} />
         </section>
       )}
+
+      <section className="card space-y-2 text-sm" id="quote-media">
+        <div>
+          <div className="card-title mb-0">Photos and video for the quote</div>
+          <p className="text-xs text-muted">Photos of their home and a short personal video make the quote feel made for them.</p>
+        </div>
+        <QuoteMedia work={lead.id} media={media} />
+      </section>
 
       <section className="card text-sm" id="ai-preview">
         <div className="card-title">AI preview for the quote</div>

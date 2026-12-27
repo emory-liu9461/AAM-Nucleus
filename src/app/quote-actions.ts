@@ -416,7 +416,20 @@ export async function saveQuoteOptions(slug: string, quoteId: string, _: FormSta
   if (!q) return { error: "Quote not found" };
   if (q.status !== "draft" && q.status !== "approved") return { error: "This quote was already sent. Copy it to a new quote to change the choices." };
   const { base, options } = cleanOptions(form);
-  await db.update(quotes).set({ options: options.length ? options : null, baseOptionName: base ?? null, status: "draft", approvedAt: null, approvedById: null, updatedAt: new Date() }).where(eq(quotes.id, q.id));
+  // A picture per choice: a photo from the request or one of its AI previews (only theirs).
+  const optionMedia: Record<string, { photo?: string; visual?: string }> = {};
+  if (q.leadId && options.length) {
+    const [photos, visuals] = await Promise.all([
+      db.select({ id: schema.leadMedia.id }).from(schema.leadMedia).where(and(eq(schema.leadMedia.leadId, q.leadId), eq(schema.leadMedia.kind, "photo"))),
+      db.select({ id: schema.workVisuals.id }).from(schema.workVisuals).where(and(eq(schema.workVisuals.leadId, q.leadId), sql`${schema.workVisuals.afterMime} is not null`)),
+    ]);
+    const ok = { photo: new Set(photos.map((x) => x.id)), visual: new Set(visuals.map((x) => x.id)) };
+    for (const k of ["-1", ...options.map((_, i) => String(i))]) {
+      const [kind, id] = String(form.get(`pic${k}`) ?? "").split(":");
+      if ((kind === "photo" || kind === "visual") && ok[kind].has(id)) optionMedia[k] = { [kind]: id };
+    }
+  }
+  await db.update(quotes).set({ options: options.length ? options : null, baseOptionName: base ?? null, optionMedia: Object.keys(optionMedia).length ? optionMedia : null, status: "draft", approvedAt: null, approvedById: null, updatedAt: new Date() }).where(eq(quotes.id, q.id));
   refresh(slug);
   if (!options.length) return { ok: "Saved: no upgrades, the customer sees one price." };
   const totals = options.map((o) => `${o.name} ${moneyExact(optionTotals(q, b, o).total)}`).join(", ");

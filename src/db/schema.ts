@@ -926,7 +926,9 @@ export const quotes = pgTable(
     // Good / Better / Best: upgrades the customer can pick when accepting (priced with this quote's margin and tax).
     options: jsonb("options").$type<QuoteOption[]>(),
     baseOptionName: text("base_option_name"), // what the quote as built is called next to the upgrades, e.g. "Standard"
-    chosenOption: integer("chosen_option"), // index into options the customer accepted; null = the base quote
+    chosenOption: integer("chosen_option"),
+    // A picture per choice ("-1" = the quote as built, "0"/"1" = upgrades): a photo from the request or an AI preview.
+    optionMedia: jsonb("option_media").$type<Record<string, { photo?: string; visual?: string }>>(), // index into options the customer accepted; null = the base quote
     autoDraftedAt: timestamp("auto_drafted_at", { withTimezone: true }), // drafted by Nucleus once the request had enough detail
     createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1486,6 +1488,33 @@ export const workVisuals = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("work_visuals_lead_idx").on(t.leadId), index("work_visuals_job_idx").on(t.jobId)],
+);
+
+/*
+ * Photos and a short video from the walkthrough, for the customer's quote. A video is either recorded in the
+ * field app (small enough to store, about 60 seconds) or a link to YouTube, Vimeo or Loom.
+ */
+export const leadMedia = pgTable(
+  "lead_media",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    businessId: uuid("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<"photo" | "video">().notNull().default("photo"),
+    caption: text("caption"),
+    mime: text("mime"),
+    bytes: integer("bytes").notNull().default(0),
+    data: bytea("data"),
+    url: text("url"), // a video link instead of a file
+    onQuote: boolean("on_quote").notNull().default(true),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("lead_media_lead_idx").on(t.leadId)],
 );
 
 /*

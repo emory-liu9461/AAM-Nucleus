@@ -1,4 +1,6 @@
 import { toggleItem } from "@/app/checklist-actions";
+import { QuoteMedia } from "@/components/QuoteMedia";
+import { mediaList } from "@/lib/lead-media";
 import { fieldRunningLate } from "@/app/field-actions";
 import Link from "next/link";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
@@ -107,6 +109,7 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
   const photos = updates.length ? await db.select({ id: schema.jobPhotos.id, updateId: schema.jobPhotos.updateId }).from(schema.jobPhotos).where(inArray(schema.jobPhotos.updateId, updates.map((u) => u.id))) : [];
 
   const visuals = await visualsFor({ leadId: lead?.id, jobId: job?.id });
+  const media = await mediaList(lead?.id);
   const team = await threadMessages(b.id, { jobId: lead ? null : job?.id ?? null, leadId: lead?.id ?? null });
   const [read] = await db.select().from(schema.teamReads).where(and(eq(schema.teamReads.userId, user.id), eq(schema.teamReads.thread, w.thread)));
   const last = team.at(-1);
@@ -471,6 +474,16 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
             <p className="text-xs text-muted">The customer asked for something extra (or less)? Add it here so the price is updated and they approve it.</p>
           </div>
           <ChangeOrders jobId={job.id} list={await changeOrdersForJob(job.id)} canSend={canSendChangeOrders(user)} meId={user.id} b={b} c={c} />
+        </section>
+      )}
+
+      {lead && !job && (
+        <section className="card space-y-2 text-sm" id="quote-media">
+          <div>
+            <div className="card-title mb-0">Photos and video for the quote</div>
+            <p className="text-xs text-muted">Snap the home and record a short hello: what you found and what you&apos;d do. They show on the customer&apos;s quote.</p>
+          </div>
+          <QuoteMedia work={lead.id} media={media} />
         </section>
       )}
 

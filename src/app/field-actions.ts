@@ -1,6 +1,7 @@
 "use server";
 
 import { autoQuoteLater } from "@/lib/auto-quote";
+import { mediaFor } from "@/lib/lead-media";
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray, or } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -83,6 +84,25 @@ export async function fieldRunningLate(id: string, _: FormState, form: FormData)
   const r = await sendBusinessSms(b, phone, body, { conversationId: conv.id, contactId: c.id, author: "staff", sentById: user.id, leadId: lead?.id ?? null });
   revalidatePath(`/field/${id}`);
   return "error" in r && r.error ? { error: r.error } : { ok: `The customer was texted that you're about ${mins} minutes behind.` };
+}
+
+/** Show or hide a walkthrough photo or video on the customer's quote. */
+export async function setMediaOnQuote(id: string, on: boolean) {
+  const s = await requireSession();
+  const r = await mediaFor(s, id);
+  if (!r) return;
+  await db.update(schema.leadMedia).set({ onQuote: on }).where(eq(schema.leadMedia.id, id));
+  revalidatePath("/field", "layout");
+  revalidatePath(`/b/${r.w.business.slug}`, "layout");
+}
+
+export async function deleteMedia(id: string) {
+  const s = await requireSession();
+  const r = await mediaFor(s, id);
+  if (!r) return;
+  await db.delete(schema.leadMedia).where(eq(schema.leadMedia.id, id));
+  revalidatePath("/field", "layout");
+  revalidatePath(`/b/${r.w.business.slug}`, "layout");
 }
 
 /** Show or hide an AI preview on the customer's quote. */

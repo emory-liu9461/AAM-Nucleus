@@ -6,6 +6,8 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { saveQuoteOptions } from "@/app/quote-actions";
 import { monthlyFor, quoteChoices } from "@/lib/quote-options";
+import { mediaList } from "@/lib/lead-media";
+import { visualsFor } from "@/lib/visuals";
 import { approveQuote, deleteQuote, invoicePayment, markQuoteSent, reopenQuote, saveQuote, sendQuote, travelEstimate, fixQuoteJob, splitJob, setQuoteAddress } from "@/app/quote-actions";
 import { quotePlace } from "@/lib/quote-check";
 import { ActionForm } from "@/components/ActionForm";
@@ -71,6 +73,13 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
     ? (await db.select({ number: schema.quotes.number }).from(schema.quotes).where(and(eq(schema.quotes.jobId, q.jobId), eq(schema.quotes.status, "accepted"), eq(schema.quotes.revisesJob, false), sql`${schema.quotes.id} <> ${q.id}`)).limit(1))[0]
     : undefined;
   const reward = await quoteReward(q.id);
+  // Pictures that can go with each Good / Better / Best choice: the request's photos and AI previews.
+  const pics = q.leadId
+    ? [
+        ...(await mediaList(q.leadId)).filter((m) => m.kind === "photo").map((m, i) => ({ value: `photo:${m.id}`, label: `Photo ${i + 1}${m.caption ? `: ${m.caption}` : ""} (${fmtDate(m.createdAt)})` })),
+        ...(await visualsFor({ leadId: q.leadId })).filter((v) => v.ok).map((v) => ({ value: `visual:${v.id}`, label: `AI preview: ${v.prompt.slice(0, 60)}` })),
+      ]
+    : [];
   const [provider, providerList] = await Promise.all([quoteProvider(q.id), db.select().from(schema.workProviders).where(eq(schema.workProviders.businessId, b.id)).orderBy(schema.workProviders.company)]);
   const needsAddress = ["draft", "approved"].includes(q.status) && !place;
   const jobMissing = q.status === "accepted" && !q.revisesJob && (!ownJob || (ownJob.status === "cancelled" && !ownJob.closeout));
@@ -138,6 +147,15 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
         const choices = quoteChoices(q, b);
         const opts = q.options ?? [];
         const fin = (t: number) => monthlyFor(b, t);
+        const picOf = (k: string) => { const m = q.optionMedia?.[k]; return m?.photo ? `photo:${m.photo}` : m?.visual ? `visual:${m.visual}` : ""; };
+        const PicSelect = ({ k }: { k: string }) => pics.length ? (
+          <label className="field">Picture <span className="font-normal text-muted">(optional)</span>
+            <select className="input" name={`pic${k}`} defaultValue={picOf(k)}>
+              <option value="">None</option>
+              {pics.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+            </select>
+          </label>
+        ) : null;
         return (
           <details className="card group space-y-3" open={opts.length > 0} data-quote-options>
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden">
@@ -159,14 +177,19 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
             {q.chosenOption != null && opts[q.chosenOption] && <p className="rounded-lg bg-good/10 p-2 text-sm text-good">The customer chose <b>{opts[q.chosenOption].name}</b>.</p>}
             {editable && (
               <ActionForm action={saveQuoteOptions.bind(null, b.slug, q.id)} submit="Save options" className="space-y-3">
-                <label className="field sm:w-64">Name for this quote as built<input className="input" name="base" maxLength={60} defaultValue={q.baseOptionName ?? ""} placeholder="Standard" /></label>
+                <div className="grid gap-2 sm:grid-cols-[16rem_1fr]">
+                  <label className="field">Name for this quote as built<input className="input" name="base" maxLength={60} defaultValue={q.baseOptionName ?? ""} placeholder="Standard" /></label>
+                  <PicSelect k="-1" />
+                </div>
                 {[0, 1].map((i) => (
                   <div key={i} className="grid gap-2 rounded-lg border border-line p-3 sm:grid-cols-[10rem_1fr_9rem]">
                     <label className="field">Upgrade {i + 1} name<input className="input" name={`name${i}`} maxLength={60} defaultValue={opts[i]?.name ?? ""} placeholder={i ? "Best" : "Better"} /></label>
                     <label className="field">What it adds<input className="input" name={`summary${i}`} maxLength={300} defaultValue={opts[i]?.summary ?? ""} placeholder={i ? "Premium materials, 10-year warranty" : "Upgraded materials, extra coat"} /></label>
                     <label className="field">Extra cost to you ($)<input className="input" name={`cost${i}`} type="number" min={0} step={1} defaultValue={opts[i]?.cost ?? ""} /></label>
+                    <div className="sm:col-span-3"><PicSelect k={String(i)} /></div>
                   </div>
                 ))}
+                {pics.length === 0 && <p className="text-xs text-muted">To show a picture with each option (the material, or an AI preview of the finish), add photos or AI previews on the request first.</p>}
                 <p className="text-xs text-muted">Leave a name empty to remove that upgrade. Changing the options on an approved quote sends it back for approval.</p>
               </ActionForm>
             )}

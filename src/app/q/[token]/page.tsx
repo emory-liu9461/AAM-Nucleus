@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { monthlyFor, quoteChoices } from "@/lib/quote-options";
+import { embedUrl, mediaList } from "@/lib/lead-media";
+import { BeforeAfter } from "@/components/BeforeAfter";
 import { db, schema } from "@/db";
 import { customerAcceptQuote, customerDeclineQuote } from "@/app/quote-actions";
 import { DAY_CHOICES, PREF_HOURS } from "@/lib/schedule-confirm";
@@ -80,6 +82,11 @@ export default async function CustomerQuote({ params, searchParams }: { params: 
   ].filter(Boolean) as string[];
   const proof = shown.length > 0 || pairs.length > 0 || trust.length > 0;
   const perMonth = (t: number) => monthlyFor(b, t);
+  // Walkthrough photos and the personal video the team put on the quote; a picture per choice.
+  const media = await mediaList(q.leadId, { onQuote: true });
+  const video = media.find((m) => m.kind === "video");
+  const homePhotos = media.filter((m) => m.kind === "photo").slice(0, 12);
+  const choicePic = (i: number) => { const m = q.optionMedia?.[String(i)]; return m?.photo ? `/q/${token}/media/${m.photo}` : m?.visual ? `/q/${token}/visual/${m.visual}` : null; };
 
   return (
     <div className="min-h-screen bg-surface">
@@ -99,6 +106,17 @@ export default async function CustomerQuote({ params, searchParams }: { params: 
         )}
         {q.status === "declined" && <div className="card text-sm">This quote was declined. Questions? Contact {b.name}{b.phone ? ` at ${b.phone}` : ""}.</div>}
         {(expired || sp.expired) && q.status !== "accepted" && <div className="card border-bad/40 bg-bad/10 text-sm">This quote expired on {fmtDate(q.validUntil!)}. Contact {b.name} for an updated price.</div>}
+
+        {video && q.status !== "declined" && (
+          <section className="card space-y-2" data-quote-video>
+            <h2 className="font-semibold">A quick hello from {b.name}</h2>
+            {video.url ? (
+              <iframe src={embedUrl(video.url) ?? undefined} className="aspect-video w-full rounded-lg" allow="encrypted-media; picture-in-picture" allowFullScreen title={`Video from ${b.name}`} />
+            ) : (
+              <video src={`/q/${token}/media/${video.id}`} controls playsInline preload="metadata" className="aspect-video w-full rounded-lg bg-black" />
+            )}
+          </section>
+        )}
 
         <QuoteDocument q={q} b={b} c={c} variant="external" logo={logo} terms={s.terms} />
 
@@ -125,6 +143,21 @@ export default async function CustomerQuote({ params, searchParams }: { params: 
           </section>
         )}
 
+        {homePhotos.length > 0 && (
+          <section className="card space-y-2" data-home-photos>
+            <h2 className="font-semibold">Photos from our visit</h2>
+            <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {homePhotos.map((m) => (
+                <li key={m.id}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <a href={`/q/${token}/media/${m.id}`} target="_blank" rel="noreferrer"><img src={`/q/${token}/media/${m.id}`} alt={m.caption ?? "Photo from the visit"} className="aspect-square w-full rounded-lg object-cover" loading="lazy" /></a>
+                  {m.caption && <p className="mt-0.5 text-xs text-muted">{m.caption}</p>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         {previews.length > 0 && (
           <section className="card space-y-3">
             <div>
@@ -132,15 +165,7 @@ export default async function CustomerQuote({ params, searchParams }: { params: 
               <p className="text-xs text-muted">AI-generated illustrations from photos of your home, to help you picture the result. They aren&apos;t exact: colours, materials and details will follow the quote above.</p>
             </div>
             {previews.map((v) => (
-              <figure key={v.id} className="space-y-1">
-                <div className="grid grid-cols-2 gap-2">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`/q/${token}/visual/${v.id}?v=before`} alt="Your home now" className="aspect-[4/3] w-full rounded-lg object-cover" loading="lazy" />
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`/q/${token}/visual/${v.id}`} alt="AI preview of the finished work" className="aspect-[4/3] w-full rounded-lg object-cover" loading="lazy" />
-                </div>
-                <figcaption className="grid grid-cols-2 gap-2 text-xs text-muted"><span>Now</span><span>After (AI illustration)</span></figcaption>
-              </figure>
+              <BeforeAfter key={v.id} before={`/q/${token}/visual/${v.id}?v=before`} after={`/q/${token}/visual/${v.id}`} beforeLabel="Now" afterLabel="AI illustration" />
             ))}
           </section>
         )}
@@ -158,7 +183,7 @@ export default async function CustomerQuote({ params, searchParams }: { params: 
         {teamPreview && choices.length > 0 && (
           <section className="card space-y-2 text-sm" data-choices-preview>
             <div className="font-semibold">The customer chooses between</div>
-            {choices.map((c) => <div key={c.index} className="flex justify-between gap-2 rounded-lg border border-line p-2"><span><b>{c.name}</b> · {c.index === -1 ? c.summary : c.summary || c.name}</span><span className="font-semibold">{moneyExact(c.total)}{perMonth(c.total) ? ` · ~${moneyExact(perMonth(c.total)!.amount)}/mo` : ""}</span></div>)}
+            {choices.map((c) => <div key={c.index} className="flex items-center justify-between gap-2 rounded-lg border border-line p-2">{/* eslint-disable-next-line @next/next/no-img-element */}{choicePic(c.index) && <img src={choicePic(c.index)!} alt="" className="h-12 w-12 shrink-0 rounded object-cover" />}<span><b>{c.name}</b> · {c.index === -1 ? c.summary : c.summary || c.name}</span><span className="font-semibold">{moneyExact(c.total)}{perMonth(c.total) ? ` · ~${moneyExact(perMonth(c.total)!.amount)}/mo` : ""}</span></div>)}
           </section>
         )}
 
@@ -183,15 +208,7 @@ export default async function CustomerQuote({ params, searchParams }: { params: 
               </ul>
             )}
             {pairs.map((p) => (
-              <figure key={p.before} className="space-y-1">
-                <div className="grid grid-cols-2 gap-2">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`/api/public/photos/${p.before}?w=480`} alt="Before" className="aspect-[4/3] w-full rounded-lg object-cover" loading="lazy" />
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`/api/public/photos/${p.after}?w=480`} alt="After" className="aspect-[4/3] w-full rounded-lg object-cover" loading="lazy" />
-                </div>
-                <figcaption className="grid grid-cols-2 gap-2 text-xs text-muted"><span>Before</span><span>After{p.caption ? ` · ${p.caption}` : ""}</span></figcaption>
-              </figure>
+              <BeforeAfter key={p.before} before={`/api/public/photos/${p.before}?w=960`} after={`/api/public/photos/${p.after}?w=960`} caption={p.caption ? `Past project: ${p.caption}` : "A past project"} />
             ))}
           </section>
         )}
@@ -205,6 +222,8 @@ export default async function CustomerQuote({ params, searchParams }: { params: 
                   {choices.map((c) => (
                     <label key={c.index} className="flex cursor-pointer items-start gap-3 rounded-lg border-2 border-line p-3 has-[:checked]:border-accent has-[:checked]:bg-accent/5">
                       <input type="radio" name="option" value={c.index} defaultChecked={c.index === -1} className="mt-1" />
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      {choicePic(c.index) && <img src={choicePic(c.index)!} alt="" className="h-16 w-16 shrink-0 rounded-md object-cover" loading="lazy" />}
                       <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-baseline justify-between gap-2"><span className="font-semibold">{c.name}</span><span className="font-semibold">{moneyExact(c.total)}</span></span>
                         <span className="block text-sm text-muted">{c.index === -1 ? c.summary : `Everything in ${choices[0].name}, plus: ${c.summary || c.name}`}</span>
