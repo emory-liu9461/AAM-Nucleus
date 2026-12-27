@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-export function NavLink({ href, exact, children, className = "" }: { href: string; exact?: boolean; children: React.ReactNode; className?: string }) {
+/** `match`: highlight for this path and everything under it (defaults to href). */
+export function NavLink({ href, exact, match, children, className = "" }: { href: string; exact?: boolean; match?: string; children: React.ReactNode; className?: string }) {
   const path = usePathname();
-  const active = exact ? path === href : path === href || path.startsWith(href + "/");
+  const m = match ?? href;
+  const active = exact ? path === href : path === m || path.startsWith(m + "/");
   return (
     <Link
       href={href}

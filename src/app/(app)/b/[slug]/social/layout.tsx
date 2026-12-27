@@ -3,9 +3,9 @@ import { can, requireBusiness, type Permission } from "@/lib/session";
 
 /** Website, social media, posts, the AI assistant and the phone line, under one tab with sub-tabs. */
 const SUB: [string, string, Permission][] = [
+  ["/stats", "Stats & optimize", "manage_business"],
   ["", "Website", "manage_business"],
   ["/posts", "Posts", "manage_social"],
-  ["/stats", "Stats & optimize", "manage_business"],
   ["/content", "Website content", "manage_business"],
   ["/photos", "Project photos", "manage_business"],
   ["/assistant", "AI assistant", "manage_business"],

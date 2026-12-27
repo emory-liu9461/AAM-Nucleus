@@ -57,8 +57,8 @@ export default async function BusinessLayout({ children, params }: { children: R
       </div>
       <nav className="-mx-1 flex gap-1 overflow-x-auto border-b border-line pb-2">
         {TABS.filter(([, , perm]) => !perm || [perm].flat().some((p) => can(user, p))).map(([path, name]) => (
-          // Social opens on Posts for someone who only manages posts.
-          <NavLink key={name} href={base + (path === "/social" && !can(user, "manage_business") ? "/social/posts" : path)} exact={path === ""} className="shrink-0">
+          // Social opens on Stats & optimize (or on Posts for someone who only manages posts).
+          <NavLink key={name} href={base + (path === "/social" ? (can(user, "manage_business") ? "/social/stats" : "/social/posts") : path)} match={path === "/social" ? base + "/social" : undefined} exact={path === ""} className="shrink-0">
             {name}
             {name === "Inbox" && inboxWaiting > 0 && (
               <span className="rounded-full bg-accent px-1.5 text-[11px] font-semibold leading-5 text-white" title={`${inboxWaiting} waiting for a reply`}>{inboxWaiting}</span>
