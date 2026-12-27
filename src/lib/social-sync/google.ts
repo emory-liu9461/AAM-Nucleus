@@ -101,3 +101,32 @@ export async function syncGoogle(token: string, accountLocation: string): Promis
   if (extra.BUSINESS_DIRECTION_REQUESTS != null) ex.directions = extra.BUSINESS_DIRECTION_REQUESTS;
   return { stats: { reviewsCount: total, rating: average, views, extra: ex }, items };
 }
+
+/* ---------------- writing to the profile (same business.manage sign-in) ---------------- */
+
+/** Publish a Google Business Profile update ("Add update"): text, one photo and a button to the website. */
+export async function googleLocalPost(token: string, accountLocation: string, text: string, photoUrl?: string | null, link?: string | null) {
+  const body: Record<string, unknown> = { languageCode: "en", topicType: "STANDARD", summary: text.slice(0, 1500) };
+  if (photoUrl) body.media = [{ mediaFormat: "PHOTO", sourceUrl: photoUrl }];
+  if (link) body.callToAction = { actionType: "LEARN_MORE", url: link };
+  return getJson<{ name: string; searchUrl?: string }>(`${api("mybusiness")}/v4/${accountLocation}/localPosts`, {
+    method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+}
+
+/** Post (or replace) the owner's public reply to a Google review. */
+export async function googleReplyReview(token: string, accountLocation: string, reviewId: string, comment: string) {
+  return getJson(`${api("mybusiness")}/v4/${accountLocation}/reviews/${encodeURIComponent(reviewId)}/reply`, {
+    method: "PUT", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ comment: comment.slice(0, 4000) }),
+  });
+}
+
+/** The profile's own details, to check them against the website. */
+export async function googleProfile(token: string, accountLocation: string) {
+  const location = accountLocation.replace(/^accounts\/[^/]+\//, "");
+  return getJson<{
+    title?: string; websiteUri?: string; phoneNumbers?: { primaryPhone?: string };
+    categories?: { primaryCategory?: { displayName?: string }; additionalCategories?: { displayName?: string }[] };
+    profile?: { description?: string }; regularHours?: { periods?: unknown[] }; serviceArea?: { places?: { placeInfos?: unknown[] } };
+  }>(`${api("mybusinessbusinessinformation")}/v1/${location}?readMask=title,websiteUri,phoneNumbers,categories,profile,regularHours,serviceArea`, { headers: { Authorization: `Bearer ${token}` } });
+}

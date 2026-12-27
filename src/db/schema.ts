@@ -717,6 +717,7 @@ export type SiteContent = {
   priorities?: { title: string; text?: string }[];
   process?: { title: string; text?: string }[];
   sections?: Partial<Record<SiteSectionKey, SiteSectionText>>;
+  seo?: { title?: string; description?: string }; // home page title and Google snippet (empty = built from tagline / subheadline)
   social?: Record<string, string>; // channel key (google, facebook, instagram, tiktok…) -> profile URL
   analytics?: { ga4?: string; googleAds?: string; metaPixel?: string };
   // Shown in the privacy policy, terms and footer.

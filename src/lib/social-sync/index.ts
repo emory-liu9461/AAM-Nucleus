@@ -47,6 +47,21 @@ export async function syncBusinessSocial(b: Pick<Business, "id">) {
   return results;
 }
 
+/** A fresh Google access token and the profile (accounts/…/locations/…) for a business, or null if Google isn't connected. */
+export async function googleAccess(businessId: string): Promise<{ token: string; location: string } | null> {
+  const [a] = await db.select().from(schema.socialAccounts).where(and(eq(schema.socialAccounts.businessId, businessId), eq(schema.socialAccounts.channel, "google")));
+  if (!a) return null;
+  let token = decrypt(a.accessToken);
+  if (!token || !a.tokenExpiresAt || a.tokenExpiresAt.getTime() < Date.now() + 60_000) {
+    const refresh = decrypt(a.refreshToken);
+    if (!refresh) return null;
+    const t = await googleRefresh(refresh);
+    token = t.access_token;
+    await db.update(schema.socialAccounts).set({ accessToken: encrypt(token), tokenExpiresAt: new Date(Date.now() + (t.expires_in ?? 3600) * 1000) }).where(eq(schema.socialAccounts.id, a.id));
+  }
+  return { token: token!, location: a.externalId };
+}
+
 /** Save (or replace) the connected account for a channel. */
 export async function upsertAccount(businessId: string, channel: string, v: { externalId: string; name?: string | null; accessToken?: string | null; refreshToken?: string | null; expiresIn?: number | null; meta?: Record<string, string> }) {
   const row = {

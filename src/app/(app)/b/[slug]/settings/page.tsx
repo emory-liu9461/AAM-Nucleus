@@ -110,7 +110,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
         </ActionForm>
       </section>
 
-      <section className="card space-y-3">
+      <section className="card space-y-3" id="reviews">
         <div>
           <div className="card-title mb-1">Review requests</div>
           <p className="text-sm text-muted">When a job is marked <strong>Completed</strong>, the completed message asks the customer for a review. With review links, it takes them to Google and/or Facebook (with both, they pick one); without any, they rate you (1–5 stars and a comment) on your own review page, and you get an alert with what they said. Turn on the separate request below to send it on its own (with one reminder) when the completed message is off. You can also send one from any completed job.</p>

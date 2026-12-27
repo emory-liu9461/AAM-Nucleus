@@ -44,6 +44,7 @@ export default async function PostEditor({ params, searchParams }: { params: Pro
   ];
 
   const nets = connectedNetworks(b);
+  const googleLinked = (await db.select({ id: schema.socialAccounts.id }).from(schema.socialAccounts).where(and(eq(schema.socialAccounts.businessId, b.id), eq(schema.socialAccounts.channel, "google")))).length > 0;
   const ms = metaSettings(b);
   const tz = businessTz(b);
   const local = (d: Date) => new Intl.DateTimeFormat("sv-SE", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(d).replace(" ", "T");
@@ -132,7 +133,7 @@ export default async function PostEditor({ params, searchParams }: { params: Pro
                       {n.key === "facebook" ? (nets.facebook ? `Posts to ${ms.pageName}` : "Not connected (Settings → Facebook & Instagram)")
                         : n.key === "instagram" ? (nets.instagram ? `Posts to @${ms.igUsername ?? "your account"}` : "Link an Instagram professional account to the Facebook Page")
                         : n.key === "buffer" ? (nets.buffer ? `Queues it on ${bufferChannels(b).map((c) => c.name).join(", ")} (at the time below, or Buffer's next slot)` : "Not connected (Settings → Buffer)")
-                        : "Copy and paste below (Google doesn't allow automatic posting without approval)"}
+                        : googleLinked ? "Posts to your Google Business Profile (Add update), with a Learn more button to your website" : "Copy and paste below, or connect Google on Social → Stats to post automatically"}
                     </span>
                   </span>
                 </label>

@@ -297,6 +297,7 @@ export function publicSite(b: Business) {
       theme: c.theme && SITE_THEMES.some((t) => t.key === c.theme) ? c.theme : themeForTrade(b.trade),
       ...pageSections(b, c, c.warranty || null),
       social: c.social ?? {},
+      seo: c.seo ?? {},
       analytics: c.analytics ?? {},
       legal: c.legal ?? {},
       guaranteeDays: guaranteeDays(b),

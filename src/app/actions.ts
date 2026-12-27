@@ -443,6 +443,7 @@ export async function updateSiteContent(slug: string, _: { error?: string; ok?: 
     })(),
     ...editableSections(b, form),
     social: b.site?.social ?? {}, // edited on the Social tab
+    seo: b.site?.seo, // edited on Social → Optimize
     analytics: { ga4: str(form, "ga4") ?? undefined, googleAds: str(form, "googleAds") ?? undefined, metaPixel: str(form, "metaPixel") ?? undefined },
     legal: {
       legalName: str(form, "legalName")?.slice(0, 200) ?? undefined,

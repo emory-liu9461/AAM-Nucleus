@@ -7,6 +7,8 @@ import { publicSite } from "@/lib/site-defaults";
 import { aiProvider } from "@/lib/ai-provider";
 import { deepseekTurn } from "@/lib/deepseek";
 import { bufferReady, sendToBuffer } from "@/lib/buffer";
+import { googleAccess } from "@/lib/social-sync";
+import { googleLocalPost } from "@/lib/social-sync/google";
 
 /*
  * Social posts: drafted in Nucleus (photos from jobs or the website gallery, caption written by AI and
@@ -123,9 +125,19 @@ export async function publishPost(post: SocialPost, b: Business, base: string, o
   const at = new Date().toISOString();
   const caption = post.caption.trim();
   await db.update(socialPosts).set({ status: "publishing", updatedAt: new Date() }).where(eq(socialPosts.id, post.id));
+  // Google Business Profile posts automatically once Google is connected (Social → Stats); otherwise it's copy-and-paste.
+  const google = post.networks.includes("google") ? await googleAccess(b.id).catch(() => null) : null;
   for (const net of post.networks) {
-    if (net === "google" || results[net]?.id) continue;
+    if ((net === "google" && !google) || results[net]?.id) continue;
     try {
+      if (net === "google") {
+        if (!due) continue; // Google has no scheduler: goes out when it's due
+        const site = publicSite(b);
+        const link = site.business.domain ? `https://${site.business.domain}` : null;
+        const r = await googleLocalPost(google!.token, google!.location, caption.replace(/(^|\s)#\w+/g, "").trim(), urls[0], link);
+        results.google = { id: r.name, url: r.searchUrl, at };
+        continue;
+      }
       if (net === "facebook") {
         const r = await publishFacebook(b, caption, urls, due ? null : post.scheduledAt);
         results.facebook = { id: r.id, url: r.url, at, scheduled: r.scheduled };
@@ -141,7 +153,7 @@ export async function publishPost(post: SocialPost, b: Business, base: string, o
       results[net] = { error: e instanceof MetaError || e instanceof Error ? e.message : "Couldn't publish.", at };
     }
   }
-  const auto = post.networks.filter((n) => n !== "google");
+  const auto = post.networks.filter((n) => n !== "google" || google);
   const failed = auto.some((n) => results[n]?.error);
   // Still to go out: Instagram waiting for its time, or Facebook holding it for the scheduled time.
   const waiting = auto.some((n) => (!results[n]?.id && !results[n]?.error) || results[n]?.scheduled);

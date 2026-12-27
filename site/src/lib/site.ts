@@ -64,6 +64,7 @@ export type Site = {
     sections?: Partial<Record<SectionKey, SectionText>>;
     social: Record<string, string>; // channel key -> profile URL (google, facebook, instagram, tiktok, …)
     analytics: { ga4?: string; googleAds?: string; metaPixel?: string };
+    seo?: { title?: string; description?: string };
     legal?: { legalName?: string; address?: string; privacyOfficer?: string; privacyEmail?: string; taxNumber?: string };
     guaranteeDays?: number;
   };
