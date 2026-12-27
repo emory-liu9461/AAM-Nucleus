@@ -231,6 +231,12 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
         <div className="font-semibold">{[c.firstName, c.lastName].filter(Boolean).join(" ") || "Customer"}</div>
         {address && <div>📍 {address}</div>}
         {c.phone && <div>📞 {prettyPhone(c.phone)}</div>}
+        {job?.customerNotes && (
+          <div className="rounded-lg bg-accent/10 p-2.5 text-sm" data-customer-notes>
+            <div className="text-xs font-semibold uppercase text-muted">From the customer</div>
+            <p className="whitespace-pre-line">{job.customerNotes}</p>
+          </div>
+        )}
         <div className="flex flex-wrap gap-2 pt-1">
           {maps && <a className="btn" href={maps} target="_blank" rel="noreferrer">Directions</a>}
           {c.phone && <a className="btn-ghost" href="#customer">Text</a>}

@@ -456,6 +456,11 @@ export const jobs = pgTable(
     scheduleConfirmedAt: timestamp("schedule_confirmed_at", { withTimezone: true }),
     scheduleReply: text("schedule_reply"), // the change the customer asked for
     scheduleReplyAt: timestamp("schedule_reply_at", { withTimezone: true }),
+    // From the customer's project page: notes for the crew (gate code, pets, parking), and a request to move a booked visit.
+    customerNotes: text("customer_notes"),
+    customerNotesAt: timestamp("customer_notes_at", { withTimezone: true }),
+    visitChange: text("visit_change"),
+    visitChangeAt: timestamp("visit_change_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("jobs_business_idx").on(t.businessId)],

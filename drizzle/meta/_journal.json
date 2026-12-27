@@ -526,6 +526,13 @@
       "when": 1799300200000,
       "tag": "0074_marketing_spend",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1799400200000,
+      "tag": "0075_customer_notes",
+      "breakpoints": true
     }
   ]
 }

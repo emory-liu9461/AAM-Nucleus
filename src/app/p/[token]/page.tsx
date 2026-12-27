@@ -13,6 +13,7 @@ import { greetingName, jobLabel } from "@/lib/names";
 import { isDone, invoicePaidSql } from "@/lib/job-paid";
 import { planSummary, prefsText } from "@/lib/schedule-confirm";
 import { customerAskScheduleChange, customerConfirmSchedule } from "@/app/schedule-actions";
+import { customerAskVisitChange, customerBookAgain, customerSaveNotes } from "@/app/portal-actions";
 
 /*
  * The customer's private project page (/p/<token>), linked from every workflow message:
@@ -87,8 +88,8 @@ function VisitDay({ d, color, today }: { d: VisitDayT; color: string; today: str
   );
 }
 
-export default async function ProjectPage({ params }: { params: Promise<{ token: string }> }) {
-  const { token } = await params;
+export default async function ProjectPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ asked?: string; saved?: string; booked?: string; error?: string }> }) {
+  const [{ token }, flash] = await Promise.all([params, searchParams]);
   if (!/^[a-f0-9]{32}$/.test(token)) notFound();
   const [row] = await db
     .select({ job: jobs, contact: contacts, b: businesses })
@@ -141,6 +142,9 @@ export default async function ProjectPage({ params }: { params: Promise<{ token:
   const today = localDay(now, tz);
   // One entry per day: everyone on the same hours together ("Dakota and Joseph"), not a card per person.
   const visitDays = groupVisits(upcoming, crews, tz, now, w.arrivalWindowMinutes);
+  // The customer's notes for the crew, back into the form's boxes ("Pets: a friendly dog").
+  const noteOf = (l: string) => (job.customerNotes ?? "").split("\n").find((x) => x.startsWith(`${l}: `))?.slice(l.length + 2) ?? "";
+  const changeAsked = job.visitChange && job.visitChangeAt && now.getTime() - job.visitChangeAt.getTime() < 14 * 864e5 ? job.visitChange : null;
 
   return (
     <div className="min-h-screen bg-surface">
@@ -195,6 +199,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ token:
             )}
             {reviewHref && <a href={reviewHref} className="btn inline-block" style={{ background: b.color }}>Leave us a review</a>}
           </section>
+
         ) : job.status === "scheduled" && !job.scheduleConfirmedAt ? (
           <section className="card space-y-3" id="schedule-confirm" data-schedule-confirm={job.scheduleSentAt ? (job.scheduleReply ? "asked" : "sent") : "planning"}>
             <h2 className="font-semibold">Your schedule</h2>
@@ -226,7 +231,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ token:
             )}
           </section>
         ) : (
-          <section className="card space-y-3">
+          <section className="card space-y-3" id="visits">
             <h2 className="font-semibold">When we&apos;ll be there</h2>
             {upcoming.length === 0 ? (
               <p className="text-sm text-muted">We&apos;ll let you know as soon as your project is on the schedule.</p>
@@ -243,6 +248,50 @@ export default async function ProjectPage({ params }: { params: Promise<{ token:
                 )}
               </div>
             )}
+            {upcoming.length > 0 && (changeAsked ? (
+              <p className="rounded-lg bg-surface p-3 text-sm" data-visit-change="asked">{flash.asked ? "Thanks! " : ""}We got your request to change the time: &ldquo;{changeAsked}&rdquo;. We&apos;ll call or text you to confirm a new time.</p>
+            ) : (
+              <details className="text-sm" data-visit-change="ask">
+                <summary className="cursor-pointer text-muted">Need a different time?</summary>
+                <form action={customerAskVisitChange.bind(null, token)} className="mt-2 space-y-2">
+                  <textarea name="ask" rows={2} required maxLength={1000} className="input w-full" placeholder="e.g. Thursday doesn't work any more. Friday morning or next Monday would be great." />
+                  <button className="btn-ghost w-full">Ask for a new time</button>
+                </form>
+              </details>
+            ))}
+          </section>
+        )}
+
+        {isDone(job.status) && (
+          <section className="card space-y-2" id="again" data-book-again={flash.booked ? "sent" : "ask"}>
+            <h2 className="font-semibold">Need anything else?</h2>
+            {flash.booked ? (
+              <p className="text-sm">Thanks, we got it! We&apos;ll be in touch shortly to set it up.</p>
+            ) : (
+              <>
+                <p className="text-sm text-muted">Tell us what you need and we&apos;ll get back to you. No forms: we already have your details.</p>
+                {flash.error && <p className="text-sm text-bad">{flash.error}</p>}
+                <form action={customerBookAgain.bind(null, token)} className="space-y-2">
+                  <textarea name="what" rows={2} required maxLength={2000} className="input w-full" placeholder="e.g. Same again for the upstairs bedrooms in the spring" />
+                  <button className="btn w-full" style={{ background: b.color }}>Send request</button>
+                </form>
+              </>
+            )}
+          </section>
+        )}
+
+        {!isDone(job.status) && (
+          <section className="card space-y-2" id="notes" data-customer-notes={job.customerNotes ? "set" : "empty"}>
+            <h2 className="font-semibold">Notes for the crew</h2>
+            <p className="text-sm text-muted">Anything that helps on the day. Only {b.name}&apos;s team sees this.</p>
+            {flash.saved && <p className="text-sm font-medium" style={{ color: b.color }}>✓ Saved. The crew will see it.</p>}
+            <form action={customerSaveNotes.bind(null, token)} className="grid gap-2 text-sm sm:grid-cols-2">
+              <label className="field">Getting in<input className="input" name="access" maxLength={500} defaultValue={noteOf("Getting in")} placeholder="Gate code, side door, key in lockbox…" /></label>
+              <label className="field">Pets<input className="input" name="pets" maxLength={500} defaultValue={noteOf("Pets")} placeholder="e.g. Friendly dog, kept inside" /></label>
+              <label className="field">Parking<input className="input" name="parking" maxLength={500} defaultValue={noteOf("Parking")} placeholder="e.g. Driveway is free, street after 6" /></label>
+              <label className="field">Anything else<input className="input" name="other" maxLength={500} defaultValue={noteOf("Also")} placeholder="e.g. Baby naps 1–3, please keep it quiet" /></label>
+              <button className="btn-ghost sm:col-span-2">Save notes</button>
+            </form>
           </section>
         )}
 

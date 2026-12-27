@@ -96,6 +96,7 @@ export function sourceFrom(a: Attribution): Source {
   if (a.fbclid || /facebook|\bfb\b|instagram|\big\b|meta/.test(s) || /facebook\.|instagram\.|fb\.com/.test(ref)) return "facebook";
   if (/angi|homeadvisor/.test(s) || /angi\.|homeadvisor\./.test(ref)) return "angi";
   if (/referral|friend/.test(s)) return "referral";
+  if (/\brepeat\b|project-page/.test(s)) return "repeat"; // "Book again" on a past customer's project page
   return "website";
 }
 

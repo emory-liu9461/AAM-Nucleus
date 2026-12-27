@@ -1,3 +1,4 @@
+import { clearVisitChange } from "@/app/portal-actions";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
@@ -229,6 +230,22 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
 
       {/* Not approved yet: up top, since nothing moves on until it is. */}
       {!job.checklistApprovedAt && !["completed", "closed", "cancelled"].includes(job.status) && <div id="approve-tasks">{approval}</div>}
+      {job.visitChange && (
+        <section className="card flex flex-wrap items-start justify-between gap-3 border-2 border-bad/60 bg-bad/5 text-sm" data-visit-change>
+          <div className="min-w-0">
+            <div className="font-semibold text-bad">📅 The customer asked to move a visit</div>
+            <p>&ldquo;{job.visitChange}&rdquo;{job.visitChangeAt ? <span className="text-xs text-muted"> · {job.visitChangeAt.toLocaleString("en-US", { timeZone: businessTz(b), month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span> : null}</p>
+            <p className="text-xs text-muted">Call or text them, move the visit on the schedule (they get the new time automatically), then clear this.</p>
+          </div>
+          <form action={clearVisitChange.bind(null, b.slug, job.id)}><button className="btn-ghost">✓ Sorted</button></form>
+        </section>
+      )}
+      {job.customerNotes && (
+        <section className="card text-sm" data-customer-notes>
+          <div className="text-xs font-semibold uppercase text-muted">Customer&apos;s notes for the crew</div>
+          <p className="whitespace-pre-line">{job.customerNotes}</p>
+        </section>
+      )}
       {job.status === "scheduled" && job.checklistApprovedAt && !job.scheduleConfirmedAt && scheduleBox}
       {closeFig && job.closeout && <JobCloseout slug={b.slug} job={job} f={closeFig} tz={businessTz(b)} invoiceNumber={closeInv} />}
       {job.status === "scheduled" && <JobSetup steps={setupSteps(job, { crew: setupCrew, tasks: gaps.filled ? gaps.total : 0 }, `/b/${b.slug}/jobs/${job.id}`)} />}
