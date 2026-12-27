@@ -75,7 +75,8 @@ export type Site = {
   photos?: Photo[];
 };
 
-export const photoUrl = (id: string) => `${nucleusUrl()}/api/public/photos/${id}`;
+/** A project photo, from the website's own address (see app/media/photos), so it works in the browser too. */
+export const photoUrl = (id: string) => `/media/photos/${id}`;
 
 /**
  * src, srcSet and sizes for a project photo, so phones load a 480px or 960px WebP copy instead

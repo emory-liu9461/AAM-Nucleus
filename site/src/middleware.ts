@@ -47,5 +47,5 @@ export function middleware(req: NextRequest) {
 
 export const config = {
   // Everything except Next internals, the setup page and static files (but keep sitemap.xml / robots.txt).
-  matcher: ["/((?!_next/|not-configured|favicon\\.ico|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico|css|js|woff2?)$).*)"],
+  matcher: ["/((?!_next/|media/|not-configured|favicon\\.ico|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico|css|js|woff2?)$).*)"],
 };
