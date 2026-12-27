@@ -26,7 +26,7 @@ export async function POST(req: Request) {
   await db.update(schema.calls).set({ status: "missed" }).where(and(eq(schema.calls.callSid, CallSid), eq(schema.calls.businessId, b.id)));
   after(async () => {
     try {
-      if (await missedCallTextBack(b, From)) await db.update(schema.calls).set({ textedBack: true }).where(eq(schema.calls.callSid, CallSid));
+      if (await missedCallTextBack(b, From, To)) await db.update(schema.calls).set({ textedBack: true }).where(eq(schema.calls.callSid, CallSid));
     } catch (err) {
       console.error("missed-call text-back failed", err);
     }

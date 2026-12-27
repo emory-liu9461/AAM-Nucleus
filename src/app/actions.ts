@@ -634,6 +634,7 @@ export async function updatePhoneSettings(slug: string, _: { error?: string; ok?
     whatsapp: form.get("whatsapp") === "on" || undefined,
     whatsappNumber: undefined,
     blocked: b.phoneSettings?.blocked, // set under Spam protection
+    trackingNumbers: b.phoneSettings?.trackingNumbers, // set under Tracking numbers
     aiPerDay: b.phoneSettings?.aiPerDay,
   };
   const rawWa = str(form, "whatsappNumber");
@@ -1026,4 +1027,27 @@ export async function saveWalkTimes(slug: string, shown: string[], _: { error?: 
 function parseBlocked(raw: string) {
   const list = raw.toLowerCase().split(/[\s,;]+/).map((x) => x.trim()).filter((x) => /^([^\s@]+)?@[^\s@]+\.[^\s@]+$/.test(x));
   return list.length ? [...new Set(list)].slice(0, 200) : undefined;
+}
+
+/** Tracking numbers: extra Twilio numbers, each tagged with the lead source it's advertised on. */
+export async function saveTrackingNumbers(slug: string, _: { error?: string; ok?: string } | null, form: FormData) {
+  const { business: b } = await requireBusiness(slug, "manage_business");
+  const out: { number: string; source: string; label?: string }[] = [];
+  const sources = schema.leadSource.enumValues as readonly string[];
+  for (let i = 0; i < 8; i++) {
+    const raw = str(form, `tn_${i}`);
+    if (!raw) continue;
+    const n = toE164(raw);
+    if (!n) return { error: `"${raw}" isn't a full phone number` };
+    const source = String(form.get(`ts_${i}`) ?? "other");
+    if (!sources.includes(source)) return { error: "Pick a source for each number" };
+    if (n === b.phoneSettings?.number) return { error: "That's your main number: add a different Twilio number for tracking" };
+    const others = await db.select({ name: businesses.name }).from(businesses).where(sql`${businesses.id} <> ${b.id} and (${businesses.phoneSettings}->>'number' = ${n} or coalesce(${businesses.phoneSettings}->'trackingNumbers', '[]'::jsonb) @> ${JSON.stringify([{ number: n }])}::jsonb)`);
+    if (others.length) return { error: `${raw} is already used by ${others[0].name}` };
+    out.push({ number: n, source, label: (str(form, `tl_${i}`) ?? "").slice(0, 60) || undefined });
+  }
+  const phoneSettings: PhoneSettings = { ...(b.phoneSettings ?? {}), trackingNumbers: out.length ? out : undefined };
+  await db.update(businesses).set({ phoneSettings }).where(eq(businesses.id, b.id));
+  revalidatePath(`/b/${slug}/inbox/settings`);
+  return { ok: out.length ? `Saved ${out.length} tracking number${out.length === 1 ? "" : "s"}` : "Tracking numbers removed" };
 }

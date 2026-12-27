@@ -1,5 +1,5 @@
 import { db, schema } from "@/db";
-import { businessByTwilioNumber, contactForPhone, phoneSettings } from "@/lib/sms";
+import { businessByTwilioNumber, contactForPhone, leadForContact, phoneSettings, trackedSource } from "@/lib/sms";
 import { readTwilioWebhook, toE164, twiml, xml } from "@/lib/twilio";
 import { callAllowed, isBlocked, noteBlocked } from "@/lib/spam-guard";
 
@@ -23,7 +23,10 @@ export async function POST(req: Request) {
     return twiml(`<Reject reason="busy"/>`);
   }
   if (!(await callAllowed(b, caller ?? (From || "unknown")))) return twiml(`<Reject reason="busy"/>`);
-  const contact = caller ? await contactForPhone(b, caller) : null;
+  const via = trackedSource(b, To);
+  const contact = caller ? await contactForPhone(b, caller, via) : null;
+  // A call to a tracking number (e.g. the Local Services Ads one) opens a lead with that source, answered or not.
+  if (contact && via) await leadForContact(b, contact, "Phone call", via).catch(() => null);
   await db
     .insert(schema.calls)
     .values({ businessId: b.id, contactId: contact?.id ?? null, callSid: CallSid, fromNumber: caller ?? From, toNumber: To })

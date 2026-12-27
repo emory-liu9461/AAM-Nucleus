@@ -219,7 +219,7 @@ export const LEAD_SOURCE_SQL = sql<string>`case
   else ${leads.source}::text end`;
 
 export const SPEND_SOURCES: [string, string][] = [
-  ["google", "Google (Ads, Local Services, Business Profile)"], ["facebook", "Facebook ads"], ["instagram", "Instagram ads"],
+  ["google", "Google Ads & Business Profile"], ["lsa", "Google Local Services Ads"], ["facebook", "Facebook ads"], ["instagram", "Instagram ads"],
   ["angi", "Angi / HomeStars / lead sites"], ["website", "Website & SEO"], ["referral", "Referral rewards"], ["other", "Flyers, signs, other"],
 ];
 

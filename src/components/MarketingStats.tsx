@@ -6,7 +6,7 @@ import { Kpi } from "./Kpi";
 import type { SocialSummary } from "@/lib/social-stats";
 
 const SOURCE_LABEL: Record<string, string> = {
-  direct: "Direct / typed in", google: "Google", facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube",
+  direct: "Direct / typed in", google: "Google", gbp: "Google Business Profile", facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube",
   linkedin: "LinkedIn", x: "X (Twitter)", nextdoor: "Nextdoor", pinterest: "Pinterest", houzz: "Houzz", homestars: "HomeStars", yelp: "Yelp", angi: "Angi", bing: "Bing",
 };
 

@@ -149,6 +149,7 @@ export const leadSource = pgEnum("lead_source", [
   "other",
   "phone",
   "instagram",
+  "lsa", // Google Local Services Ads (calls/texts to its tracking number)
 ]);
 
 export const jobStatus = pgEnum("job_status", [
@@ -317,6 +318,8 @@ export const contacts = pgTable(
     smsOptOut: boolean("sms_opt_out").notNull().default(false), // replied STOP
     marketingConsentAt: timestamp("marketing_consent_at", { withTimezone: true }), // ticked "send me offers" (CASL express consent)
     referralCode: text("referral_code").unique(), // their referral link: /f/<form key>?r=<code>
+    // A referral partner (realtor, property manager, designer…): set = listed under Referral partners.
+    partnerKind: text("partner_kind"),
     notes: text("notes"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -348,6 +351,7 @@ export const leads = pgTable(
     number: text("number"),
     // Where a website lead came from: utm tags, landing page, referrer, form name.
     attribution: jsonb("attribution").$type<Attribution>(),
+    waitAlertedAt: timestamp("wait_alerted_at", { withTimezone: true }), // "still no reply" alert sent
     // Walking the job with the customer before quoting: who, when, what was covered (or why it was skipped).
     jobWalk: jsonb("job_walk").$type<JobWalk>(),
     // The job description (scope by area, quantities, finishes) built before quoting.
@@ -1043,6 +1047,9 @@ export type PhoneSettings = {
   whatsappNumber?: string; // the WhatsApp sender, E.164, if it isn't the business number
   blocked?: string[]; // spam protection: numbers whose calls are rejected and texts ignored, E.164
   aiPerDay?: number; // spam protection: most AI replies a day across chat, texts, email and Messenger
+  // Tracking numbers: extra Twilio numbers, one per marketing source (Local Services Ads, Google profile,
+  // flyers…). Calls and texts to one are handled like the main number but the new lead gets that source.
+  trackingNumbers?: { number: string; source: string; label?: string }[];
   confirmLeads?: boolean; // ask website customers to confirm by text/email that the request is theirs (on unless false)
 };
 
@@ -1389,6 +1396,7 @@ export type BufferSettings = {
 
 export type SocialNetwork = "facebook" | "instagram" | "google" | "buffer";
 export type SocialPhoto = { source: "job" | "site"; id: string };
+export type PostMetrics = { views?: number | null; reach?: number | null; likes?: number | null; comments?: number | null; shares?: number | null; saves?: number | null; clicks?: number | null; at: string };
 export type SocialResult = { id?: string; url?: string; error?: string; at?: string; scheduled?: boolean; note?: string };
 
 /** A social media post: drafted in Nucleus, approved, then published to Facebook/Instagram or copied to Google. */
@@ -1412,6 +1420,8 @@ export const socialPosts = pgTable(
     approvedById: uuid("approved_by_id").references(() => users.id, { onDelete: "set null" }),
     approvedAt: timestamp("approved_at", { withTimezone: true }),
     origin: text("origin"), // made by the marketing autopilot: "job" | "review"
+    // How it did, per network (read back from Facebook/Instagram in the daily sync).
+    metrics: jsonb("metrics").$type<Partial<Record<SocialNetwork, PostMetrics>>>().notNull().default({}),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

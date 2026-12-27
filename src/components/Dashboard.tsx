@@ -1,3 +1,4 @@
+import { LeadGenScorecard } from "@/components/LeadGenScorecard";
 import Link from "next/link";
 import type { Business } from "@/db/schema";
 import { money, pct, label, fmtDateTime } from "@/lib/format";
@@ -55,6 +56,8 @@ export async function Dashboard({ title, subtitle, list, range }: { title: strin
           {speed && <Kpi label="Leads answered within 1 hour" value={pct(speed.within60)} sub={`${speed.leads} new leads in period`} />}
         </section>
       </details>
+
+      {!multi && <LeadGenScorecard b={list[0]} />}
 
       <RevenueTrends list={list} monthly={monthly} trends={trends} />
 

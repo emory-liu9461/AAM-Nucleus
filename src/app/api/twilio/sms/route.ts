@@ -1,6 +1,7 @@
 import { after } from "next/server";
 import { businessByTwilioNumber, handleInboundSms } from "@/lib/sms";
 import { readTwilioWebhook, twiml } from "@/lib/twilio";
+import { escalateWaitingLeads } from "@/lib/speed";
 
 /*
  * Twilio "A message comes in" webhook (one URL for every business number).
@@ -17,10 +18,11 @@ export async function POST(req: Request) {
   if (!b) return twiml("");
   after(async () => {
     try {
-      await handleInboundSms(b, From, Body, MessageSid);
+      await handleInboundSms(b, From, Body, MessageSid, To);
     } catch (err) {
       console.error("inbound sms failed", err);
     }
+    await escalateWaitingLeads().catch(() => {});
   });
   return twiml("");
 }

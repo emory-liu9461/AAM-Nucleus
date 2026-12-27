@@ -7,6 +7,8 @@ import { auditBusiness } from "@/lib/optimize";
 import { aiWrite, parseJsonReply } from "@/lib/ai-write";
 import { notify } from "@/lib/alerts";
 import { publicSite } from "@/lib/site-defaults";
+import { whatWorks, whatWorksFacts } from "@/lib/post-performance";
+import { businessTz } from "@/lib/calendar";
 
 /*
  * Weekly marketing review: every Monday, compare last week with the week before (website visits and
@@ -66,6 +68,7 @@ export async function buildWeeklyReview(b: Business, now = new Date()): Promise<
     auditBusiness(b).catch(() => []),
     marketingEfficiency([b.id], new Date(end.getTime() - 30 * DAY), end),
   ]);
+  const works = await whatWorks(b.id, businessTz(b)).catch(() => null);
   const numbers = [
     { label: "Website visits", now: m.visits, before: pm.visits },
     { label: "New leads", now: leadsOf(m), before: leadsOf(pm) },
@@ -87,12 +90,13 @@ export async function buildWeeklyReview(b: Business, now = new Date()): Promise<
     `Social channels (latest): ${channels.map((c) => `${c.channel}: ${c.followers ?? "?"} followers${c.followersBefore !== null && c.followers !== null ? ` (${c.followers - c.followersBefore >= 0 ? "+" : ""}${c.followers - c.followersBefore} in 30 days)` : ""}, ${c.views ?? "?"} views, ${c.likes ?? "?"} likes`).join("; ") || "none connected"}.`,
     `Reviews: ${soc.reviews ?? "?"} total, ${soc.rating?.toFixed(1) ?? "?"} stars, ${soc.unreplied} without a reply.`,
     eff.spend ? `Marketing spend (30 days): $${(eff.spend / 100).toFixed(0)}, ${eff.paidLeads} leads from paid sources, $${(eff.paidValue / 100).toFixed(0)} won. By source: ${eff.rows.filter((r) => r.spend).map((r) => `${r.source} $${(r.spend / 100).toFixed(0)} → ${r.leads} leads, ${r.won} won`).join("; ")}.` : "No marketing spend entered.",
+    works ? whatWorksFacts(works) : "",
     `Setup problems found: ${fixes.join("; ") || "none"}.`,
   ].join("\n");
 
   const system =
     "You are a marketing coach for a small local home-services business. From last week's numbers, say what worked and give the 3-5 changes most likely to bring more views and leads THIS week. " +
-    "Be specific and practical for a busy owner (what to post, where, when; which profile setting to fix; which ad source to cut or grow based on cost per lead). Prefer free actions; base every point on the numbers given and never invent numbers. " +
+    "Be specific and practical for a busy owner (what to post, where, when, leaning on the post-performance findings when there are any; which profile setting to fix; which ad source to cut or grow based on cost per lead). Prefer free actions; base every point on the numbers given and never invent numbers. " +
     'Reply with JSON only: {"headline": "one sentence on the week", "wins": ["up to 3 short things that went well"], ' +
     '"actions": [{"title": "short imperative", "why": "the number behind it", "how": "exact steps, 1-2 sentences", "channel": "Google|Facebook|Instagram|Website|Reviews|Ads|Phone"}], ' +
     '"posts": [{"day": "Mon|Tue|…", "network": "Instagram|Facebook|Google", "idea": "one-line post idea"}]} with exactly 3 posts.';

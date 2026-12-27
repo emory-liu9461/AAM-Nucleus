@@ -17,6 +17,7 @@ import { MarketingStats } from "@/components/MarketingStats";
 import { SpendCard, WeeklyReviewCard } from "@/components/MarketingPanels";
 import { OptimizePanel } from "@/components/OptimizePanel";
 import { RangePicker } from "@/components/RangePicker";
+import { WhatWorksCard } from "@/components/WhatWorksCard";
 
 const fmt = (v: number | null | undefined) => (v === null || v === undefined ? "—" : v.toLocaleString());
 const stars = (r: number | null) => (r ? "★".repeat(r) + "☆".repeat(5 - r) : "");
@@ -55,6 +56,7 @@ export default async function SocialStatsPage({ params, searchParams }: { params
       {flash.error && <div className="card border-bad/40 text-sm text-bad">Couldn&apos;t connect: {flash.error}</div>}
 
       <WeeklyReviewCard b={b} />
+      <WhatWorksCard b={b} />
 
       <h2 className="text-lg font-semibold">Social media &amp; reviews <span className="text-sm font-normal text-muted">(last 30 days)</span></h2>
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-3">

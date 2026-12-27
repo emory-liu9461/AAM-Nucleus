@@ -138,3 +138,22 @@ export async function rewardsFor(contactId: string) {
     .where(eq(referralRewards.referrerId, contactId))
     .orderBy(asc(referralRewards.createdAt));
 }
+
+/** Kinds of referral partner: businesses that meet your customers first. */
+export const PARTNER_KINDS: [string, string][] = [
+  ["realtor", "Realtor"], ["property_manager", "Property manager / landlord"], ["designer", "Interior designer / stager"],
+  ["contractor", "Other trade (flooring, renovation…)"], ["supplier", "Paint or supply store"], ["other", "Other partner"],
+];
+export const partnerLabel = (k: string | null | undefined) => PARTNER_KINDS.find(([x]) => x === k)?.[1] ?? "Partner";
+
+/** Partners with what they've sent you: requests, jobs won and their value. */
+export async function partnerStats(businessId: string) {
+  const rows = (await db.execute(sql`
+    select c.id, c.first_name as "firstName", c.last_name as "lastName", c.partner_kind as kind, c.notes,
+      count(l.id)::int as sent, count(l.id) filter (where l.stage = 'won')::int as won,
+      coalesce(sum(l.estimated_value) filter (where l.stage = 'won'), 0)::bigint as value, max(l.created_at) as last
+    from contacts c left join leads l on l.referred_by_id = c.id and l.is_test = false
+    where c.business_id = ${businessId} and c.partner_kind is not null
+    group by c.id order by count(l.id) filter (where l.stage = 'won') desc, count(l.id) desc, c.created_at desc limit 100`)) as unknown as { id: string; firstName: string; lastName: string; kind: string; notes: string | null; sent: number; won: number; value: number; last: Date | null }[];
+  return rows.map((r) => ({ ...r, value: Number(r.value) }));
+}

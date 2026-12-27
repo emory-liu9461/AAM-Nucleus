@@ -7,6 +7,7 @@ import { googleConfigured, googleRefresh, syncGoogle } from "./google";
 import { metaConfigured, syncFacebook, syncInstagram } from "./meta";
 import { decrypt, encrypt, saveItems, saveStats } from "./store";
 import { syncYouTube, youtubeConfigured } from "./youtube";
+import { syncPostMetrics } from "@/lib/post-performance";
 
 export { googleConfigured, metaConfigured, youtubeConfigured };
 
@@ -36,6 +37,8 @@ export async function syncBusinessSocial(b: Pick<Business, "id">) {
       else continue;
       await saveStats(b.id, a.channel, result.stats, "api");
       await saveItems(b.id, a.channel, result.items);
+      // How each post from Nucleus did, for "what works" (best kind of post, day and time).
+      if ((a.channel === "facebook" || a.channel === "instagram") && token) await syncPostMetrics(b.id, a.channel, token).catch(() => 0);
       await db.update(schema.socialAccounts).set({ lastSyncAt: new Date(), lastError: null }).where(eq(schema.socialAccounts.id, a.id));
       results.push({ channel: a.channel, ok: true });
     } catch (e) {

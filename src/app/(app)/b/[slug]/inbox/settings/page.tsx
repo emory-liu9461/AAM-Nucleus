@@ -1,5 +1,7 @@
 import { headers } from "next/headers";
-import { updateEmailSettings, updatePhoneSettings, updateSpamProtection } from "@/app/actions";
+import { saveTrackingNumbers, updateEmailSettings, updatePhoneSettings, updateSpamProtection } from "@/app/actions";
+import { leadSource } from "@/db/schema";
+import { label } from "@/lib/format";
 import { GUARD, aiPerDay, blockedToday } from "@/lib/spam-guard";
 import { ActionForm } from "@/components/ActionForm";
 import { CopyField } from "@/components/CopyField";
@@ -111,6 +113,28 @@ export default async function InboxSettings({ params }: { params: Promise<{ slug
           </ol>
           <p className="mt-2 text-xs text-muted">The same two addresses work for every business. Nucleus tells them apart by the number that was called or texted.</p>
         </details>
+      </section>
+
+      <section className="card space-y-3" id="tracking" data-tracking-numbers>
+        <div>
+          <div className="card-title mb-1">📞 Tracking numbers: which ad made the phone ring</div>
+          <p className="text-sm text-muted">Buy an extra Twilio number for each place you advertise (Google Local Services Ads, your Google profile, a flyer or truck sign) and put that number there. Calls and texts to it ring and reply like your main line, but the lead is tagged with that source, so the Dashboard shows cost per job for each one. In Twilio, point each number at the same two webhooks as your main number (above).</p>
+        </div>
+        <ActionForm action={saveTrackingNumbers.bind(null, b.slug)} submit="Save tracking numbers" className="grid gap-2">
+          {Array.from({ length: Math.min(8, (b.phoneSettings?.trackingNumbers?.length ?? 0) + 2) }).map((_, i) => {
+            const t = b.phoneSettings?.trackingNumbers?.[i];
+            return (
+              <div key={i} className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr]">
+                <input className="input" name={`tn_${i}`} defaultValue={t ? prettyPhone(t.number) : ""} placeholder="Twilio number, e.g. (416) 555-0100" aria-label="Tracking number" />
+                <select className="input" name={`ts_${i}`} defaultValue={t?.source ?? (i === 0 ? "lsa" : "google")} aria-label="Source">
+                  {leadSource.enumValues.filter((s) => !["repeat", "phone", "referral"].includes(s)).map((s) => <option key={s} value={s}>{label(s)}</option>)}
+                </select>
+                <input className="input" name={`tl_${i}`} defaultValue={t?.label ?? ""} placeholder="Where it's posted (optional)" aria-label="Where it's posted" />
+              </div>
+            );
+          })}
+        </ActionForm>
+        <p className="text-xs text-muted">Replies go out from your main number. Each extra Canadian or US number is about $1.15 a month in Twilio.</p>
       </section>
 
       {twilioConfigured() && (

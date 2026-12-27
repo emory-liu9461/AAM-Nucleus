@@ -27,7 +27,8 @@ export const fmtDate = (d: Date | string | null | undefined) =>
 export const fmtDateTime = (d: Date) =>
   d.toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-export const label = (s: string) => s.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+const LABELS: Record<string, string> = { lsa: "Local Services Ads", walk_in: "Walk-in / signs" };
+export const label = (s: string) => LABELS[s] ?? s.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
 export const slugify = (s: string) =>
   s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48);

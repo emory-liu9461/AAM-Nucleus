@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { referralLink, rewardFor, rewardsFor, rewardText } from "@/lib/referrals";
+import { PARTNER_KINDS, referralLink, rewardFor, rewardsFor, rewardText } from "@/lib/referrals";
+import { setPartnerKind } from "@/app/partner-actions";
 import { QuoteJobLink } from "@/components/QuoteJobLink";
 import { paymentLabel } from "@/lib/payments";
 import { notFound } from "next/navigation";
@@ -137,9 +138,17 @@ export default async function ContactProfile({ params }: { params: Promise<{ slu
         <Tile label="Open inquiries" value={String(openLeads.length)} />
       </section>
 
-      {(refLink || rewards.length > 0 || referredCount > 0 || reviews.length > 0) && (
+      {(refLink || rewards.length > 0 || referredCount > 0 || reviews.length > 0 || c.partnerKind) && (
         <section className="card space-y-2 text-sm" data-referrals>
           <div className="card-title mb-0">Referrals and reviews</div>
+          <ActionForm action={setPartnerKind.bind(null, b.slug, c.id)} submit="Save" className="flex flex-wrap items-center gap-2 text-xs" buttonClassName="btn-ghost text-xs">
+            <label className="flex items-center gap-2" data-partner-kind>🤝 Referral partner:
+              <select className="input py-1 text-xs" name="kind" defaultValue={c.partnerKind ?? ""}>
+                <option value="">Not a partner</option>
+                {PARTNER_KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </select>
+            </label>
+          </ActionForm>
           {refLink && (
             <p>
               Their referral link: <span className="break-all font-mono text-xs" data-referral-link>{refLink}</span>

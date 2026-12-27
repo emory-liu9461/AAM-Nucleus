@@ -23,7 +23,7 @@ import { handleConfirmReply } from "./contact-check";
 
 const { businesses, contacts, leads, chatConversations, inboxMessages } = schema;
 
-export const DEFAULT_PHONE: Required<Omit<PhoneSettings, "number" | "forwardTo" | "whatsapp" | "whatsappNumber" | "blocked" | "aiPerDay" | "confirmLeads">> = {
+export const DEFAULT_PHONE: Required<Omit<PhoneSettings, "number" | "forwardTo" | "whatsapp" | "whatsappNumber" | "blocked" | "aiPerDay" | "confirmLeads" | "trackingNumbers">> = {
   ringSeconds: 20,
   whisper: true,
   voicemail: true,
@@ -51,8 +51,15 @@ export async function businessByTwilioNumber(to: string) {
   const [b] = await db
     .select()
     .from(businesses)
-    .where(and(sql`(${businesses.phoneSettings}->>'number' = ${n} or ${businesses.phoneSettings}->>'whatsappNumber' = ${n})`, eq(businesses.archived, false)));
+    .where(and(sql`(${businesses.phoneSettings}->>'number' = ${n} or ${businesses.phoneSettings}->>'whatsappNumber' = ${n} or coalesce(${businesses.phoneSettings}->'trackingNumbers', '[]'::jsonb) @> ${JSON.stringify([{ number: n }])}::jsonb)`, eq(businesses.archived, false)));
   return b ?? null;
+}
+
+/** The lead source of a tracking number that was called or texted (null for the main number). */
+export function trackedSource(b: Pick<Business, "phoneSettings">, to: string): Contact["source"] | null {
+  const n = toE164(to.replace(/^whatsapp:/i, ""));
+  const t = (b.phoneSettings?.trackingNumbers ?? []).find((x) => x.number === n);
+  return t ? (t.source as Contact["source"]) : null;
 }
 
 export type TextChannel = "sms" | "whatsapp";
@@ -64,7 +71,7 @@ export const whatsappSender = (b: Pick<Business, "phoneSettings">) => {
 };
 
 /** Find the contact for a phone number (matching on digits), or create one named after the number. */
-export async function contactForPhone(b: Business, phone: string): Promise<Contact> {
+export async function contactForPhone(b: Business, phone: string, source?: Contact["source"] | null): Promise<Contact> {
   const digits = phone.replace(/\D/g, "").slice(-10);
   const [found] = await db
     .select()
@@ -78,13 +85,13 @@ export async function contactForPhone(b: Business, phone: string): Promise<Conta
   const known = await nameFromOtherBusinesses(phone, b.id);
   const [c] = await db
     .insert(contacts)
-    .values({ businessId: b.id, firstName: known?.firstName ?? prettyPhone(phone), lastName: known?.lastName ?? "", email: known?.email ?? null, phone: prettyPhone(phone), source: "phone" })
+    .values({ businessId: b.id, firstName: known?.firstName ?? prettyPhone(phone), lastName: known?.lastName ?? "", email: known?.email ?? null, phone: prettyPhone(phone), source: source ?? "phone" })
     .returning();
   return c;
 }
 
 /** An open lead for this contact from the last 60 days, or a new one ("Text message" / "Missed call"). */
-export async function leadForContact(b: Business, contact: Contact, title: "Text message" | "Missed call" | "WhatsApp message" | "Facebook message" | "Instagram message") {
+export async function leadForContact(b: Business, contact: Contact, title: "Text message" | "Missed call" | "Phone call" | "WhatsApp message" | "Facebook message" | "Instagram message", source?: Contact["source"] | null) {
   const since = new Date(Date.now() - 60 * 864e5);
   const [open] = await db
     .select({ id: leads.id })
@@ -95,7 +102,7 @@ export async function leadForContact(b: Business, contact: Contact, title: "Text
   if (open) return { id: open.id, created: false };
   const [l] = await db
     .insert(leads)
-    .values({ businessId: b.id, contactId: contact.id, title, source: contact.source === "phone" ? "phone" : contact.source, attribution: { channel: "chat", formName: title === "Missed call" ? "phone-call" : title === "WhatsApp message" ? "whatsapp" : title === "Facebook message" ? "messenger" : title === "Instagram message" ? "instagram" : "sms" } })
+    .values({ businessId: b.id, contactId: contact.id, title, source: source ?? contact.source, attribution: { channel: "chat", formName: title === "Missed call" || title === "Phone call" ? "phone-call" : title === "WhatsApp message" ? "whatsapp" : title === "Facebook message" ? "messenger" : title === "Instagram message" ? "instagram" : "sms" } })
     .returning({ id: leads.id });
   return { id: l.id, created: true };
 }
@@ -177,7 +184,8 @@ export async function sendBusinessSms(
 export const AI_REPLIES_PER_HOUR = 8;
 
 /** Handle one incoming text. Logs it, handles STOP/START, and (if on) lets the AI reply. */
-export async function handleInboundSms(b: Business, rawFrom: string, body: string, sid: string | null) {
+export async function handleInboundSms(b: Business, rawFrom: string, body: string, sid: string | null, to = "") {
+  const via = trackedSource(b, to);
   const channel: TextChannel = /^whatsapp:/i.test(rawFrom) ? "whatsapp" : "sms";
   const from = rawFrom.replace(/^whatsapp:/i, "");
   const phone = toE164(from) ?? from;
@@ -186,8 +194,8 @@ export async function handleInboundSms(b: Business, rawFrom: string, body: strin
     await noteBlocked(b, "text");
     return { replied: false, reason: "blocked" };
   }
-  const contact = await contactForPhone(b, phone);
-  const lead = await leadForContact(b, contact, channel === "whatsapp" ? "WhatsApp message" : "Text message");
+  const contact = await contactForPhone(b, phone, via);
+  const lead = await leadForContact(b, contact, channel === "whatsapp" ? "WhatsApp message" : "Text message", via);
   const leadId = lead.id;
   const conv = await smsConversation(b, phone, contact, leadId, channel);
   const p = phoneSettings(b);
@@ -277,11 +285,12 @@ export async function alertedRecently(conversationId: string) {
 }
 
 /** After a missed call: text the caller so the conversation can continue by SMS. */
-export async function missedCallTextBack(b: Business, from: string) {
+export async function missedCallTextBack(b: Business, from: string, to = "") {
+  const via = trackedSource(b, to);
   const p = phoneSettings(b);
   const phone = toE164(from);
   if (!phone || !p.missedCallTextBack || isBlocked(b, phone)) return false;
-  const contact = await contactForPhone(b, phone);
+  const contact = await contactForPhone(b, phone, via);
   if (contact.smsOptOut) return false;
   // One text-back per caller every 12 hours: callers often try several times, and once they have
   // the text the conversation carries on there. (Each text-back is a billed text.)
@@ -292,7 +301,7 @@ export async function missedCallTextBack(b: Business, from: string) {
     .limit(1);
   if (recent.length) return false;
   if (!(await textBackAllowed(b))) return false; // spam protection: a daily ceiling per business
-  const { id: leadId } = await leadForContact(b, contact, "Missed call");
+  const { id: leadId } = await leadForContact(b, contact, "Missed call", via);
   const conv = await smsConversation(b, phone, contact, leadId);
   // "Sample Painting Co." + "." should read "Co." not "Co.."
   const text = p.missedCallMessage.replace(/\{business\}\./g, `${b.name.replace(/\.+$/, "")}.`).replace(/\{business\}/g, b.name);

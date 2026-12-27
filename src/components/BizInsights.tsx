@@ -14,7 +14,7 @@ const arrow = (v: number | null) => (v === null ? "" : `${v >= 0 ? "▲" : "▼"
 /** Spend channel names (where money went). */
 export const sourceName = (k: string) => SPEND_SOURCES.find(([s]) => s === k)?.[1].split(" (")[0] ?? label(k);
 /** Lead source names (how a customer found you). */
-const LEAD_LABEL: Record<string, string> = { website: "Website", referral: "Referral", google: "Google", facebook: "Facebook", instagram: "Instagram", angi: "Angi / HomeStars", repeat: "Repeat customer", walk_in: "Walk-in", phone: "Phone", other: "Other" };
+const LEAD_LABEL: Record<string, string> = { website: "Website", referral: "Referral", google: "Google", lsa: "Local Services Ads", facebook: "Facebook", instagram: "Instagram", angi: "Angi / HomeStars", repeat: "Repeat customer", walk_in: "Walk-in", phone: "Phone", other: "Other" };
 export const leadSourceName = (k: string) => LEAD_LABEL[k] ?? label(k);
 
 /** Cash collected and sales won by month, with how this month and quarter compare. */

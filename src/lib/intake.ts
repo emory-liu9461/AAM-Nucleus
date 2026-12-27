@@ -92,8 +92,10 @@ export type IntakeData = ReturnType<typeof normalize>;
 export function sourceFrom(a: Attribution): Source {
   const s = `${a.utmSource ?? ""} ${a.utmMedium ?? ""}`.toLowerCase();
   const ref = (a.referrer ?? "").toLowerCase();
-  if (a.gclid || /google|adwords|gads/.test(s) || /google\./.test(ref)) return "google";
-  if (a.fbclid || /facebook|\bfb\b|instagram|\big\b|meta/.test(s) || /facebook\.|instagram\.|fb\.com/.test(ref)) return "facebook";
+  if (/\blsa\b|local.?services/.test(s)) return "lsa";
+  if (a.gclid || /google|adwords|gads|\bgbp\b/.test(s) || /google\./.test(ref)) return "google";
+  if (/instagram|\big\b/.test(s) || /instagram\./.test(ref)) return "instagram";
+  if (a.fbclid || /facebook|\bfb\b|meta/.test(s) || /facebook\.|instagram\.|fb\.com/.test(ref)) return "facebook";
   if (/angi|homeadvisor/.test(s) || /angi\.|homeadvisor\./.test(ref)) return "angi";
   if (/referral|friend/.test(s)) return "referral";
   if (/\brepeat\b|project-page/.test(s)) return "repeat"; // "Book again" on a past customer's project page
@@ -238,6 +240,7 @@ export async function createWebsiteLead(
 /** "How did you hear about us?" answer -> lead source. */
 export function sourceFromAnswer(answer: string): Source | null {
   const a = answer.toLowerCase();
+  if (/local services|google guaranteed|google screened|\blsa\b/.test(a)) return "lsa";
   if (/google|search/.test(a)) return "google";
   if (/facebook|instagram|social/.test(a)) return "facebook";
   if (/angi|homeadvisor|thumbtack|yelp/.test(a)) return "angi";
