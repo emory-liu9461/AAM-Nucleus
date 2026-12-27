@@ -81,6 +81,10 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
   const byDay = new Map<string, Visit[]>();
   for (const v of later) (byDay.get(v.day) ?? byDay.set(v.day, []).get(v.day)!).push(v);
 
+  // The crew's current task: the open one whose time covers this minute, else the next open one by time.
+  const nowHm = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
+  const openTasks = tasks.filter((t) => !t.i.doneAt).sort((a, z) => (a.i.startTime ?? "99").localeCompare(z.i.startTime ?? "99"));
+  const nowTask = openTasks.find((t) => t.i.startTime && t.i.startTime <= nowHm && (!t.i.endTime || nowHm < t.i.endTime)) ?? openTasks[0];
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -96,6 +100,15 @@ export default async function FieldHome({ searchParams }: { searchParams: Promis
           </div>
         )}
       </div>
+
+      {view === "mine" && nowTask && (
+        <Link href={`/field/${nowTask.job.id}#today`} className="card block border-2 border-accent bg-accent/5 hover:bg-accent/10" data-field-now>
+          <div className="text-xs font-semibold uppercase tracking-wide text-accent">Now</div>
+          <div className="mt-1 text-lg font-semibold">{nowTask.i.label}</div>
+          <div className="text-sm text-muted">{nowTask.i.startTime ? `${hm12(nowTask.i.startTime)}${nowTask.i.endTime ? `–${hm12(nowTask.i.endTime)}` : ""} · ` : ""}{nowTask.job.name}{openTasks.length > 1 ? ` · then ${openTasks.length - 1} more` : ""}</div>
+          <div className="mt-2 text-sm font-semibold text-accent">Open the job →</div>
+        </Link>
+      )}
 
       {managed.length > 0 && (
         <section className="card space-y-2 text-sm">

@@ -152,7 +152,7 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
   const doesIt = (i: (typeof checklist)[number]) => (i.assigneeIds.length ? i.assigneeIds : jobCrew.filter((x) => !i.excludedIds.includes(x))).some((x) => meIds.includes(x));
   const ordered = planOrder(checklist);
   const datedToday = ordered.filter((i) => doesIt(i) && i.startDate && i.startDate <= today && (i.dueDate ?? i.startDate) >= today);
-  const myToday = (datedToday.length ? datedToday : ordered.filter((i) => doesIt(i) && !i.doneAt).slice(0, 3)).slice(0, 8).sort((a, z) => (a.startTime ?? "99").localeCompare(z.startTime ?? "99"));
+  const myToday = (datedToday.length ? datedToday : ordered.filter((i) => doesIt(i) && !i.doneAt).slice(0, 8)).slice(0, 8).sort((a, z) => (a.startTime ?? "99").localeCompare(z.startTime ?? "99"));
   const myOpen = ordered.filter((i) => doesIt(i) && !i.doneAt).length;
   const myDone = ordered.filter((i) => doesIt(i) && i.doneAt).length;
   const workingToday = scheduleDays.some(([d]) => d === today);
@@ -188,9 +188,15 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
           </div>
           {!job.checklistApprovedAt && <p className="text-xs text-muted">The office is still finishing the plan. Your tasks show here once it&apos;s approved.</p>}
           {job.checklistApprovedAt && myToday.length === 0 && <p className="text-muted">Nothing on your list. 🎉 Check the team chat if you&apos;re not sure what&apos;s next.</p>}
-          <ul className="space-y-2">
-            {myToday.map((i) => (
-              <li key={i.id} className={`rounded-xl border p-3 ${i.doneAt ? "border-line bg-bg/60" : "border-line"}`} data-today-item={i.doneAt ? "done" : "open"}>
+          {(() => {
+            const open = myToday.filter((i) => !i.doneAt);
+            const done = myToday.filter((i) => i.doneAt);
+            const nowHm = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date());
+            // Now: the open task whose time covers this minute, else the first open one.
+            const current = open.find((i) => i.startTime && i.startTime <= nowHm && (!i.endTime || nowHm < i.endTime)) ?? open[0];
+            const rest = open.filter((i) => i !== current);
+            const row = (i: (typeof myToday)[number], now = false) => (
+              <li key={i.id} className={`rounded-xl border p-3 ${now ? "border-2 border-accent bg-accent/5" : i.doneAt ? "border-line bg-bg/60" : "border-line"}`} data-today-item={now ? "now" : i.doneAt ? "done" : "open"}>
                 <div className="flex items-center gap-3">
                   {job.checklistApprovedAt && !viewer && !(i.steps.length && !i.doneAt) ? (
                     <form action={toggleItem.bind(null, job.id, i.id)}>
@@ -200,7 +206,7 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
                     <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border-2 text-xl ${i.doneAt ? "border-good bg-good text-white" : "border-dashed border-line text-muted"}`}>{i.doneAt ? "✓" : i.steps.length ? "☰" : ""}</span>
                   )}
                   <div className="min-w-0 flex-1">
-                    <div className={`font-medium ${i.doneAt ? "text-muted line-through" : ""}`}>{i.label}</div>
+                    <div className={`${now ? "text-lg font-semibold" : "font-medium"} ${i.doneAt ? "text-muted line-through" : ""}`}>{i.label}</div>
                     <div className="text-xs text-muted">
                       {i.startTime ? `${hm12(i.startTime)}${i.endTime ? `–${hm12(i.endTime)}` : ""}` : i.startDate && i.startDate !== today ? fmtYmd(i.startDate, { weekday: "short", month: "short", day: "numeric" }) : "Any time"}
                       {i.returnedAt && !i.doneAt && <span className="text-bad"> · sent back: {i.returnedNote}</span>}
@@ -215,8 +221,30 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
                   </details>
                 )}
               </li>
-            ))}
-          </ul>
+            );
+            return (
+              <>
+                {current && (
+                  <div data-crew-now>
+                    <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-accent">Now</div>
+                    <ul>{row(current, true)}</ul>
+                  </div>
+                )}
+                {rest.length > 0 && (
+                  <div data-crew-next>
+                    <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Then ({rest.length})</div>
+                    <ul className="space-y-2">{rest.map((i) => row(i))}</ul>
+                  </div>
+                )}
+                {done.length > 0 && (
+                  <details data-crew-done>
+                    <summary className="cursor-pointer text-xs text-muted">Done ({done.length})</summary>
+                    <ul className="mt-2 space-y-2">{done.map((i) => row(i))}</ul>
+                  </details>
+                )}
+              </>
+            );
+          })()}
           <div className="flex flex-wrap gap-2 border-t border-line pt-3">
             <a className="btn-ghost" href="#checklist">📷 Sign off with a photo</a>
           </div>
