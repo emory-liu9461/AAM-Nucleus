@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { and, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Business, ChatConversation } from "@/db/schema";
-import { availableSlots, bookingSettings, isValidTimezone, slotIsOpen, slotLabel } from "./availability";
+import { DEFAULT_BOOKING, availableSlots, bookingSettings, isValidTimezone, slotIsOpen, slotLabel } from "./availability";
 import { createWebsiteLead, normalize } from "./intake";
 import { publicSite } from "./site-defaults";
 import { notify } from "./alerts";
@@ -194,7 +194,7 @@ type TurnState = { conv: ChatConversation; booking?: { label: string; kind: stri
 
 async function runTool(b: Business, state: TurnState, name: string, input: Record<string, unknown>, ip: string): Promise<ToolOutcome> {
   const s = bookingSettings(b);
-  const tz = isValidTimezone(s.timezone) ? s.timezone : "America/Chicago";
+  const tz = isValidTimezone(s.timezone) ? s.timezone : DEFAULT_BOOKING.timezone;
   const str = (k: string) => (typeof input[k] === "string" ? (input[k] as string).trim() : "");
 
   if (name === "get_available_times") {
@@ -361,7 +361,7 @@ export async function chatTurn(b: Business, conv: ChatConversation, userText: st
   const messages = [...(conv.messages as Msg[]), { role: "user", content: userText } as Msg];
   const state: TurnState = { conv };
   const s = bookingSettings(b);
-  const tz = isValidTimezone(s.timezone) ? s.timezone : "America/Chicago";
+  const tz = isValidTimezone(s.timezone) ? s.timezone : DEFAULT_BOOKING.timezone;
   const today = new Date().toLocaleDateString("en-US", { timeZone: tz, weekday: "long", year: "numeric", month: "long", day: "numeric" });
   const fallbackReply = () => {
     const phone = publicSite(b).business.phone;

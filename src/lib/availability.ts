@@ -10,7 +10,7 @@ import type { AssistantSettings, Business } from "@/db/schema";
  */
 
 export const DEFAULT_BOOKING: Required<Omit<AssistantSettings, "instructions" | "enabled" | "walkTimes">> = {
-  timezone: "America/Chicago",
+  timezone: "America/Toronto",
   days: [1, 2, 3, 4, 5], // Mon–Fri
   start: "09:00",
   end: "17:00",

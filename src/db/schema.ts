@@ -1351,7 +1351,7 @@ export const appSettings = pgTable("app_settings", {
 
 export type AssistantSettings = {
   enabled?: boolean;
-  timezone?: string; // IANA, e.g. "America/Chicago"
+  timezone?: string; // IANA, e.g. "America/Toronto"
   days?: number[]; // 0 = Sunday … 6 = Saturday
   start?: string; // "09:00"
   end?: string; // "17:00"
