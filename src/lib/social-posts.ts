@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { and, desc, eq, inArray, lte, ne, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import type { Business, SocialNetwork, SocialPhoto, SocialPost, SocialResult } from "@/db/schema";
+import type { Business, PostCard, SocialNetwork, SocialPhoto, SocialPost, SocialResult } from "@/db/schema";
 import { MetaError, metaConnected, metaSettings, publishFacebook, publishInstagram } from "@/lib/meta";
 import { publicSite } from "@/lib/site-defaults";
 import { aiProvider } from "@/lib/ai-provider";
@@ -17,6 +17,8 @@ import { googleLocalPost } from "@/lib/social-sync/google";
 
 const { socialPosts, jobPhotos, projectPhotos, jobs, businesses } = schema;
 
+import { renderCard } from "./post-card";
+
 export const NETWORKS: { key: SocialNetwork; label: string; auto: boolean }[] = [
   { key: "facebook", label: "Facebook", auto: true },
   { key: "instagram", label: "Instagram", auto: true },
@@ -29,11 +31,16 @@ export const networkLabel = (n: string) => NETWORKS.find((x) => x.key === n)?.la
 export const postPhotoUrl = (base: string, post: Pick<SocialPost, "token">, n: number) => `${base.replace(/\/$/, "")}/api/public/social/${post.token}/${n}`;
 
 /** Thumbnail address for a photo inside Nucleus (job photos via their project page, website photos are public). */
-export function thumbUrl(p: SocialPhoto, portal?: string | null) {
+export function thumbUrl(p: SocialPhoto, portal?: string | null, postToken?: string) {
+  if (p.source === "card") return `/api/public/card/${postToken}/${p.id}`;
   return p.source === "site" ? `/api/public/photos/${p.id}` : portal ? `/p/${portal}/photo/${p.id}` : `/api/public/photos/${p.id}`;
 }
 
 export async function loadPhoto(businessId: string, p: SocialPhoto) {
+  if (p.source === "card") {
+    const [b] = await db.select({ name: schema.businesses.name, color: schema.businesses.color, phone: schema.businesses.phone }).from(schema.businesses).where(eq(schema.businesses.id, businessId));
+    return b ? { data: await renderCard(b, p.card), mime: "image/png" } : null;
+  }
   const t = p.source === "job" ? jobPhotos : projectPhotos;
   const [row] = await db.select({ data: t.data, mime: t.mime }).from(t).where(and(eq(t.id, p.id), eq(t.businessId, businessId)));
   return row ?? null;
@@ -243,3 +250,16 @@ export async function jobMaterial(businessId: string, jobId: string) {
   return { job, photos: photos.map((p) => p.id), notes: notes.map((n) => n.note).filter(Boolean).join(" ") };
 }
 
+
+/**
+ * A filler post for a week without enough job photos: a caption, and optionally a simple drawn card
+ * (tip, checklist, myth vs fact, a shared review). Saved as a draft for the owner to approve.
+ */
+export async function draftFillerPost(b: Business, opts: { caption: string; card: PostCard | null; userId?: string | null }) {
+  const { randomBytes } = await import("node:crypto");
+  const photos: SocialPhoto[] = opts.card ? [{ source: "card", id: randomBytes(8).toString("hex"), card: opts.card }] : [];
+  const nets = connectedNetworks(b);
+  const networks: SocialNetwork[] = nets.buffer ? ["buffer"] : [...(nets.facebook ? ["facebook" as const] : []), ...(nets.instagram && photos.length ? ["instagram" as const] : []), "google"];
+  const [p] = await db.insert(socialPosts).values({ businessId: b.id, caption: opts.caption, photos, networks, token: randomBytes(16).toString("hex"), createdById: opts.userId ?? null, origin: "filler" }).returning();
+  return p;
+}

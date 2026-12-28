@@ -50,8 +50,10 @@ export async function postAction(slug: string, id: string, form: FormData) {
   let { caption, photos, networks, scheduledAt } = post;
   if (!locked) {
     caption = String(form.get("caption") ?? "").replace(/\r\n/g, "\n").trim().slice(0, 2200);
-    photos = form.getAll("photo").map(String).filter((v) => /^(job|site):[0-9a-f-]{36}$/.test(v)).slice(0, 10)
-      .map((v) => ({ source: v.slice(0, v.indexOf(":")) as SocialPhoto["source"], id: v.slice(v.indexOf(":") + 1) }));
+    // Drawn cards keep their words (they live only in the post).
+    const cards = new Map(post.photos.filter((x) => x.source === "card").map((x) => [`card:${x.id}`, x]));
+    photos = form.getAll("photo").map(String).filter((v) => /^(job|site):[0-9a-f-]{36}$/.test(v) || cards.has(v)).slice(0, 10)
+      .map((v): SocialPhoto => cards.get(v) ?? { source: v.slice(0, v.indexOf(":")) as "job" | "site", id: v.slice(v.indexOf(":") + 1) });
     networks = form.getAll("network").map(String).filter((n): n is SocialNetwork => n === "facebook" || n === "instagram" || n === "google" || n === "buffer");
     const when = String(form.get("when") ?? "");
     scheduledAt = null;

@@ -38,7 +38,7 @@ export default async function PostEditor({ params, searchParams }: { params: Pro
   const key = (x: SocialPhoto) => `${x.source}:${x.id}`;
   const chosen = new Set(p.photos.map(key));
   const options: { ref: SocialPhoto; thumb: string; label: string }[] = [
-    ...p.photos.map((x) => ({ ref: x, thumb: thumbUrl(x, portalOf.get(x.id) ?? job?.portal), label: x.source === "job" ? "Job photo" : "Website photo" })),
+    ...p.photos.map((x) => ({ ref: x, thumb: thumbUrl(x, portalOf.get(x.id) ?? job?.portal, p.token), label: x.source === "job" ? "Job photo" : x.source === "card" ? "Drawn card" : "Website photo" })),
     ...jobPics.filter((j) => !chosen.has(`job:${j.id}`)).map((j) => ({ ref: { source: "job" as const, id: j.id }, thumb: `/p/${j.portal}/photo/${j.id}`, label: j.job })),
     ...sitePics.filter((s) => !chosen.has(`site:${s.id}`)).map((s) => ({ ref: { source: "site" as const, id: s.id }, thumb: `/api/public/photos/${s.id}`, label: s.caption || "Website photo" })),
   ];
@@ -185,7 +185,7 @@ export default async function PostEditor({ params, searchParams }: { params: Pro
               </div>
               {p.photos[0] && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={thumbUrl(p.photos[0], portalOf.get(p.photos[0].id) ?? job?.portal)} alt="" className="aspect-square w-full object-cover" />
+                <img src={thumbUrl(p.photos[0], portalOf.get(p.photos[0].id) ?? job?.portal, p.token)} alt="" className="aspect-square w-full object-cover" />
               )}
               {p.photos.length > 1 && <div className="px-2 pt-1 text-xs text-gray-500">1 of {p.photos.length} photos</div>}
               <p className="whitespace-pre-line p-2">{p.caption || "Your caption…"}</p>

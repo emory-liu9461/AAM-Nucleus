@@ -52,7 +52,7 @@ export async function saveBufferSettings(slug: string, _: FormState, form: FormD
   }
   const picked = new Set(form.getAll("channel").map(String));
   const perWeek = Math.min(7, Math.max(1, Math.round(Number(form.get("perWeek")) || 3)));
-  await save(b.id, { ...s, channels, channelIds: channels.filter((c) => picked.has(c.id)).map((c) => c.id), weekly: form.get("weekly") === "on", perWeek });
+  await save(b.id, { ...s, channels, channelIds: channels.filter((c) => picked.has(c.id)).map((c) => c.id), weekly: form.get("weekly") === "on", perWeek, filler: form.get("filler") === "on" });
   revalidatePath(`/b/${slug}`, "layout");
   return { ok: `Saved.${note}` };
 }

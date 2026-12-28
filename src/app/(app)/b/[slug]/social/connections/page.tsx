@@ -178,6 +178,7 @@ export default async function SocialConnectionsPage({ params, searchParams }: { 
                 ))}
               </fieldset>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="weekly" defaultChecked={Boolean(bs.weekly)} disabled={!plannerAvailable()} /> Plan posts with Claude every week</label>
+              <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="filler" defaultChecked={bs.filler !== false} className="mt-1" data-filler /> <span>Not enough job photos? Fill the week with tips, seasonal checklists, questions answered and shared reviews, as text or a simple image in your colours. They wait for your approval like the others.</span></label>
               <label className="field max-w-48">Posts to plan each week<input className="input" name="perWeek" type="number" min={1} max={7} defaultValue={bs.perWeek ?? 3} /></label>
               {!plannerAvailable() && <p className="text-xs text-muted">The planner needs Claude: set ANTHROPIC_API_KEY in Vercel.</p>}
             </ActionForm>

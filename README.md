@@ -106,6 +106,7 @@ Customers can message a business on WhatsApp through Twilio. Once Twilio approve
 - **Prospects → Call mode**: one prospect at a time, tap to dial, one-tap outcomes.
 - **Morning brief** (Settings → Alerts): from 6 a.m. local time, an email (and optionally a one-line text) to the alert list with today's bookings and crew, what's waiting, overdue money and weather warnings. Sent on the first `/api/cron/social` run after 6 a.m., or by the daily run at 10:17 Toronto time.
 - **Weather check** (daily run): outdoor jobs working in the next 3 days get the Open-Meteo forecast for their address; rain (60%+ and 2 mm+), cold (under 0°C, or 10°C for exterior painting/staining) or wind (45 km/h+) puts a warning on the job, on Today and in an alert. Free, no key.
+- **Filler posts** (Social → Connections → Buffer and the weekly post planner, "Not enough job photos?"): when the week has fewer finished jobs with photos than posts planned, the Claude planner fills the gap with tips, seasonal checklists, questions answered, myth vs fact and shared reviews (quoted word for word; checked against reviews customers agreed to share), as text or a simple 1080×1350 image Nucleus draws in the business colour with its name and phone. They wait for approval, then go to the Buffer queue (text-only posts skip Instagram).
 - **Crew voice notes** (field job page): dictate with the phone's speech-to-text; the note is saved on the job (office sees it under "Notes from the job") and the AI drafts a customer update the crew checks before sending.
 
 ## Lead and customer profiles

@@ -1397,13 +1397,16 @@ export type BufferSettings = {
   channelIds?: string[]; // the ones Nucleus sends posts to
   weekly?: boolean; // Claude plans posts once a week
   perWeek?: number; // posts to plan each week (1–7)
+  filler?: boolean; // when there aren't enough job photos, fill the week with tip/checklist/review posts (default on)
   lastRunAt?: string; // ISO
   lastSummary?: string;
   connectedAt?: string;
 };
 
 export type SocialNetwork = "facebook" | "instagram" | "google" | "buffer";
-export type SocialPhoto = { source: "job" | "site"; id: string };
+/** A simple graphic Nucleus draws for a post (no photo needed): a tip, checklist, myth vs fact or a shared review. */
+export type PostCard = { layout: "tip" | "checklist" | "myth" | "quote" | "note"; kicker?: string; headline: string; lines?: string[]; byline?: string };
+export type SocialPhoto = { source: "job" | "site"; id: string } | { source: "card"; id: string; card: PostCard };
 export type PostMetrics = { views?: number | null; reach?: number | null; likes?: number | null; comments?: number | null; shares?: number | null; saves?: number | null; clicks?: number | null; at: string };
 export type SocialResult = { id?: string; url?: string; error?: string; at?: string; scheduled?: boolean; note?: string };
 

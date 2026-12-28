@@ -91,7 +91,7 @@ export default async function PostsPage({ params, searchParams }: { params: Prom
                 <Link href={`/b/${b.slug}/social/posts/${p.id}`} className="flex items-center gap-3 py-2.5 hover:bg-bg">
                   {p.photos[0] ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={thumbUrl(p.photos[0], p.jobId ? portalOf.get(p.jobId) : null)} alt="" className="h-14 w-14 shrink-0 rounded-lg object-cover" />
+                    <img src={thumbUrl(p.photos[0], p.jobId ? portalOf.get(p.jobId) : null, p.token)} alt="" className="h-14 w-14 shrink-0 rounded-lg object-cover" />
                   ) : <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-bg text-xs text-muted">Text</span>}
                   <span className="min-w-0 flex-1">
                     <span className="line-clamp-2 text-sm">{p.caption || <em className="text-muted">No caption yet</em>}</span>

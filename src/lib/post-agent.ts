@@ -3,7 +3,8 @@ import { and, desc, eq, gte, isNotNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import type { Business, BufferSettings } from "@/db/schema";
 import { BufferError, bufferChannels, bufferKey, bufferMcpUrl, bufferSettings, serviceLabel } from "@/lib/buffer";
-import { draftJobPost, jobMaterial, postIdeas } from "@/lib/social-posts";
+import { draftFillerPost, draftJobPost, jobMaterial, postIdeas } from "@/lib/social-posts";
+import { CARD_LAYOUTS, cleanCard } from "@/lib/post-card";
 import { publicSite } from "@/lib/site-defaults";
 import { notify } from "@/lib/alerts";
 
@@ -66,10 +67,16 @@ export function plannerSystem(b: Business, s: BufferSettings, perWeek: number) {
     `Buffer organization: ${s.organizationName ?? "the connected one"} (organizationId ${s.organizationId}). Channels posts go to: ${channels}. Use only this organization.`,
     `Plan ${perWeek} posts in total for the coming week:`,
     "1. Job posts first. For each finished job listed in the facts that would make a good post, call draft_job_post with its job id and a caption. Use only jobs from the list. Real before/after work is the best content a trade business has.",
-    "2. Fill the remaining slots with short-video ideas the crew can film on a job site with a phone in under 15 minutes. Search the web once or twice for formats trending this week on TikTok and Instagram Reels for trades and home services, and adapt a format (a hook, a reveal, a satisfying process shot, a myth vs fact, a day-in-the-life), never copy someone's video. Save each with Buffer's create_idea: title = the hook; text = the shot list (numbered shots), on-screen text, the caption with hashtags, and a note on sound (pick from Instagram's library in Buffer; don't use copyrighted music outside it). Set services to the channels' platforms.",
+    ...(s.filler !== false
+      ? [
+          "2. Not enough job posts to fill the week? Fill the remaining slots with draft_filler_post, so the page never goes quiet. Useful, evergreen posts a homeowner would save or share: a practical tip, a seasonal checklist for this time of year where they live, a common question answered, myth vs fact, how to choose or prepare for this kind of work, a service the business offers, or a shared review (only from the reviews listed, quoted word for word, first name only). Vary the kinds across the week and don't repeat recent topics. Most should have a simple drawn image (card); a plain text post is fine now and then (it skips Instagram). Card text is short: a headline under 70 characters and up to 4 lines under 60 characters each, no emoji, no hashtags. Never state prices, guarantees, licences, awards, years in business or numbers you weren't given.",
+          "3. Then save one or two short-video ideas the crew can film on a job site with a phone in under 15 minutes.",
+        ]
+      : ["2. Fill the remaining slots with short-video ideas the crew can film on a job site with a phone in under 15 minutes."]),
+    "For video ideas: search the web once or twice for formats trending this week on TikTok and Instagram Reels for trades and home services, and adapt a format (a hook, a reveal, a satisfying process shot, a myth vs fact, a day-in-the-life), never copy someone's video. Save each with Buffer's create_idea: title = the hook; text = the shot list (numbered shots), on-screen text, the caption with hashtags, and a note on sound (pick from Instagram's library in Buffer; don't use copyrighted music outside it). Set services to the channels' platforms.",
     "Before planning, call list_posts for the last 30 days of sent posts (with metrics if allowed) and list_ideas, so you don't repeat a topic and you lean towards what did well. If a Buffer tool fails, carry on without it.",
     "Captions: 2 to 4 short sentences in a warm, confident, plain-spoken voice, a one-line call to action (message us or call for a free quote), then 3 to 6 hashtags on the last line. Never invent facts: no prices, customer names, street addresses, timelines, awards or claims not in the facts. Don't name customers. One or two emoji at most. If a video idea would use AI-made footage, say it must be labelled as AI-generated.",
-    "Never schedule or publish anything: you can only draft job posts and save ideas.",
+    "Never schedule or publish anything: you can only draft posts (they wait for the owner's approval) and save ideas.",
     "When done, reply with a short summary for the owner (3 to 6 lines, plain text): what you drafted, what to film, and one tip from what performed well, if you saw any numbers.",
   ].join("\n");
 }
@@ -103,6 +110,38 @@ const DRAFT_TOOL: Anthropic.Beta.BetaTool = {
       caption: { type: "string", description: "The full caption: sentences, call to action, hashtags on the last line." },
     },
     required: ["job_id", "caption"],
+    additionalProperties: false,
+  },
+};
+
+const FILLER_TOOL: Anthropic.Beta.BetaTool = {
+  name: "draft_filler_post",
+  description: "Draft a post that needs no job photos (a tip, checklist, question answered, myth vs fact, service, or a shared review), optionally with a simple image Nucleus draws in the business's colour. Saved for the owner to approve. Returns the draft's id, or why it couldn't be made.",
+  strict: true,
+  input_schema: {
+    type: "object",
+    properties: {
+      caption: { type: "string", description: "The full caption: 2 to 4 short sentences, a one-line call to action, hashtags on the last line." },
+      image: {
+        anyOf: [
+          { type: "null" },
+          {
+            type: "object",
+            properties: {
+              layout: { type: "string", enum: CARD_LAYOUTS, description: "tip, checklist (lines are the items), myth (line 1 the myth, line 2 the fact), quote (headline is the review's exact words, byline the first name), note (anything else)." },
+              kicker: { type: "string", description: "2 to 4 words above the headline, e.g. \"Fall prep\". Empty for the default." },
+              headline: { type: "string", description: "Under 70 characters." },
+              lines: { type: "array", items: { type: "string" }, description: "Up to 4 lines, each under 60 characters." },
+              byline: { type: "string", description: "For a quote: the customer's first name. Otherwise empty." },
+            },
+            required: ["layout", "kicker", "headline", "lines", "byline"],
+            additionalProperties: false,
+          },
+        ],
+        description: "The drawn image, or null for a text-only post.",
+      },
+    },
+    required: ["caption", "image"],
     additionalProperties: false,
   },
 };
@@ -145,6 +184,7 @@ export async function planWeek(b: Business, opts: { userId?: string | null; now?
           },
           { type: "web_search_20260318", name: "web_search", max_uses: 3 },
           DRAFT_TOOL,
+          ...(s.filler !== false ? [FILLER_TOOL] : []),
         ],
         messages,
       });
@@ -169,6 +209,25 @@ export async function planWeek(b: Business, opts: { userId?: string | null; now?
           const caption = typeof input?.caption === "string" ? input.caption.replace(/\r\n/g, "\n").trim().slice(0, 2200) : "";
           let content: string;
           let isError = false;
+          if (block.name === FILLER_TOOL.name) {
+            const f = block.input as { caption?: unknown; image?: { layout?: string; kicker?: string; headline?: string; lines?: string[]; byline?: string } | null };
+            const cap = typeof f?.caption === "string" ? f.caption.replace(/\r\n/g, "\n").trim().slice(0, 2200) : "";
+            const card = f?.image ? cleanCard(f.image as never) : null;
+            // A review card must quote a review the customer agreed to share, word for word.
+            const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+            const realQuote = card?.layout !== "quote" || c.reviews.some((r) => norm(r.comment ?? "").includes(norm(card.headline)));
+            if (!cap) { content = "Write a caption."; isError = true; }
+            else if (f?.image && !card) { content = "The image needs a headline (or pass null for a text-only post)."; isError = true; }
+            else if (!realQuote) { content = "A quote card must use the exact words of one of the shared reviews listed. Use another kind of post."; isError = true; }
+            else if (drafts >= perWeek) { content = `That's the ${perWeek} posts for this week; don't draft more.`; isError = true; }
+            else {
+              const p = await draftFillerPost(b, { caption: cap, card, userId: opts.userId ?? null });
+              drafts++;
+              content = `Drafted (post ${p.id}${card ? ", with a drawn image" : ", text only"}). The owner approves it in Nucleus.`;
+            }
+            results.push({ type: "tool_result", tool_use_id: block.id, content, ...(isError ? { is_error: true } : {}) });
+            continue;
+          }
           if (block.name !== DRAFT_TOOL.name) {
             content = "Unknown tool.";
             isError = true;
