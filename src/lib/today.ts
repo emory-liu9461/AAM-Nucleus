@@ -3,6 +3,7 @@ import { db, schema } from "@/db";
 import type { Business } from "@/db/schema";
 import { businessTz, localDay } from "./calendar";
 import { moneyExact } from "./format";
+import { invoicePaidSql } from "./job-paid";
 import { unansweredLeads, waitText } from "./speed";
 
 /*
@@ -43,7 +44,7 @@ export async function todayQueue(b: Business): Promise<TodayItem[]> {
     db.select({ id: jobs.id, name: jobs.name }).from(jobs).where(and(eq(jobs.businessId, b.id), eq(jobs.status, "scheduled"), isNull(jobs.checklistApprovedAt))).orderBy(jobs.createdAt).limit(10),
     db.select({ id: jobs.id, name: jobs.name }).from(jobs).where(and(eq(jobs.businessId, b.id), eq(jobs.status, "scheduled"), isNotNull(jobs.checklistApprovedAt), isNull(jobs.scheduleSentAt))).limit(10),
     db.select({ id: jobs.id, name: jobs.name, reply: jobs.scheduleReply }).from(jobs).where(and(eq(jobs.businessId, b.id), eq(jobs.status, "scheduled"), isNotNull(jobs.scheduleReply), isNull(jobs.scheduleConfirmedAt))).limit(10),
-    db.select({ id: invoices.id, number: invoices.number, amount: invoices.amount, dueAt: invoices.dueAt, name }).from(invoices).innerJoin(schema.contacts, eq(schema.contacts.id, invoices.contactId))
+    db.select({ id: invoices.id, number: invoices.number, amount: invoices.amount, paid: invoicePaidSql, dueAt: invoices.dueAt, name }).from(invoices).innerJoin(schema.contacts, eq(schema.contacts.id, invoices.contactId))
       .where(and(eq(invoices.businessId, b.id), sql`${invoices.status} in ('sent','partial')`, sql`${invoices.dueAt} < ${today}`)).orderBy(invoices.dueAt).limit(10),
     db.select({ id: socialPosts.id, caption: socialPosts.caption }).from(socialPosts).where(and(eq(socialPosts.businessId, b.id), eq(socialPosts.status, "draft"), isNotNull(socialPosts.origin))).limit(5),
     db.select({ id: changeOrders.id, title: changeOrders.title, jobId: changeOrders.jobId }).from(changeOrders).where(and(eq(changeOrders.businessId, b.id), eq(changeOrders.status, "proposed"))).limit(10),
@@ -64,7 +65,7 @@ export async function todayQueue(b: Business): Promise<TodayItem[]> {
   for (const j of changeAsked) out.push({ key: `chg:${j.id}`, group: "schedule", title: `Customer asked to change the dates: ${j.name}`, detail: j.reply ? `"${j.reply.slice(0, 90)}"` : undefined, href: `${base}/jobs/${j.id}#customer-schedule`, action: "Reschedule", urgent: true });
   for (const w of weather) out.push({ key: `rain:${w.id}`, group: "watch", title: `Weather warning: ${w.name}`, detail: w.alert ?? undefined, href: `${base}/jobs/${w.id}#weather`, action: "Check", urgent: true });
   for (const c of cos) out.push({ key: `co:${c.id}`, group: "approve", title: `Change order proposed: ${c.title}`, href: `${base}/jobs/${c.jobId}#change-orders`, action: "Review" });
-  for (const i of overdue) out.push({ key: `inv:${i.id}`, group: "money", title: `Overdue: ${i.number} (${i.name})`, detail: `${moneyExact(i.amount)} · due ${i.dueAt}`, href: `${base}/invoices?view=overdue`, action: "Remind" });
+  for (const i of overdue) out.push({ key: `inv:${i.id}`, group: "money", title: `Overdue: ${i.number} (${i.name})`, detail: `${moneyExact(i.amount - i.paid)} · due ${i.dueAt}`, href: `${base}/invoices?view=overdue`, action: "Remind" });
   for (const p of posts) out.push({ key: `post:${p.id}`, group: "approve", title: "Post ready to approve", detail: p.caption.slice(0, 90), href: `${base}/go/post/${p.id}`, action: "Approve and publish" });
   const pc = prospectCounts[0];
   if (pc?.fresh) out.push({ key: "prospects", group: "sell", title: `${pc.fresh} prospect${pc.fresh === 1 ? "" : "s"} to call or email today`, href: `${base}/social/prospects?view=call`, action: "Start calling" });
