@@ -5,7 +5,7 @@ import { requireBusinessPage } from "@/lib/session";
 import { businessTz, localDay } from "@/lib/calendar";
 import { publicSite } from "@/lib/site-defaults";
 import { callHoursNow, outreachSettings, placesConfigured, prospectsFor } from "@/lib/prospects";
-import { buildProspectsNow, convertProspect, markProspectEmailed, redraftProspectEmail, saveOutreachSettings, saveProspectEmail, setProspectStatus } from "@/app/prospect-actions";
+import { buildProspectsNow, callOutcome, convertProspect, markProspectEmailed, redraftProspectEmail, saveOutreachSettings, saveProspectEmail, setProspectStatus } from "@/app/prospect-actions";
 import type { Prospect } from "@/db/schema";
 
 const STATUS: [Prospect["status"], string][] = [
@@ -14,10 +14,10 @@ const STATUS: [Prospect["status"], string][] = [
 ];
 const statusLabel = (s: string) => (s === "converted" ? "Added to Contacts" : STATUS.find(([k]) => k === s)?.[1] ?? s);
 
-export default async function ProspectsPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ view?: string }> }) {
-  const [{ slug }, { view: v }] = await Promise.all([params, searchParams]);
+export default async function ProspectsPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ view?: string; skip?: string }> }) {
+  const [{ slug }, { view: v, skip }] = await Promise.all([params, searchParams]);
   const { business: b } = await requireBusinessPage(slug, "manage_business");
-  const view = v === "follow_up" || v === "all" ? v : "today";
+  const view = v === "follow_up" || v === "all" || v === "call" ? v : "today";
   const s = outreachSettings(b);
   const tz = businessTz(b);
   const list = await prospectsFor(b, view);
@@ -61,16 +61,49 @@ export default async function ProspectsPage({ params, searchParams }: { params: 
       </details>
 
       <nav className="flex gap-2 text-sm" data-prospect-tabs>
-        {([["today", "Today's list"], ["follow_up", "Follow-ups due"], ["all", "All"]] as const).map(([k, l]) => (
+        {([["call", "📞 Call mode"], ["today", "Today's list"], ["follow_up", "Follow-ups due"], ["all", "All"]] as const).map(([k, l]) => (
           <Link key={k} href={`${base}?view=${k}`} className={`rounded-full px-3 py-1 ${view === k ? "bg-accent text-white" : "border border-line"}`}>{l}</Link>
         ))}
         <span className={`ml-auto self-center text-xs ${hours.ok ? "text-good" : "text-muted"}`}>{hours.ok ? "📞 Good time to call" : `📞 Outside calling hours (${hours.text})`}</span>
       </nav>
 
-      {list.length === 0 && <p className="card text-sm text-muted">{view === "today" ? (s.enabled ? "Today's list is built each morning. Press \"Find prospects now\" to build it now." : "Turn on the daily list above, or press \"Find prospects now\".") : "Nothing here yet."}</p>}
+      {view === "call" && (() => {
+        const skipped = (skip ?? "").split(",").filter(Boolean);
+        const queue = list.filter((p) => !skipped.includes(p.id));
+        const p = queue[0];
+        if (!p) return <p className="card text-sm" data-call-done>{list.length ? "That's everyone you skipped left. " : "No calls left for today. "}<Link className="text-accent hover:underline" href={`${base}?view=call`}>Start over</Link></p>;
+        const tomorrow = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+        return (
+          <section className="card space-y-3" data-call-mode={p.id}>
+            <div className="flex items-baseline justify-between text-xs text-muted"><span>Call {list.length - queue.length + 1} of {list.length}</span><span>{p.status === "new" ? "First call" : statusLabel(p.status)}</span></div>
+            <div>
+              <div className="text-lg font-semibold">{p.name}</div>
+              <div className="text-sm text-muted">{p.kind} · {p.city}{p.website ? " · " : ""}{p.website && <a className="text-accent hover:underline" href={p.website} target="_blank" rel="noreferrer">website</a>}</div>
+            </div>
+            <a className="btn block py-3 text-center text-lg" href={`tel:${p.phone!.replace(/[^\d+]/g, "")}`} data-call-dial>📞 Call {p.phone}</a>
+            {!hours.ok && <p className="text-xs text-bad">Outside calling hours ({hours.text}): better to email, or call later.</p>}
+            <div className="rounded-lg bg-accent/5 p-3 text-sm" data-call-opener>{p.callOpener}</div>
+            {p.notes && <p className="whitespace-pre-line text-xs text-muted">{p.notes}</p>}
+            <form action={callOutcome.bind(null, b.slug, p.id)} className="space-y-2">
+              <input className="input w-full text-sm" name="note" placeholder="Note: who you spoke to, what they said" />
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <button className="btn-ghost py-2" name="status" value="no_answer">🔁 No answer</button>
+                <button className="btn py-2" name="status" value="interested">👍 Interested</button>
+                <button className="btn-ghost py-2" name="status" value="follow_up">📅 Follow up</button>
+                <button className="btn-ghost py-2" name="status" value="not_interested">👎 Not interested</button>
+                <button className="btn-ghost py-2 text-bad" name="status" value="do_not_contact">⛔ Do not contact</button>
+                <Link className="btn-ghost py-2 text-center" href={`${base}?view=call&skip=${[...skipped, p.id].join(",")}`}>Skip ›</Link>
+              </div>
+              <label className="flex items-center gap-2 text-xs text-muted">Follow up on <input className="input py-1 text-xs" type="date" name="followUpOn" min={tomorrow} /> (empty: in a week; no answer: in 2 days)</label>
+            </form>
+          </section>
+        );
+      })()}
+
+      {view !== "call" && list.length === 0 && <p className="card text-sm text-muted">{view === "today" ? (s.enabled ? "Today's list is built each morning. Press \"Find prospects now\" to build it now." : "Turn on the daily list above, or press \"Find prospects now\".") : "Nothing here yet."}</p>}
 
       <div className="space-y-3">
-        {list.map((p) => (
+        {view !== "call" && list.map((p) => (
           <section key={p.id} className="card space-y-2 text-sm" data-prospect={p.status}>
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>

@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { ReplyHelper } from "@/components/ReplyHelper";
+import { quickReplies } from "@/lib/reply-help";
+import { suggestReply } from "@/app/reply-actions";
 import { and, asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { blockConversationNumber, sendInboxReply, setConversationAi } from "@/app/actions";
@@ -101,7 +104,8 @@ export default async function InboxPage({ params, searchParams }: { params: Prom
             ) : (
               <textarea name="body" required rows={active.conv.channel === "email" ? 5 : 2} className="input" placeholder={active.conv.channel === "email" ? "Write your reply… (your signature is added automatically)" : "Type a message…"} />
             )}
-            <p className="text-xs text-muted">Replying yourself pauses the AI for this conversation.</p>
+            <ReplyHelper replies={quickReplies(b)} first={active.contact?.firstName ?? ""} business={b.name} suggest={suggestReply.bind(null, b.slug, active.conv.id)} />
+            <p className="text-xs text-muted">Replying yourself pauses the AI for this conversation. Saved replies: Inbox → Settings.</p>
           </ActionForm>
         </section>
       ) : (

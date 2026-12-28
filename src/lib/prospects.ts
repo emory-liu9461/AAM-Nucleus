@@ -257,9 +257,16 @@ export async function buildProspectListsAll(now = new Date()) {
 }
 
 /** Today's list first (best first), then follow-ups that are due, for the Prospects page. */
-export async function prospectsFor(b: Business, view: "today" | "follow_up" | "all") {
+export async function prospectsFor(b: Business, view: "today" | "follow_up" | "all" | "call") {
   const day = localDay(new Date(), businessTz(b));
   const base = eq(schema.prospects.businessId, b.id);
+  // Call mode: today's not-yet-called and the follow-ups that are due, with a phone number.
+  if (view === "call") return db.select().from(schema.prospects).where(and(base, sql`${schema.prospects.phone} is not null`, or(
+    and(eq(schema.prospects.listDay, day), eq(schema.prospects.status, "new")),
+    and(or(eq(schema.prospects.status, "follow_up"), eq(schema.prospects.status, "interested")), sql`coalesce(${schema.prospects.followUpOn}, '0000') <= ${day}`),
+    // Emailed 3+ days ago with no answer: a call is the follow-up.
+    and(eq(schema.prospects.status, "emailed"), sql`${schema.prospects.contactedAt} < now() - interval '3 days'`),
+  ))).orderBy(desc(schema.prospects.score)).limit(100) as Promise<Prospect[]>;
   const where = view === "today"
     ? and(base, eq(schema.prospects.listDay, day))
     : view === "follow_up"

@@ -20,6 +20,9 @@ function Status({ ok, label }: { ok: boolean; label: string }) {
   return <span className={`pill ${ok ? "bg-green-500/15 text-green-700 dark:text-green-300" : "bg-amber-500/15 text-amber-700 dark:text-amber-300"}`}>{ok ? "✓" : "!"} {label}</span>;
 }
 
+import { saveQuickReplies } from "@/app/reply-actions";
+import { quickReplies } from "@/lib/reply-help";
+
 export default async function InboxSettings({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const { business: b } = await requireBusinessPage(slug, "manage_business");
@@ -113,6 +116,16 @@ export default async function InboxSettings({ params }: { params: Promise<{ slug
           </ol>
           <p className="mt-2 text-xs text-muted">The same two addresses work for every business. Nucleus tells them apart by the number that was called or texted.</p>
         </details>
+      </section>
+
+      <section className="card space-y-3" id="quick-replies" data-quick-replies>
+        <div>
+          <div className="card-title mb-1">⚡ Saved replies</div>
+          <p className="text-sm text-muted">One tap from the reply box in Inbox. One per line as <code>Label | message</code>. <code>{"{first}"}</code> becomes the customer&apos;s first name, <code>{"{business}"}</code> your business name. Empty the box to go back to the standard ones.</p>
+        </div>
+        <ActionForm action={saveQuickReplies.bind(null, b.slug)} submit="Save replies" className="grid gap-2">
+          <textarea className="input font-mono text-xs" name="replies" rows={7} defaultValue={quickReplies(b).map((r) => `${r.label} | ${r.text}`).join("\n")} />
+        </ActionForm>
       </section>
 
       <section className="card space-y-3" id="tracking" data-tracking-numbers>

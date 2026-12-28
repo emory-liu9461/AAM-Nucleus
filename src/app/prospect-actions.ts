@@ -110,3 +110,32 @@ export async function markProspectEmailed(slug: string, id: string) {
   if (["new", "called"].includes(p.status)) await db.update(prospects).set({ status: "emailed", contactedAt: new Date(), updatedAt: new Date() }).where(eq(prospects.id, id));
   refresh(slug);
 }
+
+/** Call mode: what happened on this call, then the next prospect loads. */
+export async function callOutcome(slug: string, id: string, form: FormData) {
+  const status = String(form.get("status") ?? "");
+  const f = new FormData();
+  const note = String(form.get("note") ?? "").trim();
+  const map: Record<string, [string, string]> = {
+    no_answer: ["called", "No answer / left a message"],
+    interested: ["interested", "Interested"],
+    follow_up: ["follow_up", "Follow up"],
+    not_interested: ["not_interested", "Not interested"],
+    do_not_contact: ["do_not_contact", "Asked not to be contacted"],
+  };
+  const m = map[status];
+  if (!m) return;
+  f.set("status", m[0]);
+  f.set("note", [m[1], note].filter(Boolean).join(": "));
+  const days = status === "no_answer" ? 2 : status === "follow_up" ? 7 : status === "interested" ? 1 : 0;
+  const picked = String(form.get("followUpOn") ?? "");
+  const due = /^\d{4}-\d{2}-\d{2}$/.test(picked) ? picked : days ? new Date(Date.now() + days * 864e5).toISOString().slice(0, 10) : "";
+  // No answer: try again in two days (a follow-up), unless it's already been tried twice.
+  if (status === "no_answer") {
+    const { p } = await own(slug, id);
+    const tries = (p.notes ?? "").split("\n").filter((l) => l.includes("No answer")).length;
+    if (tries < 2) f.set("status", "follow_up");
+  }
+  if (due) f.set("followUpOn", due);
+  await setProspectStatus(slug, id, null, f);
+}
