@@ -21,7 +21,7 @@ import { SOCIAL_CHANNELS, normalizeSocialUrl } from "@/lib/social";
 import { removeAccount, syncBusinessSocial, upsertAccount, youtubeConfigured } from "@/lib/social-sync";
 import { findYouTubeChannel } from "@/lib/social-sync/youtube";
 import { saveStats } from "@/lib/social-sync/store";
-import { isValidTimezone } from "@/lib/availability";
+import { DEFAULT_BOOKING, isValidTimezone } from "@/lib/availability";
 import { cancelCrewInvites } from "@/lib/staff";
 import { syncJobDates } from "@/lib/jobs";
 import { sendStarted, sendVisitCancelled } from "@/lib/workflow";
@@ -535,7 +535,7 @@ export async function updateAssistantSettings(slug: string, _: { error?: string;
   if (end <= start) return { error: "End time must be after start time" };
   const days = form.getAll("days").map(Number).filter((d) => d >= 0 && d <= 6);
   if (!days.length) return { error: "Pick at least one day for appointments" };
-  const timezone = str(form, "timezone") ?? "America/Chicago";
+  const timezone = str(form, "timezone") ?? DEFAULT_BOOKING.timezone;
   if (!isValidTimezone(timezone)) return { error: "Unknown time zone" };
   const assistant: AssistantSettings = {
     enabled: form.get("enabled") === "on",
