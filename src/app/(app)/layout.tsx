@@ -10,6 +10,8 @@ import { ViewAsBanner } from "@/components/ViewAs";
 import { upcomingErase } from "@/lib/photo-archive";
 import { businessTz } from "@/lib/calendar";
 import Link from "next/link";
+import { CommandPalette } from "@/components/CommandPalette";
+import { searchEverything } from "@/app/search-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -52,6 +54,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <Sidebar businesses={businesses} user={user} unread={unread} chatUnread={chatUnread} fieldWaiting={fieldWaiting} previewing={Boolean(viewer)} />
         <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>
       </div>
+      {!isCrew(user) && <CommandPalette businesses={businesses.map((b) => ({ slug: b.slug, name: b.name }))} search={searchEverything} />}
     </>
   );
 }

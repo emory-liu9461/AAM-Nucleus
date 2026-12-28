@@ -10,6 +10,8 @@ import { addDays, atLocal, businessTz, fmtTime, fmtYmd, localDay, occurrences, w
 import { crewFor } from "@/lib/staff";
 import { Badge } from "@/components/Badge";
 import { WorkForm } from "@/components/WorkForm";
+import { DragCard, DropDay } from "@/components/ScheduleDrag";
+import { moveOnSchedule } from "@/app/drag-actions";
 
 const { scheduleEvents, jobs, staffMembers } = schema;
 
@@ -65,7 +67,7 @@ export default async function SchedulePage({ params, searchParams }: { params: P
             {fmtYmd(monday, { month: "short", day: "numeric" })} – {fmtYmd(dayKeys[6], { month: "short", day: "numeric", year: "numeric" })}
           </span>
         </div>
-        <Link className="text-sm text-accent hover:underline" href={`/b/${b.slug}/staff?${weekQ}`}>Crew schedule →</Link>
+        <span className="flex items-center gap-3"><span className="hidden text-xs text-muted md:inline">Drag a booking to another day to move it.</span><Link className="text-sm text-accent hover:underline" href={`/b/${b.slug}/staff?${weekQ}`}>Crew schedule →</Link></span>
       </div>
 
       <details className="card">
@@ -99,13 +101,13 @@ export default async function SchedulePage({ params, searchParams }: { params: P
         {dayKeys.map((d) => {
           const list = events.flatMap((e) => occurrences(e, tz).filter((o) => o.day === d).map((o) => ({ e, o })));
           return (
-            <div key={d} className={`card min-h-32 p-2 ${d === today ? "border-accent" : ""}`}>
+            <DropDay key={d} day={d} slug={b.slug} move={moveOnSchedule.bind(null, b.slug)} className={`card min-h-32 p-2 ${d === today ? "border-accent" : ""}`}>
               <div className="mb-2 text-xs font-semibold text-muted">{fmtYmd(d, { weekday: "short", month: "short", day: "numeric" })}</div>
               <div className="space-y-1.5">
                 {list.map(({ e, o }) => {
                   const crew = crews.get(e.id) ?? [];
                   return (
-                    <div key={e.id} className="group rounded-lg border border-line p-1.5 text-xs" style={{ borderLeft: `3px solid ${b.color}` }}>
+                    <DragCard key={e.id} id={e.id} day={d}><div className="group rounded-lg border border-line p-1.5 text-xs" style={{ borderLeft: `3px solid ${b.color}` }}>
                       <Link href={`/b/${b.slug}/staff?${weekQ}edit=${e.id}#edit`} className="font-medium hover:underline">{e.title}</Link>
                       {places.get(e.id) && (
                         <a className="mt-0.5 block break-words text-muted hover:text-ink hover:underline" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(places.get(e.id)!)}`} target="_blank" rel="noreferrer" title={`${places.get(e.id)} (open in Maps)`} data-event-place={e.id}>📍 {places.get(e.id)}</a>
@@ -131,11 +133,11 @@ export default async function SchedulePage({ params, searchParams }: { params: P
                           <button className="hidden text-muted hover:text-bad group-hover:inline" title="Remove (the crew get a cancellation)">×</button>
                         </form>
                       </div>
-                    </div>
+                    </div></DragCard>
                   );
                 })}
               </div>
-            </div>
+            </DropDay>
           );
         })}
       </div>

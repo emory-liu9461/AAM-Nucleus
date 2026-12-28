@@ -3,6 +3,8 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { createLead, matchPastCustomers, setLeadStage } from "@/app/actions";
 import { ActionForm } from "@/components/ActionForm";
+import { bulkLeads } from "@/app/bulk-actions";
+import { OpenHash } from "@/components/OpenHash";
 import { tidyJobNames } from "@/lib/names";
 import { requireBusinessPage } from "@/lib/session";
 import { messageFeed } from "@/lib/messages";
@@ -121,7 +123,8 @@ export default async function LeadsPage({ params, searchParams }: { params: Prom
         </section>
       )}
 
-      <details className="card">
+      <OpenHash />
+      <details className="card" id="new">
         <summary className="cursor-pointer text-sm font-semibold">+ New lead</summary>
         <form action={createLead.bind(null, b.slug)} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="field">First name<input className="input" name="firstName" required /></label>
@@ -150,23 +153,38 @@ export default async function LeadsPage({ params, searchParams }: { params: Prom
         ))}
       </div>
 
+      <ActionForm action={bulkLeads.bind(null, b.slug)} id="bulk-leads" submit="Apply to ticked leads" pendingText="Working…" className="card flex flex-wrap items-end gap-2 text-sm" buttonClassName="btn-ghost text-xs" data-bulk-leads>
+        <label className="field">With the ticked leads
+          <select name="op" className="input py-1 text-xs" defaultValue="follow_up">
+            <option value="follow_up">Send a follow-up</option>
+            <option value="stage:contacted">Mark contacted</option>
+            <option value="stage:lost">Mark lost</option>
+            <option value="stage:new">Back to new</option>
+          </select>
+        </label>
+        <label className="field min-w-64 flex-1">Follow-up message (<code>{"{first}"}</code> = their first name)
+          <input className="input py-1 text-xs" name="message" defaultValue={`Hi {first}, just checking in on your request with ${b.name}. Any questions, or a good time to talk?`} />
+        </label>
+      </ActionForm>
+
       <section className="card overflow-x-auto p-0">
         <table className="tbl">
           <thead>
-            <tr><th>Customer</th><th>Project</th><th>Source</th><th className="text-right">Value</th><th>Created</th><th>Stage</th></tr>
+            <tr><th className="w-6"><span className="sr-only">Pick</span></th><th>Customer</th><th>Project</th><th>Source</th><th className="text-right">Value</th><th>Created</th><th>Stage</th></tr>
           </thead>
           <tbody>
-            {rows.length === 0 && <tr><td colSpan={6} className="py-8 text-center text-muted">No leads here.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={7} className="py-8 text-center text-muted">No leads here.</td></tr>}
             {groups.map(([title, list]) => [
               title && (
                 <tr key={title}>
-                  <td colSpan={6} className={`bg-bg text-xs font-semibold uppercase tracking-wide ${title.includes("not") && list.length ? "text-accent" : "text-muted"}`}>
+                  <td colSpan={7} className={`bg-bg text-xs font-semibold uppercase tracking-wide ${title.includes("not") && list.length ? "text-accent" : "text-muted"}`}>
                     {title} · {list.length}{title.includes("not") && list.length ? " (texts, emails, forms or calls waiting for your reply)" : ""}
                   </td>
                 </tr>
               ),
               ...list.map(({ lead, first, last, phone, addedBy }) => (
               <tr key={lead.id}>
+                <td><input type="checkbox" name="ids" value={lead.id} form="bulk-leads" aria-label="Pick this lead" data-bulk-pick /></td>
                 <td><Link href={`/b/${b.slug}/leads/${lead.id}`} className="font-medium hover:text-accent hover:underline">{isOpen(lead.stage) && waitingContacts.has(lead.contactId) && <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-accent align-middle" title="Not replied yet" />}{first} {last}</Link>{lead.isTest && <span className="ml-1.5 rounded bg-warn/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-warn" title="Test customer: left out of your numbers" data-test-chip>Test</span>}{lead.reopenedAt && isOpen(lead.stage) && <span className="ml-1.5 rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-accent" title={`Brought back ${fmtDate(lead.reopenedAt)}`}>Reopened</span>}{lead.intake?.frequency && lead.intake.frequency !== "One time" && <span className="ml-1.5 rounded bg-good/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-good" title="Asked for recurring service on the website form" data-frequency-chip>🔁 {lead.intake.frequency}</span>}{dupOf.has(lead.id) && <Link href={`/b/${b.slug}/leads/${lead.id}`} className="ml-1.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-600 dark:text-amber-400" title={`Same customer as ${dupOf.get(lead.id)!.map((d) => d.number ?? d.title).join(", ")}: merge if it's the same job`} data-dup-chip>Possible duplicate</Link>}{jobsToSplit(lead) && <Link href={`/b/${b.slug}/leads/${lead.id}`} className="ml-1.5 rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-accent" title={jobsToSplit(lead)!.join(" · ")} data-split-chip>{jobsToSplit(lead)!.length} jobs?</Link>}<div className="text-xs text-muted">{phone}</div></td>
                 <td>
                   {lead.number && <span className="mr-1.5 rounded bg-bg px-1.5 font-mono text-xs font-semibold">{lead.number}</span>}{lead.title}

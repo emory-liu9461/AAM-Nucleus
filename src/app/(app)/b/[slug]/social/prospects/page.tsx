@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/ActionForm";
 import { ProspectSend } from "@/components/ProspectSend";
+import { bulkProspects } from "@/app/bulk-actions";
 import { requireBusinessPage } from "@/lib/session";
 import { businessTz, localDay } from "@/lib/calendar";
 import { publicSite } from "@/lib/site-defaults";
@@ -102,12 +103,18 @@ export default async function ProspectsPage({ params, searchParams }: { params: 
 
       {view !== "call" && list.length === 0 && <p className="card text-sm text-muted">{view === "today" ? (s.enabled ? "Today's list is built each morning. Press \"Find prospects now\" to build it now." : "Turn on the daily list above, or press \"Find prospects now\".") : "Nothing here yet."}</p>}
 
+      {view !== "call" && list.length > 1 && (
+        <ActionForm action={bulkProspects.bind(null, b.slug)} id="bulk-prospects" submit="Apply to ticked" className="flex flex-wrap items-center gap-2 text-sm" buttonClassName="btn-ghost text-xs">
+          <span className="text-xs text-muted">Ticked prospects:</span>
+          <select name="status" className="input w-auto py-1 text-xs" defaultValue="not_interested">{STATUS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        </ActionForm>
+      )}
       <div className="space-y-3">
         {view !== "call" && list.map((p) => (
           <section key={p.id} className="card space-y-2 text-sm" data-prospect={p.status}>
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <div className="font-semibold">{p.name}</div>
+                <div className="font-semibold"><input type="checkbox" name="ids" value={p.id} form="bulk-prospects" className="mr-2" aria-label="Pick" />{p.name}</div>
                 <div className="text-xs text-muted">{p.kind}{p.category ? ` · ${p.category}` : ""} · {p.city}{p.rating ? ` · ★ ${p.rating} (${p.reviews})` : ""}{p.listDay !== localDay(new Date(), tz) ? ` · listed ${p.listDay}` : ""}</div>
               </div>
               <span className="rounded-full border border-line px-2 py-0.5 text-xs">{statusLabel(p.status)}</span>

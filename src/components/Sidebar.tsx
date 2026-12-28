@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SearchButton } from "./SearchButton";
 import type { Business, User } from "@/db/schema";
 import { logout } from "@/app/auth-actions";
 import { can, isCrew } from "@/lib/session";
@@ -61,6 +62,7 @@ export function Sidebar({ businesses, user, unread = 0, chatUnread = 0, fieldWai
       <Link href={financials ? "/" : businesses[0] ? linkFor(businesses[0]) : "/account"} className="px-2" aria-label="Nucleus home">
         <Logo className="h-9" />
       </Link>
+      {!isCrew(user) && <SearchButton />}
       <nav className="flex flex-col gap-0.5">
         {financials && businesses.length > 1 && (
           <NavLink href="/" exact>

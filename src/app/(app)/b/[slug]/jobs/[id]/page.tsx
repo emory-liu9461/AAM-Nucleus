@@ -31,6 +31,7 @@ import { daysText, quoteDays } from "@/lib/quote-math";
 import { markScheduleConfirmed, saveJobPrefs, sendScheduleToCustomer, startOnPreferred } from "@/app/schedule-actions";
 import { changeOrdersForJob } from "@/lib/change-orders";
 import { JobSetup } from "@/components/JobSetup";
+import { lastChannel } from "@/lib/today";
 import { JobCloseout } from "@/components/JobCloseout";
 import { deleteJob } from "@/app/closeout-actions";
 import { jobPaidTotal } from "@/lib/job-remove";
@@ -165,7 +166,9 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
   const prep = jobPrepGuide(b, job, leadRow);
   const prepIdeas = prepSuggestions(b, job, leadRow);
   const scheduleMsg = plan && job.status === "scheduled" && !job.scheduleConfirmedAt ? await scheduleConfirmText(b, job.id, plan) : "";
-  const wantsEmail = /mail/i.test(prefers ?? "");
+  // The way they asked to be reached, else the way they last heard from us, else a text.
+  const last = await lastChannel(c.id);
+  const wantsEmail = prefers ? /mail/i.test(prefers) : last === "email";
   const sendBy: "sms" | "email" | null = wantsEmail && c.email ? "email" : canText ? "sms" : c.email ? "email" : null;
   // Sending the schedule to the customer: up top and highlighted while it's the next step, in the plan once confirmed.
   const scheduleBox = (

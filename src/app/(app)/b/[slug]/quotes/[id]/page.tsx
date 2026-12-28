@@ -1,3 +1,4 @@
+import { lastChannel } from "@/lib/today";
 import Link from "next/link";
 import { quoteReward, rewardText } from "@/lib/referrals";
 import { headers } from "next/headers";
@@ -52,6 +53,7 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
   const hasScope = Boolean(q.scope?.trim());
   // No scope yet: start the box with a suggestion (specific labour lines, else the trade's scope steps) to check and save.
   const suggested = !hasScope && editable ? suggestedScope(b, q.items) : "";
+  const lastSent = await lastChannel(c.id); // tick the way they last heard from us (both when we never have)
   const name = `${c.firstName} ${c.lastName}`.trim();
   const billIds = (q.paymentPlan?.stages ?? []).map((x) => x.invoiceId).filter((x): x is string => Boolean(x));
   const billed = new Map((billIds.length ? await db.select({ id: schema.invoices.id, number: schema.invoices.number, status: schema.invoices.status }).from(schema.invoices).where(inArray(schema.invoices.id, billIds)) : []).map((x) => [x.id, x]));
@@ -242,8 +244,8 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
                 <ActionForm action={sendQuote.bind(null, b.slug, q.id)} submit={q.status === "sent" ? "Send again" : "Send to customer"} pendingText="Sending…" className="flex flex-wrap items-center gap-4"
                   confirm={`${q.status === "sent" ? "Send again" : "Send"} quote ${q.number} for ${moneyExact(q.total)} to ${name || "the customer"}?`}>
                   <AskName contact={c} />
-                  <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" name="sms" defaultChecked={Boolean(c.phone)} /> Text {c.phone ?? ""}</label>
-                  <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" name="email" defaultChecked={Boolean(c.email)} /> Email {c.email ?? ""}</label>
+                  <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" name="sms" defaultChecked={Boolean(c.phone) && lastSent !== "email"} /> Text {c.phone ?? ""}</label>
+                  <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" name="email" defaultChecked={Boolean(c.email) && lastSent !== "sms"} /> Email {c.email ?? ""}</label>
                 </ActionForm>
                 <div className="max-w-xl"><CopyField value={link} /></div>
               </>
