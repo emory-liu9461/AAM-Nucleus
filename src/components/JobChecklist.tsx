@@ -100,7 +100,7 @@ export function JobChecklist({
   perPerson = new Map(),
   replies,
   slug,
-  tz = "America/Chicago",
+  tz = "America/Toronto",
   reviewer = false,
   locked = false,
   planning = false,

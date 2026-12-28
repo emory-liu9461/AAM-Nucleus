@@ -9,6 +9,7 @@ import { emailSettings, postmarkConfigured, postmarkSend } from "./email";
 import { phoneSettings } from "./sms";
 import { sendTwilioSms, twilioConfigured } from "./twilio";
 import { moneyExact } from "./format";
+import { invoicePaidSql } from "./job-paid";
 import { geocode } from "./maps";
 import { apiBase } from "./test-hooks";
 
@@ -32,10 +33,10 @@ export async function morningBrief(b: Business) {
     return `${fmtTime(start, tz)}–${fmtTime(end, tz)} ${e.title}${names.length ? ` (${names.join(", ")})` : e.type === "job_work" ? " (no crew yet)" : ""}`;
   });
   const queue = await todayQueue(b);
-  const overdue = await db.select({ n: sql<number>`count(*)::int`, due: sql<number>`coalesce(sum(${schema.invoices.amount}),0)::int` }).from(schema.invoices)
+  const overdue = await db.select({ n: sql<number>`count(*)::int`, due: sql<number>`coalesce(sum(${schema.invoices.amount} - ${invoicePaidSql}),0)::int` }).from(schema.invoices)
     .where(and(eq(schema.invoices.businessId, b.id), inArray(schema.invoices.status, ["sent", "partial"] as never), lt(schema.invoices.dueAt, today)));
   const o = overdue[0] ?? { n: 0, due: 0 };
-  const weather = await db.select({ name: schema.jobs.name, alert: schema.jobs.weatherAlert }).from(schema.jobs).where(and(eq(schema.jobs.businessId, b.id), sql`${schema.jobs.weatherAlert} is not null`));
+  const weather = await db.select({ name: schema.jobs.name, alert: schema.jobs.weatherAlert }).from(schema.jobs).where(and(eq(schema.jobs.businessId, b.id), inArray(schema.jobs.status, ["scheduled", "in_progress"] as never), sql`${schema.jobs.weatherAlert} is not null`));
   const groups: Record<string, string> = { reply: "Reply", approve: "Approve", schedule: "Schedule", money: "Money", sell: "Sell", watch: "Watch" };
   const lines = [
     `Good morning! ${b.name} for ${new Date(`${today}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long", month: "short", day: "numeric" })}.`,
@@ -72,7 +73,8 @@ export async function sendMorningBriefs(opts: { force?: string } = {}) {
       const fromNum = phoneSettings(b).number;
       if (fs.brief?.sms && s.phones.length && fromNum && twilioConfigured())
         for (const to of s.phones) await sendTwilioSms(fromNum, to, `${brief.sms}${link ? ` ${link}` : ""}`, { automated: true }).then(() => sent++).catch((err) => console.error("brief text", err));
-      await db.update(schema.businesses).set({ flowSettings: { ...fs, brief: { ...fs.brief, lastSent: today } } }).where(eq(schema.businesses.id, b.id));
+      // Nobody got it: leave today open so the next run tries again.
+      if (sent) await db.update(schema.businesses).set({ flowSettings: { ...fs, brief: { ...fs.brief, lastSent: today } } }).where(eq(schema.businesses.id, b.id));
       out[b.slug] = `sent ${sent}`;
     } catch (err) {
       out[b.slug] = `error: ${err instanceof Error ? err.message : String(err)}`;

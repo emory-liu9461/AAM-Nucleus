@@ -543,6 +543,8 @@ npm run dev                   # http://localhost:3000
 
 The seed creates demo logins that all use the password `demo-password`: `owner@example.com`, `manager@example.com`, and `staff@example.com` (Business One only).
 
+`npm test` runs the tests in `tests/` (invoices, quotes, the morning brief and the migrations). It makes its own empty database on the same local Postgres and drops it afterwards, so your data isn't touched. GitHub runs these on every push, along with an empty-database setup and the build and type check of both apps (`.github/workflows/checks.yml`).
+
 `npm run db:seed -- --reset` wipes all data, including users, and re-seeds. Before entering real data, run the reset and then delete the demo businesses (or don't seed at all).
 
 ## Stack
