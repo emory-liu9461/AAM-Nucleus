@@ -1,0 +1,76 @@
+name: Checks
+
+on: push
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces a run that's still going.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and type check (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Nucleus
+            dir: .
+          - name: websites
+            dir: site
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ${{ matrix.dir }}/package-lock.json
+      - run: npm ci
+      - name: Type check
+        run: npm run lint
+      - name: Build
+        run: npm run build
+
+  database:
+    name: Empty database and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: nucleus
+          POSTGRES_PASSWORD: nucleus
+          POSTGRES_DB: nucleus
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U nucleus" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://nucleus:nucleus@localhost:5432/nucleus
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Set up an empty database
+        run: npm run db:migrate
+      # Runs even if the step above failed: drizzle-kit hides the reason, and the tests print it.
+      - name: Tests (invoices, quotes, morning brief)
+        if: ${{ !cancelled() }}
+        run: npm test
