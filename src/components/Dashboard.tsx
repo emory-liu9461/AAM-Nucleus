@@ -1,4 +1,5 @@
 import { LeadGenScorecard } from "@/components/LeadGenScorecard";
+import { TodayQueue } from "@/components/TodayQueue";
 import Link from "next/link";
 import type { Business } from "@/db/schema";
 import { money, pct, label, fmtDateTime } from "@/lib/format";
@@ -37,6 +38,8 @@ export async function Dashboard({ title, subtitle, list, range }: { title: strin
         </div>
         <RangePicker value={r.key} />
       </header>
+
+      <TodayQueue list={list} />
 
       {/* The four numbers that matter most; the rest one tap away. */}
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">

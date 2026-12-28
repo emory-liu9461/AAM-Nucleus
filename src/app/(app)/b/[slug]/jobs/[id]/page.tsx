@@ -264,7 +264,7 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
       )}
       {job.status === "scheduled" && job.checklistApprovedAt && !job.scheduleConfirmedAt && scheduleBox}
       {closeFig && job.closeout && <JobCloseout slug={b.slug} job={job} f={closeFig} tz={businessTz(b)} invoiceNumber={closeInv} />}
-      {job.status === "scheduled" && <JobSetup steps={setupSteps(job, { crew: setupCrew, tasks: gaps.filled ? gaps.total : 0 }, `/b/${b.slug}/jobs/${job.id}`)} />}
+      {job.status === "scheduled" && <JobSetup steps={setupSteps(job, { crew: setupCrew, tasks: gaps.filled ? gaps.total : 0 }, `/b/${b.slug}/jobs/${job.id}`)} quick={`/b/${b.slug}/go/job/${job.id}`} />}
 
       <details className="card text-sm" id="prep-guide" data-job-prep>
         <summary className="cursor-pointer">

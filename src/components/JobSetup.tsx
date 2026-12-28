@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { SetupStep } from "@/lib/job-setup";
 
 /** The manager's steps after the customer accepts the quote, as a progress bar with the next step. */
-export function JobSetup({ steps, compact = false }: { steps: SetupStep[]; compact?: boolean }) {
+export function JobSetup({ steps, compact = false, quick }: { steps: SetupStep[]; compact?: boolean; quick?: string }) {
   const next = steps.findIndex((s) => !s.done);
   const current = next === -1 ? steps.length - 1 : next;
   const step = steps[current];
@@ -38,6 +38,7 @@ export function JobSetup({ steps, compact = false }: { steps: SetupStep[]; compa
         <span className={`font-semibold ${ready ? "text-good" : "text-accent"}`}>{ready ? "✓ Ready to start" : `Next: ${step.title}`}</span>
         <span className="min-w-0 flex-1 text-muted">{step.hint}</span>
         {!ready && <a href={step.href} className="btn-ghost text-xs">Go →</a>}
+        {quick && (step.key === "approve" || (step.key === "confirm" && !step.hint.startsWith("The schedule was sent"))) && <a href={quick} className="btn text-xs" data-setup-quick>✅ Approve and send in one go</a>}
       </div>
     </section>
   );

@@ -4,11 +4,12 @@ import { useActionState, useState } from "react";
 import { login, setupOwner } from "../auth-actions";
 import { keepValuesOnSubmit } from "@/components/useKeepValues";
 
-export function LoginForm() {
+export function LoginForm({ next }: { next?: string })  {
   const [state, action, pending] = useActionState(login, null);
   const [show, setShow] = useState(false);
   return (
     <form onSubmit={keepValuesOnSubmit(action)} className="space-y-4">
+      {next && <input type="hidden" name="next" value={next} />}
       <label className="field">
         Email
         <input className="input" type="email" name="email" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus required />

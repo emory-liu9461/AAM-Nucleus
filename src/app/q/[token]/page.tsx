@@ -44,6 +44,10 @@ export default async function CustomerQuote({ params, searchParams }: { params: 
   const open = q.status === "sent" && !expired;
   const s = quoteSettings(b);
   const [firstPay] = paymentSchedule(q.total, q.paymentPlan ?? s.paymentPlan);
+  // The deposit is invoiced as soon as they accept: they can pay it straight from here.
+  const [depositInv] = q.status === "accepted" && firstPay?.invoiceId
+    ? await db.select({ payToken: schema.invoices.payToken, status: schema.invoices.status }).from(schema.invoices).where(eq(schema.invoices.id, firstPay.invoiceId))
+    : [];
   const logo = logoUrl(b);
   // Change orders on the job (sent or decided), with the project's revised total.
   const cos = q.jobId ? (await changeOrdersForJob(q.jobId)).filter((x) => x.status === "accepted" || x.status === "sent") : [];
@@ -101,7 +105,8 @@ export default async function CustomerQuote({ params, searchParams }: { params: 
         {q.status === "accepted" && (
           <div className="card border-good/40 bg-good/10 text-sm font-medium" data-accepted>
             {q.revisesJob ? "Thank you! You accepted the updated price. Your project page shows the new total." : <>Thank you! You accepted this quote. We&apos;ll be in touch shortly to schedule the work.</>}
-            {firstPay && <span className="mt-1 block font-normal">First payment: <b>{firstPay.label} of {moneyExact(firstPay.amount)}</b>, {firstPay.when.charAt(0).toLowerCase() + firstPay.when.slice(1)}. You&apos;ll get an invoice with how to pay.</span>}
+            {firstPay && <span className="mt-1 block font-normal">First payment: <b>{firstPay.label} of {moneyExact(firstPay.amount)}</b>, {firstPay.when.charAt(0).toLowerCase() + firstPay.when.slice(1)}. {depositInv && (depositInv.status === "sent" || depositInv.status === "partial") ? "" : " You'll get an invoice with how to pay."}</span>}
+            {depositInv && (depositInv.status === "sent" || depositInv.status === "partial") && <a className="btn mt-2 inline-block" href={`/pay/${depositInv.payToken}`} data-pay-deposit>Pay the {firstPay!.label.toLowerCase()} now</a>}
           </div>
         )}
         {q.status === "declined" && <div className="card text-sm">This quote was declined. Questions? Contact {b.name}{b.phone ? ` at ${b.phone}` : ""}.</div>}

@@ -19,8 +19,10 @@ export async function middleware(req: NextRequest) {
     return NextResponse.next({ request: { headers } });
   }
   const url = req.nextUrl.clone();
+  // Come back to the page asked for after signing in (an alert link, say). Pages only, never an action.
+  const back = req.method === "GET" && req.nextUrl.pathname !== "/" ? req.nextUrl.pathname + req.nextUrl.search : "";
   url.pathname = "/login";
-  url.search = "";
+  url.search = back ? `?next=${encodeURIComponent(back)}` : "";
   return NextResponse.redirect(url);
 }
 

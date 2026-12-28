@@ -73,7 +73,14 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
   if (!user.active) return { error: "This account has been deactivated. Ask the owner to reactivate it." };
   await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
   await startSession(user.id, user.sessionVersion);
-  redirect(await homePathFor(user.id));
+  const next = safeNext(form.get("next"));
+  redirect(next && user.role !== "crew" && user.role !== "provider" ? next : await homePathFor(user.id));
+}
+
+/** A page inside Nucleus to return to after signing in (never another site). */
+function safeNext(v: FormDataEntryValue | null) {
+  const s = String(v ?? "");
+  return /^\/(?![\/\\])[A-Za-z0-9/_\-?=&%.#]*$/.test(s) && !s.startsWith("/login") ? s.slice(0, 500) : null;
 }
 
 async function homePathFor(userId: string) {

@@ -281,6 +281,7 @@ export const businesses = pgTable("businesses", {
   // Marketing autopilot: which automations run, and their messages.
   marketingSettings: jsonb("marketing_settings").$type<MarketingSettings>(),
   outreachSettings: jsonb("outreach_settings").$type<OutreachSettings>(),
+  flowSettings: jsonb("flow_settings").$type<FlowSettings>(),
   // Buffer (social scheduling) account this business sends posts to, and the weekly Claude post planner.
   bufferSettings: jsonb("buffer_settings").$type<BufferSettings>(),
   // Sales tax added to invoices (e.g. "HST", "13").
@@ -463,6 +464,10 @@ export const jobs = pgTable(
     preferredNote: text("preferred_note"),
     // The job's crew, picked under Staffing: they're on every task unless unticked there.
     crewIds: uuid("crew_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    // Rain forecast on an outdoor job's work days (checked daily): shown on Today until someone looks.
+    weatherAlert: text("weather_alert"),
+    weatherAlertSeenAt: timestamp("weather_alert_seen_at", { withTimezone: true }),
+    weatherCheckedAt: timestamp("weather_checked_at", { withTimezone: true }),
     // The planned schedule goes to the customer to confirm; until then the job is still being planned.
     scheduleSentAt: timestamp("schedule_sent_at", { withTimezone: true }),
     scheduleConfirmedAt: timestamp("schedule_confirmed_at", { withTimezone: true }),
@@ -987,6 +992,7 @@ export type QuoteSettings = {
   terms?: string;
   // "Pay over time": an estimated monthly payment on customer quotes (only when the business offers financing).
   financing?: { on?: boolean; apr?: number; months?: number; minTotal?: number; note?: string };
+  autoDeposit?: boolean; // invoice the first payment (the deposit) as soon as the customer accepts (default on)
   autoDraft?: boolean; // draft a quote on its own once a request has enough detail (default on); a manager still approves it
 };
 export type Quote = typeof quotes.$inferSelect;
@@ -1708,3 +1714,10 @@ export const prospects = pgTable(
   (t) => [uniqueIndex("prospects_place_idx").on(t.businessId, t.placeId), index("prospects_day_idx").on(t.businessId, t.listDay)],
 );
 export type Prospect = typeof prospects.$inferSelect;
+
+/** Workflow helpers: saved replies, the morning brief, and the rain check. */
+export type FlowSettings = {
+  quickReplies?: { label: string; text: string }[];
+  brief?: { off?: boolean; sms?: boolean; lastSent?: string };
+  weather?: { off?: boolean };
+};

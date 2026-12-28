@@ -8,7 +8,7 @@ import { projectPlace } from "./place";
 import { notify } from "./alerts";
 import { moneyExact } from "./format";
 import { defaultJobName, isPlaceholderTitle, realName } from "./names";
-import { DEFAULT_PAYMENT_PLAN } from "./quote-math";
+import { DEFAULT_PAYMENT_PLAN, paymentSchedule } from "./quote-math";
 
 /*
  * Quotes: defaults, numbering, and winning the lead when a customer accepts.
@@ -70,6 +70,7 @@ export function quoteSettings(b: Pick<Business, "quoteSettings" | "trade">) {
     marginPercent: q.marginPercent ?? 30,
     materials: q.materials?.length ? q.materials : defaultMaterials(b.trade),
     validDays: q.validDays ?? 30,
+    autoDeposit: q.autoDeposit ?? true,
     terms: q.terms ?? "Price includes labour, materials and clean-up. A deposit may be required to book your start date. Any changes to the scope will be quoted before the work is done.",
   };
 }
@@ -140,16 +141,27 @@ export async function acceptQuote(b: Business, q: Quote) {
   await db.update(quotes).set({ status: "accepted", acceptedAt: new Date(), jobId, updatedAt: new Date() }).where(eq(quotes.id, q.id));
   // When the customer would like the work done goes onto the job for the manager to plan around.
   if (jobId && (q.preferredStart || q.preferredFrom || q.preferredTo || q.preferredDays || q.preferredNote))
-  {
     await db.update(schema.jobs).set({ preferredStart: q.preferredStart, preferredFrom: q.preferredFrom, preferredTo: q.preferredTo, preferredDays: q.preferredDays, preferredNote: q.preferredNote }).where(eq(schema.jobs.id, jobId));
-    // The first plan follows what they asked for: their start date and hours, sized to the quoted hours.
+  // Ready to schedule in one look: the usual crew booked, the plan fitted to the quote (their dates and
+  // hours when given), and the deposit invoiced. The manager checks it and presses Approve and send.
+  const ready: string[] = [];
+  if (jobId) {
+    if (await bookUsualCrew(b, jobId)) ready.push("the usual crew booked");
     const { fitPlanToQuote } = await import("./plan-fit");
-    await fitPlanToQuote(jobId, { onlyIfUnapproved: true }).catch((e) => console.error("fit plan:", e));
+    const fit = await fitPlanToQuote(jobId, { onlyIfUnapproved: true }).catch((e) => { console.error("fit plan:", e); return { error: String(e) }; });
+    if (!("error" in fit)) ready.push(`the plan fitted to the quote (${fit.days} day${fit.days === 1 ? "" : "s"})`);
+    const accepted = { ...q, status: "accepted" as const, jobId };
+    const stages = paymentSchedule(q.price, q.paymentPlan ?? quoteSettings(b).paymentPlan);
+    if (stages.length > 1 && quoteSettings(b).autoDeposit !== false) {
+      const { invoiceQuoteStage } = await import("./quote-deposit");
+      const inv = await invoiceQuoteStage(b, accepted, 0, null).catch((e) => ({ error: String(e) }));
+      if ("invoice" in inv && inv.invoice) ready.push(`the ${stages[0].label.toLowerCase()} invoiced (${moneyExact(inv.invoice.amount)})`);
+    }
   }
   // Other open quotes on the same lead are no longer needed.
   if (q.leadId) await db.update(quotes).set({ status: "declined", declinedAt: new Date() }).where(and(eq(quotes.leadId, q.leadId), sql`${quotes.id} <> ${q.id}`, sql`${quotes.status} in ('draft','approved','sent')`));
   const [c] = await db.select({ first: contacts.firstName, last: contacts.lastName }).from(contacts).where(eq(contacts.id, q.contactId));
-  await notify(b, "newLead", { title: `Quote accepted: ${q.number} (${moneyExact(q.total)})`, detail: `${`${c?.first ?? ""} ${c?.last ?? ""}`.trim()} accepted "${q.title}". The job has been created. Next for the manager: set the schedule and create the task list.`, path: jobId ? `/b/${b.slug}/jobs/${jobId}#setup` : `/b/${b.slug}/quotes/${q.id}` });
+  await notify(b, "newLead", { title: `Quote accepted: ${q.number} (${moneyExact(q.total)})`, detail: `${`${c?.first ?? ""} ${c?.last ?? ""}`.trim()} accepted "${q.title}". The job is ready${ready.length ? ` with ${ready.join(", ")}` : ""}. Check the plan and press Approve and send.`, path: jobId ? `/b/${b.slug}/go/job/${jobId}` : `/b/${b.slug}/quotes/${q.id}` });
   return jobId;
 }
 
@@ -265,4 +277,23 @@ export async function latestQuotes(businessId: string) {
     .from(quotes)
     .where(and(eq(quotes.businessId, businessId), sql`${quotes.leadId} is not null`, sql`${quotes.status} <> 'declined'`))
     .orderBy(quotes.leadId, desc(quotes.createdAt));
+}
+
+/**
+ * Book the crew this business usually sends (the most common crew on its last 10 jobs) on a new job
+ * that has none yet. Changed on the job page like any other booking.
+ */
+export async function bookUsualCrew(b: Business, jobId: string) {
+  const [job] = await db.select({ crewIds: jobs.crewIds }).from(jobs).where(eq(jobs.id, jobId));
+  if (!job || job.crewIds.length) return false;
+  const recent = await db.select({ crewIds: jobs.crewIds }).from(jobs).where(and(eq(jobs.businessId, b.id), sql`${jobs.id} <> ${jobId}`, sql`cardinality(${jobs.crewIds}) > 0`)).orderBy(desc(jobs.createdAt)).limit(10);
+  if (!recent.length) return false;
+  const count = new Map<string, number>();
+  for (const r of recent) { const k = [...r.crewIds].sort().join(","); count.set(k, (count.get(k) ?? 0) + 1); }
+  const usual = [...count.entries()].sort((a, z) => z[1] - a[1])[0][0].split(",");
+  const st = schema.staffMembers;
+  const active = await db.select({ id: st.id }).from(st).where(and(eq(st.businessId, b.id), inArray(st.id, usual), eq(st.active, true)));
+  if (!active.length) return false;
+  await db.update(jobs).set({ crewIds: active.map((s) => s.id) }).where(eq(jobs.id, jobId));
+  return true;
 }

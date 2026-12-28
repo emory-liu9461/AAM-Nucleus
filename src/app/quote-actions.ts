@@ -1,6 +1,6 @@
 "use server";
 
-import { nextInvoiceNumber, withTax } from "@/lib/invoice-new";
+import { invoiceQuoteStage } from "@/lib/quote-deposit";
 import { jobQuote } from "@/lib/checklist";
 import { availableReward, reserveReward, rewardDiscount } from "@/lib/referrals";
 import type { QuoteItems } from "@/db/schema";
@@ -331,32 +331,9 @@ export async function travelEstimate(slug: string, quoteId: string, address: str
 export async function invoicePayment(slug: string, quoteId: string, index: number) {
   const { business: b, user } = await requireBusiness(slug, "manage_invoices");
   const [q] = await db.select().from(quotes).where(and(eq(quotes.id, quoteId), eq(quotes.businessId, b.id)));
-  if (!q || q.status !== "accepted") throw new Error("Only an accepted quote's payments can be invoiced.");
-  const jobId = q.jobId ?? (q.leadId ? (await db.select({ id: schema.jobs.id }).from(schema.jobs).where(eq(schema.jobs.leadId, q.leadId)).limit(1))[0]?.id : undefined);
-  if (!jobId) throw new Error("This quote has no job yet.");
-  const [job] = await db.select().from(schema.jobs).where(eq(schema.jobs.id, jobId));
-  const plan = q.paymentPlan ?? quoteSettings(b).paymentPlan;
-  // The same shares of the price before tax; the invoice adds the tax.
-  const rows = paymentSchedule(q.price, plan);
-  const st = rows[index];
-  if (!st) throw new Error("No such payment.");
-  if (st.invoiceId) {
-    const [inv] = await db.select({ status: schema.invoices.status }).from(schema.invoices).where(eq(schema.invoices.id, st.invoiceId));
-    if (inv && inv.status !== "void") throw new Error("That payment is already invoiced.");
-  }
-  const today = new Date().toISOString().slice(0, 10);
-  const [inv] = await db
-    .insert(schema.invoices)
-    .values({
-      businessId: b.id, contactId: job.contactId, jobId: job.id, number: await nextInvoiceNumber(b),
-      description: `${st.label} (${st.percent}%) · quote ${q.number}`,
-      ...withTax(st.amount, q.includeTax ? b : { taxRate: null, taxLabel: null }),
-      status: "sent", issuedAt: today, dueAt: today, createdById: user.id,
-    })
-    .returning({ id: schema.invoices.id });
-  await syncJobPaid(job.id);
-  const stages = (plan.stages ?? []).map((x, i) => (i === index ? { ...x, invoiceId: inv.id } : x));
-  await db.update(quotes).set({ paymentPlan: { ...plan, stages } }).where(eq(quotes.id, q.id));
+  if (!q) throw new Error("Quote not found.");
+  const r = await invoiceQuoteStage(b, q, index, user.id);
+  if ("error" in r) throw new Error(r.error);
   refresh(slug);
   revalidatePath("/");
 }

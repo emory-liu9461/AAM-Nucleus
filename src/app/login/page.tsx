@@ -8,7 +8,8 @@ import { Logo } from "@/components/Logo";
 
 export const dynamic = "force-dynamic";
 
-export default async function LoginPage() {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+  const { next } = await searchParams;
   let needsSetup = false;
   let session = null;
   try {
@@ -37,7 +38,7 @@ export default async function LoginPage() {
           <h1 className="mb-2"><Logo className="h-12" /></h1>
           <p className="text-sm text-muted">{needsSetup ? "Create the owner account" : "Sign in to your dashboard"}</p>
         </div>
-        {needsSetup ? <SetupForm /> : <LoginForm />}
+        {needsSetup ? <SetupForm /> : <LoginForm next={next} />}
       </div>
     </main>
   );

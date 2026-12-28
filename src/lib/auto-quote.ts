@@ -72,7 +72,7 @@ export async function autoQuote(b: Business, leadId: string): Promise<{ id: stri
       return { skipped: "has a quote" };
     }
     const from = lead.scope?.standard && lead.scope.byId === "customer" ? "the customer's answers" : `${lead.scope?.byName ?? "the team"}'s job description`;
-    const path = `/b/${b.slug}/quotes/${q.id}`;
+    const path = `/b/${b.slug}/go/quote/${q.id}`;
     await postTeamNote(b.id, { jobId: null, leadId: lead.id }, `🧾 Quote ${q.number} (${moneyExact(q.total)}) was drafted from ${from}. A manager checks it, approves it and sends it.`).catch(() => {});
     await notify(b, "quote", { title: `Quote ready to approve: ${lead.title}`, detail: `${q.number}, ${moneyExact(q.total)}, drafted from ${from}. Check the prices and scope, then approve and send.`, path });
     return { id: q.id };
