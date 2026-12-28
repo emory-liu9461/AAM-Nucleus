@@ -19,6 +19,7 @@ import { localDay } from "@/lib/calendar";
 import { unconfirmedVisitsSoon } from "@/lib/contact-check";
 import { runRecurringDaily } from "@/lib/recurring";
 import { buildProspectListsAll } from "@/lib/prospects";
+import { sendMorningBriefs, weatherCheckAll } from "@/lib/flow-daily";
 
 /* Daily jobs (Vercel Cron, see vercel.json): social stats sync, review reminders and customer "see you tomorrow" reminders. */
 export const maxDuration = 300;
@@ -64,5 +65,8 @@ export async function GET(req: Request) {
   const photos = await photoCleanupDaily(localDay(new Date(), "America/Toronto")).catch((e) => ({ error: String(e) }));
   // Site visits in the next day and a half whose customer hasn't confirmed the request (anti-prank).
   const unconfirmed = await unconfirmedVisitsSoon().catch((e) => String(e));
-  return Response.json({ ok: true, unconfirmed, recurring, social, reviews, customerReminders, jobsStarted, startedMessages, socialPosts, siteReviews, marketing, weeklyReview, prospects, planner, intake, autoQuotes, photos });
+  // Rain, cold or wind on outdoor work in the next 3 days; then the owner's brief (if the frequent run hasn't sent it).
+  const weather = await weatherCheckAll().catch((e) => String(e));
+  const brief = await sendMorningBriefs().catch((e) => String(e));
+  return Response.json({ ok: true, weather, brief, unconfirmed, recurring, social, reviews, customerReminders, jobsStarted, startedMessages, socialPosts, siteReviews, marketing, weeklyReview, prospects, planner, intake, autoQuotes, photos });
 }

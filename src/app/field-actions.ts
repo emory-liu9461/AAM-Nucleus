@@ -262,3 +262,30 @@ export async function saveJobScope(id: string, _: FormState, form: FormData): Pr
   revalidatePath(`/b/${b.slug}`, "layout");
   return { ok: scope.ready ? "Saved and marked ready for the quote." : "Saved. Tick \u201cScope complete, ready to quote\u201d when it's complete." };
 }
+
+/**
+ * A crew voice note (dictated on the phone, or typed): saved on the job as a note for the office, and
+ * turned by the AI into a tidy job note plus a short, friendly update the crew can send the customer.
+ * The draft is never sent here; the AI only rewords what was said (no prices, dates or promises added).
+ */
+export async function voiceNote(id: string, said: string): Promise<{ error?: string; note?: string; customer?: string; saved?: boolean }> {
+  const { business: b, user, job, contact: c } = await fieldWork(id);
+  if (!job) return { error: "Voice notes are for jobs." };
+  const text = said.trim().slice(0, 4000);
+  if (text.length < 3) return { error: "Say or type what happened first." };
+  if (!(await allow(`voice:${user.id}`, 20, 60))) return { error: "That's a lot of notes this hour. Try again later." };
+  const { aiWrite, parseJsonReply } = await import("@/lib/ai-write");
+  const reply = parseJsonReply<{ note?: string; customer?: string }>(await aiWrite(
+    "You tidy up a tradesperson's dictated job-site note. Return JSON only: {\"note\": string, \"customer\": string}. " +
+      "\"note\": the note for the office, in short plain sentences or dashes: what was done, problems found, materials needed, what's next. Keep every fact, add none. " +
+      "\"customer\": a short, friendly progress update to the homeowner (2-4 sentences, plain words, signed with the business name), only about things the note says; leave out internal details (costs, crew problems, blame). " +
+      "Never invent prices, dates, times or promises that are not in the note. If the note has nothing a customer should hear, return an empty string for \"customer\".",
+    `Business: ${b.name} (${b.trade}). Job: ${job.name}. Customer first name: ${c.firstName?.trim() || "there"}.\n\nDictated note:\n${text}`,
+    { maxTokens: 600, temperature: 0.3 },
+  ));
+  const note = reply?.note?.trim() || text;
+  await db.insert(schema.jobUpdates).values({ businessId: b.id, jobId: job.id, kind: "note", note: `🎙️ ${user.name ?? "Crew"}: ${note}`.slice(0, 4000), createdById: user.id });
+  revalidatePath(`/field/${id}`);
+  revalidatePath(`/b/${b.slug}/jobs/${job.id}`);
+  return { saved: true, note, customer: reply ? reply.customer?.trim() ?? "" : undefined };
+}

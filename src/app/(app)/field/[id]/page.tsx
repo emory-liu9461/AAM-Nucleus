@@ -46,7 +46,8 @@ import { AiPreviews } from "@/components/AiPreviews";
 import { ChangeOrders } from "@/components/ChangeOrders";
 import { canSendChangeOrders, changeOrdersForJob } from "@/lib/change-orders";
 import { visualsFor } from "@/lib/visuals";
-import { fieldCall, fieldMessageCustomer, fieldOnTheWay, respondToDay } from "@/app/field-actions";
+import { fieldCall, fieldMessageCustomer, fieldOnTheWay, respondToDay, voiceNote } from "@/app/field-actions";
+import { VoiceNote } from "@/components/VoiceNote";
 import { SmsBox } from "@/components/SmsBox";
 
 export const metadata = { title: "Job · Field app" };
@@ -497,6 +498,7 @@ export default async function FieldJob({ params }: { params: Promise<{ id: strin
 
       </FoldFor>
 
+      {job && <VoiceNote save={voiceNote.bind(null, id)} send={fieldMessageCustomer.bind(null, id)} via={replyVia[0]?.[0] ?? null} />}
       <section className="card flex flex-col p-0 text-sm" id="customer">
         <div className="border-b border-line p-3">
           <div className="card-title mb-0">Customer messages</div>

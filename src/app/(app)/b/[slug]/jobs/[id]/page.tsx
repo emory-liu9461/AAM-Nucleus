@@ -8,7 +8,7 @@ import { jobQuote as findJobQuote, bookedCrewHours, checklistFor, checklistProgr
 import { crewHoursByPerson, crewReplies } from "@/lib/checklist-bookings";
 import { businessTz, fmtYmd, localDay } from "@/lib/calendar";
 import { fullName } from "@/lib/names";
-import { channelsText, label, moneyExact } from "@/lib/format";
+import { channelsText, fmtDate, label, moneyExact } from "@/lib/format";
 
 const dollars = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: cents % 100 ? 2 : 0 });
 import { Badge } from "@/components/Badge";
@@ -32,6 +32,7 @@ import { markScheduleConfirmed, saveJobPrefs, sendScheduleToCustomer, startOnPre
 import { changeOrdersForJob } from "@/lib/change-orders";
 import { JobSetup } from "@/components/JobSetup";
 import { lastChannel } from "@/lib/today";
+import { weatherSeen, weatherTellCustomer } from "@/app/flow-actions";
 import { JobCloseout } from "@/components/JobCloseout";
 import { deleteJob } from "@/app/closeout-actions";
 import { jobPaidTotal } from "@/lib/job-remove";
@@ -226,6 +227,9 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
             )}
           </section>
   );
+  // Notes from the field (crew voice notes, provider notes), newest first.
+  const fieldNotes = await db.select({ id: schema.jobUpdates.id, note: schema.jobUpdates.note, at: schema.jobUpdates.createdAt }).from(schema.jobUpdates)
+    .where(and(eq(schema.jobUpdates.jobId, job.id), eq(schema.jobUpdates.kind, "note"))).orderBy(desc(schema.jobUpdates.createdAt)).limit(10);
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -267,6 +271,32 @@ export default async function JobPlan({ params }: { params: Promise<{ slug: stri
       )}
       {job.status === "scheduled" && job.checklistApprovedAt && !job.scheduleConfirmedAt && scheduleBox}
       {closeFig && job.closeout && <JobCloseout slug={b.slug} job={job} f={closeFig} tz={businessTz(b)} invoiceNumber={closeInv} />}
+      {job.weatherAlert && (job.status === "scheduled" || job.status === "in_progress") && (
+        <section id="weather" className={`card space-y-2 border-amber-400/70 ${job.weatherAlertSeenAt ? "" : "bg-amber-50 dark:bg-amber-900/30"}`} data-weather>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div className="font-semibold">🌧️ Weather warning for this outdoor work</div>
+            {job.weatherCheckedAt && <span className="text-xs text-muted">Forecast checked {fmtDate(job.weatherCheckedAt)}</span>}
+          </div>
+          <p className="text-sm">{job.weatherAlert}.</p>
+          <p className="text-xs text-muted">Move it by dragging the booking on the <Link className="text-accent hover:underline" href={`/b/${b.slug}/schedule`}>Schedule</Link> (the whole plan moves), or keep the days and tell the customer.</p>
+          <details>
+            <summary className="cursor-pointer text-sm font-medium text-accent">Message {c.firstName || "the customer"} about the weather</summary>
+            <ActionForm action={weatherTellCustomer.bind(null, b.slug, job.id)} submit="Send" pendingText="Sending…" className="mt-2 space-y-2">
+              <input type="hidden" name="subject" value={`Weather and your project with ${b.name}`} />
+              <textarea className="input" name="body" rows={3} defaultValue={`Hi ${c.firstName?.trim() || "there"}, the forecast shows ${job.weatherAlert.split(";")[0].replace(/^[^:]+: /, "")} on a day we're scheduled for your project. We'll keep an eye on it and let you know if we need to move a day. Any questions, just reply. ${b.name}`} />
+            </ActionForm>
+          </details>
+          {!job.weatherAlertSeenAt && <form action={weatherSeen.bind(null, b.slug, job.id)}><button className="btn-ghost text-xs" data-weather-seen>Seen, keep the days</button></form>}
+        </section>
+      )}
+      {fieldNotes.length > 0 && (
+        <details className="card text-sm" id="notes" open={Date.now() - fieldNotes[0].at.getTime() < 2 * 864e5} data-field-notes>
+          <summary className="cursor-pointer font-semibold">📝 Notes from the job ({fieldNotes.length}{fieldNotes.length === 10 ? "+" : ""})</summary>
+          <ul className="mt-2 space-y-2">
+            {fieldNotes.map((n) => <li key={n.id}><div className="whitespace-pre-wrap">{n.note}</div><div className="text-xs text-muted">{fmtDate(n.at)}</div></li>)}
+          </ul>
+        </details>
+      )}
       {job.status === "scheduled" && <JobSetup steps={setupSteps(job, { crew: setupCrew, tasks: gaps.filled ? gaps.total : 0 }, `/b/${b.slug}/jobs/${job.id}`)} quick={`/b/${b.slug}/go/job/${job.id}`} />}
 
       <details className="card text-sm" id="prep-guide" data-job-prep>

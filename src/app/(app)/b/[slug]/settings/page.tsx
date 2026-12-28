@@ -12,6 +12,8 @@ import { DEFAULT_REFERRAL_MESSAGE, referralSettings } from "@/lib/referrals";
 import { BusinessFields } from "@/components/BusinessForm";
 import { ActionForm } from "@/components/ActionForm";
 import { ALERT_KINDS, alertSettings } from "@/lib/alerts";
+import { saveFlowSettings, sendBriefNow, checkWeatherNow } from "@/app/flow-actions";
+import { flowSettings } from "@/lib/flow-daily";
 import { DEFAULT_REVIEW_MESSAGE, pageReviewsUrl, reviewSettings } from "@/lib/reviews";
 import { requireBusinessPage } from "@/lib/session";
 import { appBase, prettyPhone } from "@/lib/twilio";
@@ -49,6 +51,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
   const { business: b } = await requireBusinessPage(slug, "manage_business");
   const walk = walkthrough(b);
   const alerts = await alertSettings(b);
+  const flow = flowSettings(b);
   const reviews = reviewSettings(b);
   const referrals = referralSettings(b);
   const mk = marketingSettings(b);
@@ -113,6 +116,18 @@ export default async function SettingsPage({ params }: { params: Promise<{ slug:
           </fieldset>
         </ActionForm>
         <ActionForm action={sendTestAlert.bind(null, b.slug)} submit="Send test alert" pendingText="Sending…" className="flex flex-wrap items-center gap-2"><span /></ActionForm>
+        <div className="space-y-2 rounded-lg border border-line p-3" id="brief" data-brief-settings>
+          <div className="text-sm font-medium">Morning brief and weather</div>
+          <ActionForm action={saveFlowSettings.bind(null, b.slug)} submit="Save" className="space-y-1.5 text-sm" buttonClassName="btn-ghost text-xs">
+            <label className="flex items-start gap-2"><input type="checkbox" name="brief" defaultChecked={!flow.brief?.off} className="mt-1" /> <span>Email a <strong>morning brief</strong> to the addresses above from 6 a.m.: today&apos;s bookings and crew, what&apos;s waiting for you, overdue money and weather warnings.</span></label>
+            <label className="flex items-start gap-2"><input type="checkbox" name="briefSms" defaultChecked={Boolean(flow.brief?.sms)} className="mt-1" /> <span>Also text a one-line version to the phones above (one short text a day each).</span></label>
+            <label className="flex items-start gap-2"><input type="checkbox" name="weather" defaultChecked={!flow.weather?.off} className="mt-1" /> <span><strong>Weather check</strong>: every morning, look at the forecast for outdoor jobs working in the next 3 days and warn about rain, cold (under 10°C for exterior painting) or strong wind.</span></label>
+          </ActionForm>
+          <div className="flex flex-wrap gap-2">
+            <ActionForm action={sendBriefNow.bind(null, b.slug)} submit="Send today's brief now" pendingText="Sending…" className="flex items-center gap-2" buttonClassName="btn-ghost text-xs"><span /></ActionForm>
+            <ActionForm action={checkWeatherNow.bind(null, b.slug)} submit="Check the weather now" pendingText="Checking…" className="flex items-center gap-2" buttonClassName="btn-ghost text-xs"><span /></ActionForm>
+          </div>
+        </div>
       </details>
 
       <details className="card group space-y-3" id="testing" data-fold data-testing>

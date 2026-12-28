@@ -95,6 +95,19 @@ Daily jobs: `/api/cron/daily` (Vercel Cron, `CRON_SECRET`) syncs social stats an
 
 Customers can message a business on WhatsApp through Twilio. Once Twilio approves the WhatsApp sender (Console → Messaging → Senders → WhatsApp senders, using a Meta Business account), turn it on in **Inbox → Settings → WhatsApp** (and enter its number if it isn't the business's Twilio number), and set the sender's incoming-message webhook to the same `/api/twilio/sms` address as texts. WhatsApp conversations appear in the Inbox (WhatsApp filter), Messages and profiles; the AI assistant replies if AI replies to texts are on, and the team can reply. WhatsApp only allows free-form replies within 24 hours of the customer's last message.
 
+## Day-to-day flow
+
+- **Today** (top of the dashboard): everything that needs you, grouped (reply, approve, schedule, money, sell, watch), each with a one-tap action. Alerts link to phone-friendly approve pages (`/b/<slug>/go/quote|job|post/<id>`).
+- **Accepted quotes** become ready jobs: preferred dates copied, the usual crew booked, the plan fitted to the quote and the deposit invoiced (Settings → Quotes, `autoDeposit`, on by default).
+- **Schedule drag and drop**: drag a booking to another day. Job work moves the whole plan; if the customer had the old dates, the job asks you to send the new ones.
+- **⌘K / Ctrl+K / "/"** (or Search in the sidebar): find customers, jobs, leads, quotes and invoices, or jump to common pages.
+- **Bulk**: tick leads to send each a follow-up or change their stage; tick prospects to set a status.
+- **Inbox**: saved replies (Inbox settings) and an AI-suggested reply (needs the AI key).
+- **Prospects → Call mode**: one prospect at a time, tap to dial, one-tap outcomes.
+- **Morning brief** (Settings → Alerts): from 6 a.m. local time, an email (and optionally a one-line text) to the alert list with today's bookings and crew, what's waiting, overdue money and weather warnings. Sent on the first `/api/cron/social` run after 6 a.m., or by the daily run at 10:17 Toronto time.
+- **Weather check** (daily run): outdoor jobs working in the next 3 days get the Open-Meteo forecast for their address; rain (60%+ and 2 mm+), cold (under 0°C, or 10°C for exterior painting/staining) or wind (45 km/h+) puts a warning on the job, on Today and in an alert. Free, no key.
+- **Crew voice notes** (field job page): dictate with the phone's speech-to-text; the note is saved on the job (office sees it under "Notes from the job") and the AI drafts a customer update the crew checks before sending.
+
 ## Lead and customer profiles
 
 Click a name in Contacts (or **Profile** in Messages, **Full profile** on a lead, the customer's name in Jobs) to open their profile: contact details, Lead or Customer, opt-outs and consent, totals (spent, owing, jobs, lifetime value, open inquiries; money is hidden from staff logins), current inquiries, jobs with links to the customer's project page, invoices with pay links, upcoming visits and crew, editable details and team-only notes, and one **conversation history**: every text, email, chatbot conversation, call (with voicemail), automatic workflow message, inquiry, job and payment, newest first.
